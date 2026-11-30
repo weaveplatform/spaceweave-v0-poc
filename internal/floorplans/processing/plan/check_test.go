@@ -173,6 +173,11 @@ func TestCheckFindsEachMistake(t *testing.T) {
 		{"required", func(t *Trace) { t.Furniture[0].W = nil }, "desk at (20, 20): needs w"},
 		{"mat", func(t *Trace) { t.Furniture[4].Mat = "gold" }, "mat must be one of"},
 		{
+			"table size",
+			func(t *Trace) { t.Furniture = append(t.Furniture, Item{Type: "table", X: 50, Y: 50, W: f(1.2)}) },
+			"table at (50, 50): needs d",
+		},
+		{
 			"pixels",
 			func(t *Trace) { t.Furniture[0].D = f(80) },
 			"d must be a positive size in metres (pixels by mistake?)",

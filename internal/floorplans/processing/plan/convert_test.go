@@ -362,3 +362,40 @@ func TestConvertFootprint(t *testing.T) {
 
 // roundTrip converts a plan through JSON into generic values, the way the
 // site reads it, so the comparison below sees what the renderer would.
+
+// Every converted item carries its trace-order id, and the new types get
+// their defaults, so a locker or tree drawn without sizes still renders.
+func TestConvertNamesItemsAndFillsNewTypes(t *testing.T) {
+	tr := validTrace()
+	tr.Furniture = append(tr.Furniture,
+		Item{Type: "locker", X: 40, Y: 40},
+		Item{Type: "table", X: 50, Y: 50, W: f(1.2), D: f(0.8)},
+		Item{Type: "tree", X: 55, Y: 20},
+	)
+	if problems := Check(tr); len(problems) > 0 {
+		t.Fatalf("lockers, tables and trees must pass Check: %v", problems)
+	}
+	p, err := Convert(tr, Meta{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, item := range p.Furniture {
+		if item["id"] != ItemID(i) {
+			t.Errorf("item %d: id %v, want %s", i, item["id"], ItemID(i))
+		}
+	}
+	if ItemID(0) != "f-1" || ItemID(9) != "f-10" {
+		t.Fatalf("ItemID numbers from f-1: %s %s", ItemID(0), ItemID(9))
+	}
+	n := len(p.Furniture)
+	locker, table, tree := p.Furniture[n-3], p.Furniture[n-2], p.Furniture[n-1]
+	if locker["w"] != 0.4 || locker["d"] != 0.5 || locker["h"] != 1.8 || locker["rot"] != 0.0 {
+		t.Errorf("locker: %v", locker)
+	}
+	if tree["r"] != 0.6 {
+		t.Errorf("tree: %v", tree)
+	}
+	if table["h"] != 0.74 || table["rot"] != 0.0 {
+		t.Errorf("table: %v", table)
+	}
+}

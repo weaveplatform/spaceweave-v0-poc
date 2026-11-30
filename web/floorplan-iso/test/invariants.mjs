@@ -135,6 +135,15 @@ export function checkPlan(plan) {
   checkFootprint(plan.FOOTPRINT, spaces, holes, fail);
 
   // ---- furniture
+  // Ids are optional (older plans have none) but must be unique when given:
+  // a layout edit names the items it moves by id.
+  const itemIds = new Set();
+  for (const item of plan.furniture) {
+    if (item.id === undefined) continue;
+    if (typeof item.id !== 'string' || item.id === '') fail(`${item.type} at ${at([item.x, item.y])}: id must be a non-empty string`);
+    else if (itemIds.has(item.id)) fail(`furniture id ${item.id} is used twice`);
+    else itemIds.add(item.id);
+  }
   for (const item of plan.furniture) {
     guard(`${item.type} at ${at([item.x, item.y])}`, () => {
       for (const style of [BLOCKY, { corner: 0.06, facets: 1.5 }]) {

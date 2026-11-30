@@ -215,3 +215,24 @@ test('errors are capped so a tracer is not flooded', () => {
   for (let i = 0; i < 100; i++) plan.furniture.push({ type: 'hovercraft', x: 1, y: 1 });
   assert.equal(checkPlan(plan).length, 60);
 });
+
+test('lockers, tables and trees are furniture the checks accept', () => {
+  const plan = copy();
+  const [x, y] = [plan.WIDTH / 2, plan.DEPTH / 2];
+  plan.furniture.push(
+    { type: 'locker', x, y, w: 0.4, d: 0.5, h: 1.8, rot: 0 },
+    { type: 'table', x, y, w: 1.2, d: 0.8, rot: 90 },
+    { type: 'tree', x, y, r: 0.6 },
+  );
+  assert.deepEqual(checkPlan(plan), []);
+});
+
+test('furniture ids are optional but unique', () => {
+  const plan = copy();
+  plan.furniture = plan.furniture.map((item, i) => ({ ...item, id: `f-${i + 1}` }));
+  assert.deepEqual(checkPlan(plan), []);
+  plan.furniture[1].id = plan.furniture[0].id;
+  expectError(plan, /furniture id f-1 is used twice/);
+  plan.furniture[1].id = '';
+  expectError(plan, /id must be a non-empty string/);
+});

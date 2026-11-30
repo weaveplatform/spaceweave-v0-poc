@@ -184,3 +184,14 @@ test('stacked parts draw bottom up', () => {
   const items = [seat, post].map((p) => ({ ...p, z0e: p.z0, z1e: p.z1, bbox: projectPrism(p, view).bbox, key: 0 }));
   assert.deepEqual(orderItems(items, view).map((i) => i.z0e), [0, 0.4]);
 });
+
+test('withItemIds numbers items as the server does and keeps given ids', async () => {
+  const { withItemIds } = await import('../js/geometry.js');
+  const plan = { furniture: [{ type: 'desk' }, { type: 'chair', id: 'e-1' }, { type: 'plant' }] };
+  const out = withItemIds(plan);
+  assert.deepEqual(out.furniture.map((item) => item.id), ['f-1', 'e-1', 'f-3']);
+  assert.equal(plan.furniture[0].id, undefined, 'the loaded plan is not changed');
+  const named = { furniture: [{ type: 'desk', id: 'f-1' }] };
+  assert.equal(withItemIds(named), named, 'a plan whose items all have ids is returned as is');
+  assert.deepEqual(withItemIds({ walls: [] }), { walls: [] });
+});
