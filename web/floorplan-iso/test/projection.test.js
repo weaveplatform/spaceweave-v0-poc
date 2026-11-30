@@ -33,3 +33,22 @@ test('higher points are nearer the camera, and toViewer is a unit vector', () =>
   assert.ok(v.project(1, 1, 2)[2] > v.project(1, 1, 0)[2]);
   close(Math.hypot(...v.toViewer), 1);
 });
+
+test('unproject inverts project on the floor and at height, in every view', async () => {
+  const { makeView, PRESETS, MIN_EDIT_ELEVATION } = await import('../js/projection.js');
+  const views = [...Object.values(PRESETS), { theta: 73, phi: 20 }, { theta: -170, phi: 64 }];
+  for (const preset of views) {
+    const view = makeView({ ...preset, cx: 7, cy: -3 });
+    for (const [x, y, z] of [[0, 0, 0], [12.5, 4.25, 0], [-3, 9, 1.2]]) {
+      const [sx, sy] = view.project(x, y, z);
+      const [ux, uy] = view.unproject(sx, sy, z);
+      assert.ok(Math.abs(ux - x) < 1e-9 && Math.abs(uy - y) < 1e-9, `${JSON.stringify(preset)} (${x}, ${y}, ${z}) → (${ux}, ${uy})`);
+    }
+    const [ax, ay] = view.project(2, 3, 0);
+    const [bx, by] = view.project(2.5, 2.25, 0);
+    const [dx, dy] = view.unprojectDelta(bx - ax, by - ay);
+    assert.ok(Math.abs(dx - 0.5) < 1e-9 && Math.abs(dy + 0.75) < 1e-9, `delta under ${JSON.stringify(preset)}`);
+    assert.equal(view.canUnproject, true);
+  }
+  assert.equal(makeView({ theta: 0, phi: MIN_EDIT_ELEVATION - 1 }).canUnproject, false);
+});

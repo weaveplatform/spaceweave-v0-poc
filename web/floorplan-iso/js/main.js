@@ -7,6 +7,8 @@ import { createScene } from './render.js';
 import { SKINS, DEFAULT_SKIN } from './skins.js';
 import { initWorkspace } from './workspace.js';
 import { describeSelection } from './selection.js';
+import { openEditor } from './editor/controller.js';
+import { createApi } from './api.js';
 
 const d3 = globalThis.d3;
 
@@ -320,13 +322,50 @@ async function refreshCatalog() {
   if (entry) renderBlurb(entry);
   workbench?.update();
   if (entry?.generated && ['queued', 'converting', 'tracing'].includes(entry.status)) awaitingTrace.add(entry.id);
-  if (!loadingPlan && entry && READY.has(entry.status) && awaitingTrace.has(entry.id) && loadedRevision !== entry.updatedAt) await loadPlan(entry.id);
+  // Never reload the floor under the layout editor; it reloads on closing.
+  if (!editor && !loadingPlan && entry && READY.has(entry.status) && awaitingTrace.has(entry.id) && loadedRevision !== entry.updatedAt) await loadPlan(entry.id);
   schedule();
 }
 
 let loading = 0;
 let loadingPlan = null;
+
+// ---- layout editor
+let editor = null;
+async function editLayout() {
+  const entry = plans.find((p) => p.id === current);
+  if (editor || !scene || !loadedPlan || !entry?.generated) return;
+  workspace.setSelection(null);
+  scene.setSelection(null);
+  try {
+    editor = await openEditor({
+      scene, plan: loadedPlan, entry, api: createApi(), invalidate,
+      async onClose(how) {
+        if (how === 'switching') return;
+        editor = null;
+        // Reload the floor: it shows the model again, which publishing
+        // changed, and a closed editor leaves nothing of its own on screen.
+        await refreshCatalog();
+        await loadPlan(current);
+        if (how === 'published') document.querySelector('#upload-status').textContent = `Saved the edited layout of “${entry.name}” and approved it.`;
+      },
+    });
+  } catch (err) {
+    editor = null;
+    document.querySelector('#upload-status').textContent = `The layout editor couldn't open: ${err.message}`;
+  }
+}
 async function loadPlan(id) {
+  if (editor) {
+    if (editor.dirty) {
+      document.querySelector('#edit-status').textContent = 'Save a draft or discard your layout changes before opening another floor.';
+      renderPicker();
+      return;
+    }
+    const open = editor;
+    editor = null;
+    open.close('switching');
+  }
   const entry = plans.find((p) => p.id === id && (!p.generated || READY.has(p.status))) ?? PLANS[0];
   const ticket = ++loading;
   loadingPlan = entry.id;
@@ -387,6 +426,7 @@ workbench = initWorkbench({
   onImportStarted: () => workspace.importStarted(),
   onLayers: () => workspace.showLayers(),
   onTraceQueued: id => awaitingTrace.add(id),
+  onEditLayout: editLayout,
 });
 await refreshCatalog();
 loadPlan(remembered('plan', id => plans.some(p => p.id === id && (!p.generated || READY.has(p.status))), plans.find(p => p.generated && READY.has(p.status))?.id ?? DEFAULT_PLAN));
