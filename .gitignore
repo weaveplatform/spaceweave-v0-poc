@@ -16,6 +16,26 @@ golangci-lint-report.sarif
 go.work
 go.work.sum
 
+# Terraform (test/acceptance/terraform). Provider downloads, state and plans
+# stay local: state holds resource IDs and can hold secrets. The
+# .terraform.lock.hcl files are committed, so every run gets the same
+# providers. tfvars hold a deployer's own subscription, project or account.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
 # Editors and OS
 .idea/
 .vscode/

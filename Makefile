@@ -72,6 +72,19 @@ cover:
 vuln:
 	$(GO) tool govulncheck ./...
 
+## terraform: fmt check, validate and mocked tests for test/acceptance/terraform (needs terraform; no cloud credentials)
+# Roots are found, not listed, so a new cloud or module needs no change here.
+TERRAFORM ?= terraform
+TERRAFORM_DIR := test/acceptance/terraform
+terraform:
+	$(TERRAFORM) fmt -recursive -check $(TERRAFORM_DIR)
+	@set -e; for root in $$(find $(TERRAFORM_DIR) -name versions.tf -not -path '*/.terraform/*' -exec dirname {} \; | sort); do \
+		echo "== $$root"; \
+		$(TERRAFORM) -chdir=$$root init -backend=false -input=false -lockfile=readonly >/dev/null; \
+		$(TERRAFORM) -chdir=$$root validate; \
+		$(TERRAFORM) -chdir=$$root test; \
+	done
+
 ## build: cross-compile every cmd/* binary for each release platform into bin/ (CGO disabled)
 build:
 	@mkdir -p $(BIN_DIR)
@@ -88,7 +101,7 @@ build:
 ## gate: everything CI runs, in order
 gate: verify-generate vet lint test eval acceptance cover vuln build
 
-.PHONY: help init fmt lint vet test acceptance eval cover vuln build gate
+.PHONY: help init fmt lint vet test acceptance eval cover vuln terraform build gate
 
 ## quality: report-only CAD package and raster extraction trials (private CAD needs SPACEWEAVE_DWG_DIR)
 quality:
