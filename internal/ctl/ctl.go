@@ -206,6 +206,13 @@ func floorplans(client clientFunc) *cobra.Command {
 		download(client, false),
 		download(client, true),
 		edits(client),
+		remote("delete ID", "Delete a floorplan and all its files", 1, client,
+			func(cmd *cobra.Command, c *sdk.Client, args []string) (any, error) {
+				if err := c.DeleteFloorplan(cmd.Context(), args[0]); err != nil {
+					return nil, err //nolint:wrapcheck // the SDK names the request
+				}
+				return map[string]string{"deleted": args[0]}, nil
+			}),
 	)
 	for _, action := range []sdk.ReviewAction{sdk.Approve, sdk.Reject, sdk.RetryTrace, sdk.Retrace} {
 		var note string

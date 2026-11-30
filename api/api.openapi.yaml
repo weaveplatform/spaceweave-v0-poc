@@ -186,6 +186,63 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: Temporarily unavailable
   /floorplans/{id}:
+    delete:
+      description: Deletes the floorplan and all its files, including its drawing from the inbox if it is still there unchanged. A floorplan being converted or traced is refused with 409.
+      operationId: deleteFloorplan
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 255
+            minLength: 1
+            type: string
+        - $ref: '#/components/parameters/LocalMutationGuard'
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: State conflict
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Temporarily unavailable
     get:
       operationId: getFloorplan
       parameters:

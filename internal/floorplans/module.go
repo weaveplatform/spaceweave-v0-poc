@@ -66,6 +66,7 @@ func New(opts Options, deps Dependencies) (*Module, error) {
 	if deps.Log == nil {
 		deps.Log = slog.New(slog.DiscardHandler)
 	}
+	store.Inbox = opts.Inbox
 	d := &Module{options: opts, log: deps.Log, store: store, wake: make(chan struct{}, 1)}
 	if d.worker, err = newWorker(deps, opts, store, deps.Log); err != nil {
 		return nil, err

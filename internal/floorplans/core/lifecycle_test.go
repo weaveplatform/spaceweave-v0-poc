@@ -209,3 +209,15 @@ func TestEdit(t *testing.T) {
 		t.Fatal("EditError")
 	}
 }
+
+func TestDeletable(t *testing.T) {
+	for s, ok := range map[api.Status]bool{
+		api.Queued: true, api.Draft: true, api.Approved: true, api.Failed: true,
+		api.Converting: false, api.Tracing: false,
+	} {
+		err := Deletable(&api.Entry{ID: "office", Status: s})
+		if ok != (err == nil) || (!ok && !errors.Is(err, api.ErrTransition)) {
+			t.Errorf("%s: %v", s, err)
+		}
+	}
+}

@@ -186,6 +186,9 @@ type Service interface {
 	Attach(id, path, role string) (Entry, bool, error)
 	Detach(id, sha string) (Entry, error)
 	PlanOf(path string) (Entry, error)
+	// Delete removes a plan and every file it has. A plan being converted
+	// or traced is refused with ErrTransition.
+	Delete(id string) error
 }
 
 // Item is one piece of furniture in a plan's model: its id, type, centre x

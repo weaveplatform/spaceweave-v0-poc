@@ -185,6 +185,17 @@ func TestAcceptanceFeatures(t *testing.T) {
 			sc.Step(`^the remote CLI publishes the layout from an earlier version of the floorplan$`, func() error {
 				return world.editLayout("publish", true, "2000-01-01T00:00:00Z")
 			})
+			sc.Step(`^the remote CLI deletes the floorplan$`, func() error {
+				_, err := world.cli("floorplans", "delete", world.id)
+				return err
+			})
+			sc.Step(`^the floorplan can no longer be read$`, func() error {
+				_, stderr, code := control(t, world.server.base, featureProductToken, featureOperatorToken, "floorplans", "get", world.id)
+				if code != 1 || !strings.Contains(stderr, "404") {
+					return fmt.Errorf("get after delete: exit %d %s", code, stderr)
+				}
+				return nil
+			})
 			sc.Step(`^the floorplan is still a draft with a saved edit$`, func() error { return world.savedEdit() })
 			sc.Step(`^the remote CLI publishes the saved edit$`, func() error { return world.publishSaved() })
 			sc.Step(`^the model has the tree and the traced model does not$`, func() error { return world.publishedTree() })

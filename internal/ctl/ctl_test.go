@@ -80,6 +80,9 @@ func newFixture(t *testing.T) *fixture {
 	router.Get(sdk.APIPrefix+"/floorplans/{id}", func(w http.ResponseWriter, _ *http.Request) {
 		jsonResponse(w, `{"id":"first","status":"draft","updatedAt":"2026-11-30T09:00:00Z"}`)
 	})
+	router.Delete(sdk.APIPrefix+"/floorplans/{id}", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
 	router.Put(sdk.APIPrefix+"/floorplans/{id}/edit", func(w http.ResponseWriter, _ *http.Request) {
 		jsonResponse(w, `{"id":"first","status":"draft"}`)
 	})
@@ -634,5 +637,16 @@ func TestLayoutEdits(t *testing.T) {
 	case r := <-f.requests:
 		t.Fatalf("a refused layout was sent: %+v", r)
 	default:
+	}
+}
+
+func TestDeleteFloorplan(t *testing.T) {
+	f := newFixture(t)
+	code, stdout, stderr := f.run(t, "", "floorplans", "delete", "first")
+	if code != 0 || !strings.Contains(stdout, `"deleted": "first"`) {
+		t.Fatalf("delete: %d %s %s", code, stdout, stderr)
+	}
+	if r := <-f.requests; r.method != http.MethodDelete || r.path != sdk.APIPrefix+"/floorplans/first" || r.guard != "1" {
+		t.Fatalf("%+v", r)
 	}
 }

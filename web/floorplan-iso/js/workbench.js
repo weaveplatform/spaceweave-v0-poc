@@ -6,6 +6,7 @@
 // placed on the drawing and traced with it. Under a plain static server the
 // API isn't there, and the page says how to start it instead.
 import { createApi } from './api.js';
+import { READY } from './plans/index.js';
 import { layerRows, nameProblem, setLayerRole, sourceLabel, suggestName } from './layers.js';
 import {
   canAddSpaces, canChangePackage, describe, inPipeline, packageRows, spaceFormats, spacePlanProblem,
@@ -200,6 +201,27 @@ export function initWorkbench({ plans, current, refresh, open, onImportStarted, 
     });
   });
 
+  const deleteForm = $('delete-form');
+  $('delete-plan').addEventListener('click', () => {
+    deleteForm.hidden = false;
+    deleteForm.querySelector('button[type=submit]').focus();
+  });
+  $('delete-cancel').addEventListener('click', () => { deleteForm.hidden = true; });
+  deleteForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const entry = shown();
+    act(async () => {
+      await api.remove(entry.id);
+      deleteForm.hidden = true;
+      say(`Deleted “${entry.name}”.`);
+    }).then(() => {
+      // The deleted floor is gone from the catalogue; show the next one.
+      if (plans().some((p) => p.id === entry.id)) return;
+      const next = plans().find((p) => p.generated && READY.has(p.status));
+      open(next?.id ?? '');
+    });
+  });
+
   function renderReview() {
     const entry = shown();
     const reviewable = Boolean(info && entry?.generated && (entry.status === 'draft' || entry.status === 'approved'));
@@ -208,6 +230,8 @@ export function initWorkbench({ plans, current, refresh, open, onImportStarted, 
     approve.disabled = applying || pending;
     $('retrace').disabled = applying || pending;
     if (!reviewable || info?.tracer !== 'claude') rejectForm.hidden = true;
+    if (!reviewable) deleteForm.hidden = true;
+    $('delete-plan').disabled = applying;
     sendBack.hidden = info?.tracer !== 'claude';
     $('review-guidance').textContent = pending ? drafts.get(entry.id).profileSaved
       ? 'Finish or clear the pending retrace before approving this floor.'

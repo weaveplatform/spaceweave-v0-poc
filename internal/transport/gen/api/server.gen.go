@@ -130,6 +130,21 @@ func (e UploadFloorplanParamsXSpaceweave) Valid() bool {
 	}
 }
 
+// Defines values for DeleteFloorplanParamsXSpaceweave.
+const (
+	DeleteFloorplanParamsXSpaceweaveN1 DeleteFloorplanParamsXSpaceweave = "1"
+)
+
+// Valid indicates whether the value is a known member of the DeleteFloorplanParamsXSpaceweave enum.
+func (e DeleteFloorplanParamsXSpaceweave) Valid() bool {
+	switch e {
+	case DeleteFloorplanParamsXSpaceweaveN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApproveFloorplanParamsXSpaceweave.
 const (
 	ApproveFloorplanParamsXSpaceweaveN1 ApproveFloorplanParamsXSpaceweave = "1"
@@ -562,6 +577,15 @@ type UploadFloorplanParams struct {
 // UploadFloorplanParamsXSpaceweave defines parameters for UploadFloorplan.
 type UploadFloorplanParamsXSpaceweave string
 
+// DeleteFloorplanParams defines parameters for DeleteFloorplan.
+type DeleteFloorplanParams struct {
+	// XSpaceweave Local browser mutation guard. This is not an identity credential; bearer authentication, when configured, is also required.
+	XSpaceweave DeleteFloorplanParamsXSpaceweave `json:"X-Spaceweave"`
+}
+
+// DeleteFloorplanParamsXSpaceweave defines parameters for DeleteFloorplan.
+type DeleteFloorplanParamsXSpaceweave string
+
 // ApproveFloorplanParams defines parameters for ApproveFloorplan.
 type ApproveFloorplanParams struct {
 	// XSpaceweave Local browser mutation guard. This is not an identity credential; bearer authentication, when configured, is also required.
@@ -700,6 +724,9 @@ type ServerInterface interface {
 	// (POST /floorplans)
 	UploadFloorplan(w http.ResponseWriter, r *http.Request, params UploadFloorplanParams)
 
+	// (DELETE /floorplans/{id})
+	DeleteFloorplan(w http.ResponseWriter, r *http.Request, id string, params DeleteFloorplanParams)
+
 	// (GET /floorplans/{id})
 	GetFloorplan(w http.ResponseWriter, r *http.Request, id string)
 
@@ -760,6 +787,11 @@ func (_ Unimplemented) ListFloorplans(w http.ResponseWriter, r *http.Request, pa
 
 // (POST /floorplans)
 func (_ Unimplemented) UploadFloorplan(w http.ResponseWriter, r *http.Request, params UploadFloorplanParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /floorplans/{id})
+func (_ Unimplemented) DeleteFloorplan(w http.ResponseWriter, r *http.Request, id string, params DeleteFloorplanParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -934,6 +966,60 @@ func (siw *ServerInterfaceWrapper) UploadFloorplan(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UploadFloorplan(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteFloorplan operation middleware
+func (siw *ServerInterfaceWrapper) DeleteFloorplan(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteFloorplanParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Spaceweave" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Spaceweave")]; found {
+		var XSpaceweave DeleteFloorplanParamsXSpaceweave
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Spaceweave", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Spaceweave", valueList[0], &XSpaceweave, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Spaceweave", Err: err})
+			return
+		}
+
+		params.XSpaceweave = XSpaceweave
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Spaceweave is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Spaceweave", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteFloorplan(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1774,6 +1860,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/floorplans", wrapper.UploadFloorplan)
 	})
 	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/floorplans/{id}", wrapper.DeleteFloorplan)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/floorplans/{id}", wrapper.GetFloorplan)
 	})
 	r.Group(func(r chi.Router) {
@@ -2153,6 +2242,121 @@ func (response UploadFloorplan500ApplicationProblemPlusJSONResponse) VisitUpload
 type UploadFloorplan503ApplicationProblemPlusJSONResponse Problem
 
 func (response UploadFloorplan503ApplicationProblemPlusJSONResponse) VisitUploadFloorplanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFloorplanRequestObject struct {
+	Id     string `json:"id"`
+	Params DeleteFloorplanParams
+}
+
+type DeleteFloorplanResponseObject interface {
+	VisitDeleteFloorplanResponse(w http.ResponseWriter) error
+}
+
+type DeleteFloorplan204Response struct {
+}
+
+func (response DeleteFloorplan204Response) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteFloorplan400ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteFloorplan400ApplicationProblemPlusJSONResponse) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFloorplan401ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteFloorplan401ApplicationProblemPlusJSONResponse) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFloorplan403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteFloorplan403ApplicationProblemPlusJSONResponse) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFloorplan404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteFloorplan404ApplicationProblemPlusJSONResponse) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFloorplan409ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteFloorplan409ApplicationProblemPlusJSONResponse) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFloorplan500ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteFloorplan500ApplicationProblemPlusJSONResponse) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFloorplan503ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteFloorplan503ApplicationProblemPlusJSONResponse) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -5017,6 +5221,9 @@ type StrictServerInterface interface {
 	// (POST /floorplans)
 	UploadFloorplan(ctx context.Context, request UploadFloorplanRequestObject) (UploadFloorplanResponseObject, error)
 
+	// (DELETE /floorplans/{id})
+	DeleteFloorplan(ctx context.Context, request DeleteFloorplanRequestObject) (DeleteFloorplanResponseObject, error)
+
 	// (GET /floorplans/{id})
 	GetFloorplan(ctx context.Context, request GetFloorplanRequestObject) (GetFloorplanResponseObject, error)
 
@@ -5157,6 +5364,33 @@ func (sh *strictHandler) UploadFloorplan(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UploadFloorplanResponseObject); ok {
 		if err := validResponse.VisitUploadFloorplanResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteFloorplan operation middleware
+func (sh *strictHandler) DeleteFloorplan(w http.ResponseWriter, r *http.Request, id string, params DeleteFloorplanParams) {
+	var request DeleteFloorplanRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteFloorplan(ctx, request.(DeleteFloorplanRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteFloorplan")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteFloorplanResponseObject); ok {
+		if err := validResponse.VisitDeleteFloorplanResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -5664,65 +5898,67 @@ func (sh *strictHandler) PutLayerProfile(w http.ResponseWriter, r *http.Request,
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

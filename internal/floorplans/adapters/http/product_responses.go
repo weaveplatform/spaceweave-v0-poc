@@ -73,3 +73,7 @@ func (p productResponse) VisitPublishFloorplanEditResponse(w http.ResponseWriter
 func (p productResponse) VisitDiscardFloorplanEditResponse(w http.ResponseWriter) error {
 	return p.write(w)
 }
+
+func (p productResponse) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}

@@ -318,6 +318,8 @@ body[data-workspace="review"] .focus-banner { top: 124px; }
 }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 button.primary:hover { filter: brightness(1.08); }
+button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 60%, var(--line)); }
+button.danger[type=submit] { background: var(--danger); color: #fff; border-color: var(--danger); font-weight: 600; }
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .review { margin: -2px 0 6px; }
 .reject-form { display: grid; gap: 6px; margin-top: 10px; font-size: 13px; }

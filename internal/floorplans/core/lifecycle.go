@@ -120,3 +120,12 @@ func Requeue(e *api.Entry, now func() time.Time) error {
 	forgetEdits(e)
 	return nil
 }
+
+// Deletable reports whether a plan can be deleted: any plan the worker is
+// not converting or tracing, whose files it would otherwise go on writing.
+func Deletable(e *api.Entry) error {
+	if e.Status == api.Converting || e.Status == api.Tracing {
+		return fmt.Errorf("%w: %s is %s; it can be deleted once that finishes", api.ErrTransition, e.ID, e.Status)
+	}
+	return nil
+}

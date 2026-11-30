@@ -95,6 +95,10 @@ type Store struct {
 	// LockWait bounds how long an update waits for another process; a lock
 	// file older than LockStale is assumed to belong to a crashed process.
 	LockWait, LockStale time.Duration
+	// Inbox is the folder drawings are dropped into, when there is one.
+	// Deleting a plan removes its drawing from there too, or the next start
+	// would import it again.
+	Inbox string
 
 	mu sync.Mutex
 }

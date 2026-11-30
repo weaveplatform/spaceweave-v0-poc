@@ -89,6 +89,15 @@ func TestPublicOperationsAndCredentialIsolation(t *testing.T) {
 		}
 		jsonReply(w, map[string]any{"id": "plan-one", "status": "draft"})
 	}
+	router.Delete(APIPrefix+"/floorplans/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if chi.URLParam(r, "id") == "busy" {
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusConflict)
+			_, _ = io.WriteString(w, `{"type":"urn:spaceweave:problem:state-conflict","title":"Conflict","status":409}`)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	router.Put(APIPrefix+"/floorplans/{id}/edit", edit)
 	router.Post(APIPrefix+"/floorplans/{id}/edit/publish", edit)
 	router.Delete(APIPrefix+"/floorplans/{id}/edit", func(w http.ResponseWriter, _ *http.Request) {
@@ -154,6 +163,13 @@ func TestPublicOperationsAndCredentialIsolation(t *testing.T) {
 	}
 	if _, err := c.ReviewFloorplan(ctx, "plan-one", "unknown", ""); !errors.Is(err, ErrInput) {
 		t.Fatalf("unknown action: %v", err)
+	}
+	if err := c.DeleteFloorplan(ctx, "plan-one"); err != nil {
+		t.Fatal(err)
+	}
+	var conflict *Problem
+	if err := c.DeleteFloorplan(ctx, "busy"); !errors.As(err, &conflict) || conflict.Status != http.StatusConflict {
+		t.Fatalf("busy delete: %v", err)
 	}
 	layout := api.EditRequest{Furniture: []api.FurnitureItem{{Id: "f-1", Type: "desk", X: 1, Y: 2}}}
 	if p, err := c.SaveEdit(ctx, "plan-one", layout); err != nil || p.Id != "plan-one" {

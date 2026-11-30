@@ -51,6 +51,7 @@ export function createApi(fetchImpl = globalThis.fetch) {
       form.append('file', file, name);
       return call(`${floorplanPath(id)}/files`, { method: 'POST', body: form });
     },
+    remove: id => call(floorplanPath(id), { method: 'DELETE' }),
     detach: (id, sha) => call(`${floorplanPath(id)}/files/${encodeURIComponent(sha)}`, {
       method: 'DELETE',
     }),

@@ -174,6 +174,18 @@ func (c *Client) ReviewFloorplan(
 	}
 }
 
+// DeleteFloorplan removes a floorplan and all its files. One being
+// converted or traced is refused with 409.
+func (c *Client) DeleteFloorplan(ctx context.Context, id string) error {
+	response, err := checked(c.API.DeleteFloorplan(
+		ctx, id, &api.DeleteFloorplanParams{XSpaceweave: api.DeleteFloorplanParamsXSpaceweaveN1},
+	))
+	if err != nil {
+		return err
+	}
+	return response.Body.Close() //nolint:wrapcheck // nothing was read; closing cannot lose data
+}
+
 // SaveEdit keeps a layout edit as the floorplan's unpublished working copy.
 // edit.BasedOn is the floorplan's updatedAt when the edit began; a floorplan
 // changed since refuses it with 409.

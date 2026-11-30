@@ -13,3 +13,12 @@ Feature: Remote floorplan review
     Then the remote CLI reads an approved floorplan
     And the operator runtime reports 1 approved floorplan
     And server logs contain no credentials
+
+  Scenario: Delete an approved floorplan through the remote CLI
+    Given a running SpaceWeave server with separate product and operator credentials
+    When the remote CLI uploads an office drawing
+    Then the drawing reaches draft processing state
+    When the remote CLI approves the floorplan
+    And the remote CLI deletes the floorplan
+    Then the product catalogue contains exactly 0 floorplan
+    And the floorplan can no longer be read
