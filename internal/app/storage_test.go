@@ -16,6 +16,7 @@ import (
 	"google.golang.org/api/option"
 
 	"github.com/weaveplatform/spaceweave/internal/app/config"
+	"github.com/weaveplatform/spaceweave/internal/platform/blob"
 	"github.com/weaveplatform/spaceweave/internal/platform/blob/azure"
 	"github.com/weaveplatform/spaceweave/internal/platform/blob/s3"
 	"github.com/weaveplatform/spaceweave/pkg/containertest"
@@ -226,5 +227,44 @@ func want(t *testing.T, got, wantValue string) {
 	t.Helper()
 	if got != wantValue {
 		t.Errorf("%q, want %q", got, wantValue)
+	}
+}
+
+// probeFake fails at one step of the probe.
+type probeFake struct {
+	blob.Store
+	beginErr, commitErr error
+	exists              bool
+}
+
+func (f probeFake) BeginUpload(context.Context, ...blob.UploadOption) (blob.Upload, error) {
+	return probeUpload{err: f.commitErr}, f.beginErr
+}
+
+func (f probeFake) Exists(context.Context, string) (bool, error) { return f.exists, nil }
+
+type probeUpload struct {
+	blob.Upload
+	err error
+}
+
+func (u probeUpload) Commit(context.Context, blob.Digests) (blob.Info, error) {
+	return blob.Info{}, u.err
+}
+
+func TestProbeStoreFailures(t *testing.T) {
+	boom := errors.New("boom")
+	cases := map[string]probeFake{
+		"cannot begin":  {beginErr: boom},
+		"cannot commit": {commitErr: boom},
+		"not read back": {},
+	}
+	for name, f := range cases {
+		if err := probeStore(t.Context(), f); err == nil {
+			t.Errorf("%s: the probe passed", name)
+		}
+	}
+	if err := probeStore(t.Context(), probeFake{exists: true}); err != nil {
+		t.Fatal(err)
 	}
 }

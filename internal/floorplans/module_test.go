@@ -117,3 +117,26 @@ func TestModuleRejectsMissingTracingPrerequisites(t *testing.T) {
 		})
 	}
 }
+
+func TestModuleInboxCallbacks(t *testing.T) {
+	opts := moduleOptions(t)
+	// Only checked to exist here: nothing is traced.
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.Node = executable
+	module, err := floorplans.New(opts, floorplans.Dependencies{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := module.IngestInbox(filepath.Join(t.TempDir(), "gone.png")); err == nil {
+		t.Fatal("a file that vanished before ingest must be an error for the watcher to log")
+	}
+	if err := module.AttachInbox("no-such-drawing.dxf", filepath.Join(t.TempDir(), "notes.pdf"), "reference"); err == nil {
+		t.Fatal("an attachment beside an unknown drawing must be an error")
+	}
+	// The wake channel holds one wake-up; a second must not block.
+	module.Wake()
+	module.Wake()
+}
