@@ -240,6 +240,10 @@ func TestUnusableFolder(t *testing.T) {
 }
 
 func TestListingErrorsAreLogged(t *testing.T) {
+	// Rescans alone: on Windows a file-event watch holds the folder open, so
+	// removing it below fails whenever the watch was added first.
+	newWatcher = func() (*fsnotify.Watcher, error) { return nil, errors.New("no file events") }
+	defer func() { newWatcher = fsnotify.NewWatcher }()
 	dir := filepath.Join(t.TempDir(), "inbox")
 	var logs syncBuffer
 	w := &Watcher{

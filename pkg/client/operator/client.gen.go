@@ -13,6 +13,30 @@ import (
 	"strings"
 )
 
+// Defines values for StorageBackend.
+const (
+	Azure StorageBackend = "azure"
+	Fs    StorageBackend = "fs"
+	Gcs   StorageBackend = "gcs"
+	S3    StorageBackend = "s3"
+)
+
+// Valid indicates whether the value is a known member of the StorageBackend enum.
+func (e StorageBackend) Valid() bool {
+	switch e {
+	case Azure:
+		return true
+	case Fs:
+		return true
+	case Gcs:
+		return true
+	case S3:
+		return true
+	default:
+		return false
+	}
+}
+
 // Problem defines model for Problem.
 type Problem struct {
 	Detail   *string `json:"detail,omitempty"`
@@ -32,10 +56,27 @@ type Runtime struct {
 		Queued     int `json:"queued"`
 		Tracing    int `json:"tracing"`
 	} `json:"queue"`
-	Tracer  string `json:"tracer"`
-	Version string `json:"version"`
-	Workers int    `json:"workers"`
+
+	// Storage The blob store that holds uploaded plans and their results. The server checks at start-up that it can write and read the store, so a store reported here answered then.
+	Storage Storage `json:"storage"`
+	Tracer  string  `json:"tracer"`
+	Version string  `json:"version"`
+	Workers int     `json:"workers"`
 }
+
+// Storage The blob store that holds uploaded plans and their results. The server checks at start-up that it can write and read the store, so a store reported here answered then.
+type Storage struct {
+	Backend StorageBackend `json:"backend"`
+
+	// Location The bucket or container as a URL, without credentials (s3://bucket/prefix, gs://bucket/prefix, or the Azure container URL). Absent for fs, because no local path is exposed.
+	Location *string `json:"location,omitempty"`
+
+	// SignedUrls Whether the store can sign time-limited download URLs on the object store itself, so downloads need not stream through the server.
+	SignedUrls bool `json:"signedUrls"`
+}
+
+// StorageBackend defines model for Storage.Backend.
+type StorageBackend string
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -113,13 +154,13 @@ type ClientInterface interface {
 
 	// GetRuntime performs a GET /runtime (the `GetRuntime` operationId) request.
 	//
-	// Reads the configured tracing runtime and current plan-state counts. workers is configured concurrency, not remote worker sessions. No local filesystem paths or provider credentials are exposed.
+	// Reads the configured tracing runtime, the blob store and current plan-state counts. workers is configured concurrency, not remote worker sessions. No local filesystem paths or provider credentials are exposed.
 	GetRuntime(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // GetRuntime performs a GET /runtime (the `GetRuntime` operationId) request.
 //
-// Reads the configured tracing runtime and current plan-state counts. workers is configured concurrency, not remote worker sessions. No local filesystem paths or provider credentials are exposed.
+// Reads the configured tracing runtime, the blob store and current plan-state counts. workers is configured concurrency, not remote worker sessions. No local filesystem paths or provider credentials are exposed.
 func (c *Client) GetRuntime(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetRuntimeRequest(c.Server)
 	if err != nil {
@@ -205,7 +246,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetRuntimeWithResponse performs a GET /runtime (the `GetRuntime` operationId) request.
 	//
-	// Reads the configured tracing runtime and current plan-state counts. workers is configured concurrency, not remote worker sessions. No local filesystem paths or provider credentials are exposed.
+	// Reads the configured tracing runtime, the blob store and current plan-state counts. workers is configured concurrency, not remote worker sessions. No local filesystem paths or provider credentials are exposed.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	GetRuntimeWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRuntimeResponse, error)
@@ -324,7 +365,7 @@ func (r GetRuntimeResponse) ContentType() string {
 
 // GetRuntimeWithResponse performs a GET /runtime (the `GetRuntime` operationId) request.
 //
-// Reads the configured tracing runtime and current plan-state counts. workers is configured concurrency, not remote worker sessions. No local filesystem paths or provider credentials are exposed.
+// Reads the configured tracing runtime, the blob store and current plan-state counts. workers is configured concurrency, not remote worker sessions. No local filesystem paths or provider credentials are exposed.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) GetRuntimeWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRuntimeResponse, error) {

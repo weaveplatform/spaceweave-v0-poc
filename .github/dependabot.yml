@@ -29,3 +29,21 @@ updates:
     commit-message:
       prefix: "chore"
       include: "scope"
+
+  # The acceptance blob storage (test/acceptance/terraform): providers and
+  # their lock files, one PR for every root and module together.
+  - package-ecosystem: "terraform"
+    directories:
+      - "/test/acceptance/terraform/aws"
+      - "/test/acceptance/terraform/gcp"
+      - "/test/acceptance/terraform/azure"
+      - "/test/acceptance/terraform/modules/*/storage"
+    schedule:
+      interval: "daily"
+    groups:
+      terraform:
+        patterns: ["*"]
+        update-types: ["major", "minor", "patch"]
+    commit-message:
+      prefix: "chore"
+      include: "scope"

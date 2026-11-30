@@ -19,6 +19,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3"
+
+	contract "github.com/weaveplatform/spaceweave/api"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/adapters/localimport/catalog"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/convert"
 )
@@ -40,8 +43,11 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{t: t, store: store}
 	f.srv = &Server{
 		Store: store,
-		Info:  Info{Version: "v1", Model: "claude-opus-5-5", MaxUSD: 15},
-		Wake:  func() { f.wakes.Add(1) },
+		Info: Info{
+			Version: "v1", Model: "claude-opus-5-5", MaxUSD: 15,
+			Storage: StorageInfo{Backend: "gcs", SignedURLs: true},
+		},
+		Wake: func() { f.wakes.Add(1) },
 	}
 	f.h = f.srv.Handler()
 	return f
@@ -124,6 +130,18 @@ func TestInfoAndUnknownAPI(t *testing.T) {
 	// The page builds its picker and pre-upload check from this list.
 	if !reflect.DeepEqual(info.Formats, convert.Formats) {
 		t.Fatalf("formats %+v", info.Formats)
+	}
+	if info.Storage != (StorageInfo{Backend: "gcs", SignedURLs: true}) {
+		t.Fatalf("storage %+v", info.Storage)
+	}
+	// Info is written by hand rather than generated, so check it still
+	// answers the contract.
+	doc, err := openapi3.NewLoader().LoadFromData(contract.Product)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.Components.Schemas["Info"].Value.VisitJSON(decode[map[string]any](t, w)); err != nil {
+		t.Fatal(err)
 	}
 	if w := f.do(
 		httptest.NewRequest(http.MethodGet, "/api/nope", nil),

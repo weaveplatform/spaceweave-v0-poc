@@ -32,6 +32,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/vector"
 	"github.com/weaveplatform/spaceweave/internal/gateway/operations"
 	"github.com/weaveplatform/spaceweave/internal/platform/buildinfo"
+	operator "github.com/weaveplatform/spaceweave/internal/transport/gen/operator"
 )
 
 // Errors. ErrUsage is a command used wrongly; Execute exits 2 for it.
@@ -211,13 +212,26 @@ func newModule(app App, c config.Config, log *slog.Logger) (*floorplans.Module, 
 	})
 }
 
-// info is what the page is told about the tracer.
-func info(c config.Config) server.Info {
-	i := server.Info{Version: buildinfo.Version(), Tracer: c.Tracer}
+// info is what the page is told about the tracer and the blob store.
+func info(c config.Config, st application.Storage) server.Info {
+	i := server.Info{
+		Version: buildinfo.Version(), Tracer: c.Tracer,
+		Storage: server.StorageInfo{Backend: st.Backend, SignedURLs: st.SignedURLs},
+	}
 	if c.Tracer == config.TracerClaude {
 		i.Model, i.MaxUSD = c.Model, c.Limits.MaxUSD
 	}
 	return i
+}
+
+// operatorStorage is the operator surface's view of the blob store, which
+// alone carries where in the store.
+func operatorStorage(st application.Storage) operator.Storage {
+	out := operator.Storage{Backend: operator.StorageBackend(st.Backend), SignedUrls: st.SignedURLs}
+	if st.Location != "" {
+		out.Location = &st.Location
+	}
+	return out
 }
 
 // daemon supplies process configuration around the Floorplans runtime.
@@ -279,6 +293,14 @@ func serveCmd(app App, f *flags) *cobra.Command {
 					err,
 				)
 			}
+			// Floorplans takes the store once it keeps plans there; until
+			// then serve opens it to prove it at start-up and report it.
+			_, storage, err := application.OpenBlobStore(cmd.Context(), d.c.Blob)
+			if err != nil {
+				return err //nolint:wrapcheck // names the backend and where it looked
+			}
+			d.log.Info("blob store", "backend", storage.Backend,
+				"location", storage.Location, "signed_urls", storage.SignedURLs)
 			productToken, _ := app.Getenv("SPACEWEAVE_API_TOKEN")
 			operatorToken, _ := app.Getenv("SPACEWEAVE_OPERATOR_TOKEN")
 			if productToken != "" && productToken == operatorToken {
@@ -308,7 +330,7 @@ func serveCmd(app App, f *flags) *cobra.Command {
 				Assets:   d.module.Assets(),
 				Wake:     d.module.Wake,
 				Log:      d.log,
-				Info:     info(d.c),
+				Info:     info(d.c, storage),
 				Profiles: d.module.Profiles(),
 			}
 			operator := &operations.Server{
@@ -317,6 +339,7 @@ func serveCmd(app App, f *flags) *cobra.Command {
 				Tracer:  d.c.Tracer,
 				Workers: d.c.Workers,
 				Token:   operatorToken,
+				Storage: operatorStorage(storage),
 			}
 			hs := &http.Server{
 				Handler: application.Router(

@@ -8,6 +8,7 @@ Feature: Operator runtime diagnostics
     When an "operator" client sends "GET" to "/operator/v1/runtime"
     Then the response has HTTP status 200
     And runtime diagnostics identify the tracer and worker concurrency
+    And runtime diagnostics report the blob store without a local path
 
   Scenario: Operator access is disabled until configured
     Given a running SpaceWeave server in local mode
@@ -23,3 +24,4 @@ Feature: Operator runtime diagnostics
     Given a running SpaceWeave server in local mode
     When an anonymous client sends "GET" to "/api/v1/info"
     Then the response has HTTP status 200
+    And the product info reports the blob store backend only

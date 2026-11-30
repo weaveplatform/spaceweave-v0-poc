@@ -1,7 +1,7 @@
 paths:
   /runtime:
     get:
-      description: Reads the configured tracing runtime and current plan-state counts. workers is configured concurrency, not remote worker sessions. No local filesystem paths or provider credentials are exposed.
+      description: Reads the configured tracing runtime, the blob store and current plan-state counts. workers is configured concurrency, not remote worker sessions. No local filesystem paths or provider credentials are exposed.
       operationId: getRuntime
       responses:
         "200":

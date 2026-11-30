@@ -441,7 +441,12 @@ docker compose up --build -d
 ```
 
 Open http://localhost:8000. Automatic tracing runs locally without an API key.
-Uploads, generated plans and saved layer profiles persist in Docker volumes.
+Uploads, generated plans and saved layer profiles persist in Docker volumes, as
+does the blob store (`blobs`, at `/app/data/blobs`). To use S3, GCS or Azure
+instead, set the `SPACEWEAVE_BLOB_*` variables described in
+`spaceweave.example.yaml`. The server checks at start-up that it can write and
+read the store, and `GET /api/v1/info` and `GET /operator/v1/runtime` report
+which store it is using.
 Use `docker compose logs -f` to view logs and `docker compose down` to stop;
 stopping preserves the volumes. The image includes Node 22 for plan validation.
 The viewer loads D3 from jsDelivr, so the browser
