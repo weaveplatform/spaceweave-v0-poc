@@ -2,7 +2,9 @@
 package api
 
 import (
+	"context"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -29,7 +31,23 @@ var (
 	ErrRole       = errors.New("a file attached to a plan is a space plan or a reference")
 	ErrPackage    = errors.New("that file can't join this plan")
 	ErrPrimary    = errors.New("the plan's own drawing can't be removed; delete the plan instead")
+	// ErrStale is a layout edit made against a plan that has changed since
+	// the editor loaded it: retraced, sent back or edited elsewhere.
+	ErrStale = errors.New("the plan has changed since this edit began")
+	// ErrEdit is a layout edit that fails the plan checks; see EditError.
+	ErrEdit = errors.New("the edited layout is not a valid plan")
 )
+
+// EditError lists what is wrong with an edited layout, in the plan checks'
+// words, so the editor can show the reviewer.
+type EditError struct{ Problems []string }
+
+func (e *EditError) Error() string {
+	return ErrEdit.Error() + ": " + strings.Join(e.Problems, "; ")
+}
+
+// Is makes errors.Is(err, ErrEdit) true for an EditError.
+func (e *EditError) Is(target error) bool { return target == ErrEdit }
 
 // Entry describes a plan and its processing/review state.
 type Entry struct {
@@ -55,14 +73,21 @@ type Entry struct {
 	Confidence *float64 `json:"confidence,omitempty"`
 	Summary    string   `json:"summary,omitempty"`
 	// Tracer identifies the automatic or Claude tracing implementation.
-	Tracer    string    `json:"tracer,omitempty"`
-	CostUSD   float64   `json:"costUsd"`
-	Attempts  int       `json:"attempts"`
-	Note      string    `json:"note,omitempty"` // reviewer feedback for the next attempt
-	Error     string    `json:"error,omitempty"`
-	Progress  *Progress `json:"progress,omitempty"` // set only while tracing
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	Tracer   string    `json:"tracer,omitempty"`
+	CostUSD  float64   `json:"costUsd"`
+	Attempts int       `json:"attempts"`
+	Note     string    `json:"note,omitempty"` // reviewer feedback for the next attempt
+	Error    string    `json:"error,omitempty"`
+	Progress *Progress `json:"progress,omitempty"` // set only while tracing
+	// EditDraft is when a reviewer last saved an unpublished layout edit,
+	// the edit artifact; nil when there is none.
+	EditDraft *time.Time `json:"editDraft,omitempty"`
+	// EditedAt is when an edited layout was last published as the plan's
+	// model; nil while the model is as traced. The traced model is then the
+	// traced artifact.
+	EditedAt  *time.Time `json:"editedAt,omitempty"`
+	CreatedAt time.Time  `json:"createdAt"`
+	UpdatedAt time.Time  `json:"updatedAt"`
 }
 
 // File is one file of a plan's floor package.
@@ -161,4 +186,25 @@ type Service interface {
 	Attach(id, path, role string) (Entry, bool, error)
 	Detach(id, sha string) (Entry, error)
 	PlanOf(path string) (Entry, error)
+	// Delete removes a plan and every file it has. A plan being converted
+	// or traced is refused with ErrTransition.
+	Delete(id string) error
+}
+
+// Item is one piece of furniture in a plan's model: its id, type, centre x
+// and y in metres, and the type's own fields (see plan.Types).
+type Item = map[string]any
+
+// Edits saves reviewers' layout edits. BasedOn is the plan's UpdatedAt when
+// the editor loaded it; a plan that has changed since refuses the edit with
+// ErrStale. Furniture replaces the model's furniture whole.
+type Edits interface {
+	// SaveEdit keeps an unpublished working copy; the plan's model and
+	// status are unchanged.
+	SaveEdit(ctx context.Context, id string, basedOn time.Time, furniture []Item) (Entry, error)
+	// PublishEdit makes the layout the plan's model, keeping the traced
+	// model, and approves a draft. It returns the status the plan had.
+	PublishEdit(ctx context.Context, id string, basedOn time.Time, furniture []Item) (Status, Entry, error)
+	// DiscardEdit drops the working copy, if there is one.
+	DiscardEdit(id string) (Entry, error)
 }

@@ -37,6 +37,35 @@ func Transition(e *api.Entry, to api.Status, now func() time.Time) error {
 	e.Status = to
 	e.UpdatedAt = now().UTC()
 	e.Progress = nil
+	if to == api.Queued {
+		forgetEdits(e)
+	}
+	return nil
+}
+
+// forgetEdits drops a plan's layout edits when it goes back to be traced:
+// a new trace replaces the model the edits were made to, and their ids.
+func forgetEdits(e *api.Entry) { e.EditDraft, e.EditedAt = nil, nil }
+
+// Edit records a layout edit within the caller's atomic update: a working
+// copy when publish is false, otherwise the plan's new model, which
+// approves a draft. Only a plan in review (draft or approved) can be edited,
+// and only from the version the editor loaded.
+func Edit(e *api.Entry, publish bool, basedOn time.Time, now func() time.Time) error {
+	if e.Status != api.Draft && e.Status != api.Approved {
+		return fmt.Errorf("%w: %s is %s; only a plan in review can be edited", api.ErrTransition, e.ID, e.Status)
+	}
+	if !e.UpdatedAt.Equal(basedOn) {
+		return fmt.Errorf("%w: %s was updated at %s, the edit began at %s",
+			api.ErrStale, e.ID, e.UpdatedAt.Format(time.RFC3339Nano), basedOn.Format(time.RFC3339Nano))
+	}
+	t := now().UTC()
+	if !publish {
+		e.EditDraft = &t
+		return nil
+	}
+	e.EditDraft, e.EditedAt = nil, &t
+	e.Status, e.UpdatedAt, e.Progress = api.Approved, t, nil
 	return nil
 }
 
@@ -60,6 +89,9 @@ func Review(e *api.Entry, action api.Action, note string, now func() time.Time) 
 	e.Status = r.to
 	e.UpdatedAt = now().UTC()
 	e.Progress = nil
+	if r.to == api.Queued {
+		forgetEdits(e)
+	}
 	switch action {
 	case api.Reject:
 		e.Note = note
@@ -85,5 +117,15 @@ func Requeue(e *api.Entry, now func() time.Time) error {
 	e.UpdatedAt = now().UTC()
 	e.Progress = nil
 	e.Error, e.Note = "", ""
+	forgetEdits(e)
+	return nil
+}
+
+// Deletable reports whether a plan can be deleted: any plan the worker is
+// not converting or tracing, whose files it would otherwise go on writing.
+func Deletable(e *api.Entry) error {
+	if e.Status == api.Converting || e.Status == api.Tracing {
+		return fmt.Errorf("%w: %s is %s; it can be deleted once that finishes", api.ErrTransition, e.ID, e.Status)
+	}
 	return nil
 }

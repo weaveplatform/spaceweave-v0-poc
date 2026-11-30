@@ -66,6 +66,7 @@ func New(opts Options, deps Dependencies) (*Module, error) {
 	if deps.Log == nil {
 		deps.Log = slog.New(slog.DiscardHandler)
 	}
+	store.Inbox = opts.Inbox
 	d := &Module{options: opts, log: deps.Log, store: store, wake: make(chan struct{}, 1)}
 	if d.worker, err = newWorker(deps, opts, store, deps.Log); err != nil {
 		return nil, err
@@ -251,3 +252,8 @@ func (d *Module) Trace(ctx context.Context, path string) (api.Entry, bool, error
 
 // Assets exposes read-only artifact and attachment access through the owning module.
 func (d *Module) Assets() api.Assets { return d.store }
+
+// Edits saves layout edits, checked by the validator every trace passes.
+func (d *Module) Edits() api.Edits {
+	return catalog.Editor{Store: d.store, Validator: d.worker.Options.Validator}
+}

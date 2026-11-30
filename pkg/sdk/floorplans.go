@@ -174,6 +174,42 @@ func (c *Client) ReviewFloorplan(
 	}
 }
 
+// DeleteFloorplan removes a floorplan and all its files. One being
+// converted or traced is refused with 409.
+func (c *Client) DeleteFloorplan(ctx context.Context, id string) error {
+	response, err := checked(c.API.DeleteFloorplan(
+		ctx, id, &api.DeleteFloorplanParams{XSpaceweave: api.DeleteFloorplanParamsXSpaceweaveN1},
+	))
+	if err != nil {
+		return err
+	}
+	return response.Body.Close() //nolint:wrapcheck // nothing was read; closing cannot lose data
+}
+
+// SaveEdit keeps a layout edit as the floorplan's unpublished working copy.
+// edit.BasedOn is the floorplan's updatedAt when the edit began; a floorplan
+// changed since refuses it with 409.
+func (c *Client) SaveEdit(ctx context.Context, id string, edit api.EditRequest) (*api.Floorplan, error) {
+	return decoded[api.Floorplan](c.API.SaveFloorplanEdit(
+		ctx, id, &api.SaveFloorplanEditParams{XSpaceweave: api.SaveFloorplanEditParamsXSpaceweaveN1}, edit,
+	))
+}
+
+// PublishEdit makes a layout edit the floorplan's model and approves a
+// draft; the traced model stays available as the traced artifact.
+func (c *Client) PublishEdit(ctx context.Context, id string, edit api.EditRequest) (*api.ReviewReply, error) {
+	return decoded[api.ReviewReply](c.API.PublishFloorplanEdit(
+		ctx, id, &api.PublishFloorplanEditParams{XSpaceweave: api.PublishFloorplanEditParamsXSpaceweaveN1}, edit,
+	))
+}
+
+// DiscardEdit drops the floorplan's unpublished layout edit, if any.
+func (c *Client) DiscardEdit(ctx context.Context, id string) (*api.Floorplan, error) {
+	return decoded[api.Floorplan](c.API.DiscardFloorplanEdit(
+		ctx, id, &api.DiscardFloorplanEditParams{XSpaceweave: api.DiscardFloorplanEditParamsXSpaceweaveN1},
+	))
+}
+
 func (c *Client) AttachFile(
 	ctx context.Context,
 	id, name string,

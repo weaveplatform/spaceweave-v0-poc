@@ -61,3 +61,15 @@ test('an HTML failure remains an HTTP error rather than hiding an unavailable AP
   const api = createApi(async () => ({ status: 404, ok: false, json: async () => { throw new SyntaxError('HTML'); } }));
   await assert.rejects(api.info(), err => err instanceof ApiError && err.status === 404);
 });
+
+test('deleting a floor is a guarded DELETE of the floorplan, with no body to read', async () => {
+  const calls = [];
+  const api = createApi(async (url, init) => {
+    calls.push({ url, init });
+    return { ok: true, status: 204, json: async () => { throw new SyntaxError('no content'); } };
+  });
+  assert.deepEqual(await api.remove('floor / one'), {});
+  assert.equal(calls[0].url, '/api/v1/floorplans/floor%20%2F%20one');
+  assert.equal(calls[0].init.method, 'DELETE');
+  assert.deepEqual(calls[0].init.headers, { 'X-Spaceweave': '1' });
+});

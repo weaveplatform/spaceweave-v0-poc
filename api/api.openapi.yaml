@@ -3,7 +3,7 @@ openapi: 3.0.3
 info:
   description: Floorplans business operations shared by browser, CLI and automation. Local workbench mode uses host/origin protections. A configured product bearer token is required when enabled; full staff identity integration is a separate capability.
   title: SpaceWeave product API
-  version: 0.1.0
+  version: 0.2.0
 servers:
   - url: /api/v1
 security:
@@ -186,6 +186,63 @@ paths:
                 $ref: '#/components/schemas/Problem'
           description: Temporarily unavailable
   /floorplans/{id}:
+    delete:
+      description: Deletes the floorplan and all its files, including its drawing from the inbox if it is still there unchanged. A floorplan being converted or traced is refused with 409.
+      operationId: deleteFloorplan
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 255
+            minLength: 1
+            type: string
+        - $ref: '#/components/parameters/LocalMutationGuard'
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: State conflict
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Temporarily unavailable
     get:
       operationId: getFloorplan
       parameters:
@@ -371,6 +428,8 @@ paths:
               - overlay
               - drawing
               - original
+              - edit
+              - traced
             type: string
       responses:
         "200":
@@ -402,6 +461,239 @@ paths:
             Content-Disposition:
               schema:
                 type: string
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Temporarily unavailable
+  /floorplans/{id}/edit:
+    delete:
+      description: Drops the plan's unpublished layout edit. Succeeds when there is none.
+      operationId: discardFloorplanEdit
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 255
+            minLength: 1
+            type: string
+        - $ref: '#/components/parameters/LocalMutationGuard'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Floorplan'
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: State conflict
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Temporarily unavailable
+    put:
+      description: Saves a layout edit as the plan's unpublished working copy, served as its edit artifact. The model and status are unchanged.
+      operationId: saveFloorplanEdit
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 255
+            minLength: 1
+            type: string
+        - $ref: '#/components/parameters/LocalMutationGuard'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Floorplan'
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Temporarily unavailable
+  /floorplans/{id}/edit/publish:
+    post:
+      description: Makes a layout edit the plan's model and approves a draft. The model as traced stays available as the traced artifact.
+      operationId: publishFloorplanEdit
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            maxLength: 255
+            minLength: 1
+            type: string
+        - $ref: '#/components/parameters/LocalMutationGuard'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewReply'
+          description: Success
         "400":
           content:
             application/problem+json:
@@ -1333,6 +1625,22 @@ components:
           - "1"
         type: string
   schemas:
+    EditRequest:
+      additionalProperties: false
+      properties:
+        basedOn:
+          description: The plan's updatedAt when the edit began. A plan changed since refuses the edit with 409.
+          format: date-time
+          type: string
+        furniture:
+          items:
+            $ref: '#/components/schemas/FurnitureItem'
+          maxItems: 5000
+          type: array
+      required:
+        - basedOn
+        - furniture
+      type: object
     File:
       properties:
         format:
@@ -1368,6 +1676,14 @@ components:
           format: date-time
           type: string
         drawing:
+          type: string
+        editDraft:
+          description: When an unpublished layout edit was last saved; absent when there is none.
+          format: date-time
+          type: string
+        editedAt:
+          description: When an edited layout was last published as the model; absent while the model is as traced.
+          format: date-time
           type: string
         error:
           type: string
@@ -1453,6 +1769,66 @@ components:
         - exts
         - mime
         - drawing
+      type: object
+    FurnitureItem:
+      additionalProperties: false
+      description: One piece of furniture in metres, as in the plan model. Type-specific fields follow the furniture vocabulary.
+      properties:
+        d:
+          format: double
+          type: number
+        facing:
+          format: double
+          type: number
+        h:
+          format: double
+          type: number
+        id:
+          maxLength: 64
+          minLength: 1
+          type: string
+        label:
+          maxLength: 200
+          type: string
+        mat:
+          type: string
+        r:
+          format: double
+          type: number
+        rise:
+          format: double
+          type: number
+        rot:
+          format: double
+          type: number
+        size:
+          format: double
+          type: number
+        steps:
+          type: integer
+        type:
+          maxLength: 64
+          type: string
+        w:
+          format: double
+          type: number
+        x:
+          format: double
+          type: number
+        y:
+          format: double
+          type: number
+        z0:
+          format: double
+          type: number
+        z1:
+          format: double
+          type: number
+      required:
+        - id
+        - type
+        - x
+        - y
       type: object
     Info:
       properties:

@@ -10,6 +10,22 @@ components:
           - "1"
         type: string
   schemas:
+    EditRequest:
+      additionalProperties: false
+      properties:
+        basedOn:
+          description: The plan's updatedAt when the edit began. A plan changed since refuses the edit with 409.
+          format: date-time
+          type: string
+        furniture:
+          items:
+            $ref: '#/components/schemas/FurnitureItem'
+          maxItems: 5000
+          type: array
+      required:
+        - basedOn
+        - furniture
+      type: object
     File:
       properties:
         format:
@@ -45,6 +61,14 @@ components:
           format: date-time
           type: string
         drawing:
+          type: string
+        editDraft:
+          description: When an unpublished layout edit was last saved; absent when there is none.
+          format: date-time
+          type: string
+        editedAt:
+          description: When an edited layout was last published as the model; absent while the model is as traced.
+          format: date-time
           type: string
         error:
           type: string
@@ -105,6 +129,66 @@ components:
           type: array
       required:
         - plans
+      type: object
+    FurnitureItem:
+      additionalProperties: false
+      description: One piece of furniture in metres, as in the plan model. Type-specific fields follow the furniture vocabulary.
+      properties:
+        d:
+          format: double
+          type: number
+        facing:
+          format: double
+          type: number
+        h:
+          format: double
+          type: number
+        id:
+          maxLength: 64
+          minLength: 1
+          type: string
+        label:
+          maxLength: 200
+          type: string
+        mat:
+          type: string
+        r:
+          format: double
+          type: number
+        rise:
+          format: double
+          type: number
+        rot:
+          format: double
+          type: number
+        size:
+          format: double
+          type: number
+        steps:
+          type: integer
+        type:
+          maxLength: 64
+          type: string
+        w:
+          format: double
+          type: number
+        x:
+          format: double
+          type: number
+        y:
+          format: double
+          type: number
+        z0:
+          format: double
+          type: number
+        z1:
+          format: double
+          type: number
+      required:
+        - id
+        - type
+        - x
+        - y
       type: object
     Format:
       properties:

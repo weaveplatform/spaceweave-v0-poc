@@ -61,3 +61,19 @@ func (p productResponse) VisitGetLayerProfileResponse(w http.ResponseWriter) err
 func (p productResponse) VisitPutLayerProfileResponse(w http.ResponseWriter) error {
 	return p.write(w)
 }
+
+func (p productResponse) VisitSaveFloorplanEditResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}
+
+func (p productResponse) VisitPublishFloorplanEditResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}
+
+func (p productResponse) VisitDiscardFloorplanEditResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}
+
+func (p productResponse) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}

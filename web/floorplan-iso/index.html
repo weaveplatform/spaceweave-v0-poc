@@ -109,6 +109,11 @@
             <label for="reject-note">Changes for the next pass</label><textarea id="reject-note" rows="3" required placeholder="Describe the corrections needed."></textarea>
             <div class="actions"><button type="submit" class="primary">Request changes</button><button type="button" id="reject-cancel">Cancel</button></div>
           </form>
+          <div class="actions"><button type="button" id="delete-plan" class="danger">Delete floor…</button></div>
+          <form id="delete-form" class="reject-form" hidden>
+            <p id="delete-warning">This removes the floor, its drawing, trace and any layout edits. It can't be undone.</p>
+            <div class="actions"><button type="submit" class="danger">Delete floor</button><button type="button" id="delete-cancel">Cancel</button></div>
+          </form>
         </div>
         <section class="control-section"><h2>Checks &amp; warnings</h2><p id="checks-summary">Choose a floor to see its checks.</p><ul id="review-warnings"></ul></section>
         <section class="control-section" id="processing-section"><h2>Processing</h2><p id="processing-empty" class="hint">No floors are waiting for processing or review.</p><ol class="pipeline" id="pipeline" aria-label="Floor processing" hidden></ol></section>

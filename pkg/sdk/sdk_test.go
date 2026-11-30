@@ -78,6 +78,31 @@ func TestPublicOperationsAndCredentialIsolation(t *testing.T) {
 			},
 		)
 	}
+	edit := func(w http.ResponseWriter, r *http.Request) {
+		var body api.EditRequest
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Furniture) != 1 || body.Furniture[0].Id != "f-1" {
+			t.Errorf("edit body=%+v err=%v", body, err)
+		}
+		if strings.HasSuffix(r.URL.Path, "/publish") {
+			jsonReply(w, map[string]any{"plan": map[string]string{"id": "plan-one"}, "was": "draft"})
+			return
+		}
+		jsonReply(w, map[string]any{"id": "plan-one", "status": "draft"})
+	}
+	router.Delete(APIPrefix+"/floorplans/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if chi.URLParam(r, "id") == "busy" {
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusConflict)
+			_, _ = io.WriteString(w, `{"type":"urn:spaceweave:problem:state-conflict","title":"Conflict","status":409}`)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	router.Put(APIPrefix+"/floorplans/{id}/edit", edit)
+	router.Post(APIPrefix+"/floorplans/{id}/edit/publish", edit)
+	router.Delete(APIPrefix+"/floorplans/{id}/edit", func(w http.ResponseWriter, _ *http.Request) {
+		jsonReply(w, map[string]any{"id": "plan-one", "status": "draft"})
+	})
 	router.Delete(
 		APIPrefix+"/floorplans/{id}/files/{sha}",
 		func(w http.ResponseWriter, _ *http.Request) {
@@ -138,6 +163,23 @@ func TestPublicOperationsAndCredentialIsolation(t *testing.T) {
 	}
 	if _, err := c.ReviewFloorplan(ctx, "plan-one", "unknown", ""); !errors.Is(err, ErrInput) {
 		t.Fatalf("unknown action: %v", err)
+	}
+	if err := c.DeleteFloorplan(ctx, "plan-one"); err != nil {
+		t.Fatal(err)
+	}
+	var conflict *Problem
+	if err := c.DeleteFloorplan(ctx, "busy"); !errors.As(err, &conflict) || conflict.Status != http.StatusConflict {
+		t.Fatalf("busy delete: %v", err)
+	}
+	layout := api.EditRequest{Furniture: []api.FurnitureItem{{Id: "f-1", Type: "desk", X: 1, Y: 2}}}
+	if p, err := c.SaveEdit(ctx, "plan-one", layout); err != nil || p.Id != "plan-one" {
+		t.Fatalf("save edit=%+v err=%v", p, err)
+	}
+	if r, err := c.PublishEdit(ctx, "plan-one", layout); err != nil || r.Was != api.Draft {
+		t.Fatalf("publish edit=%+v err=%v", r, err)
+	}
+	if p, err := c.DiscardEdit(ctx, "plan-one"); err != nil || p.Id != "plan-one" {
+		t.Fatalf("discard edit=%+v err=%v", p, err)
 	}
 	if _, err := c.DetachFile(ctx, "plan-one", "file-sha"); err != nil {
 		t.Fatal(err)

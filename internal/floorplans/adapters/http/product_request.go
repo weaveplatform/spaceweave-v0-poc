@@ -88,10 +88,15 @@ func (s *Server) validateProductRequest(w http.ResponseWriter, r *http.Request) 
 }
 
 func validateProductJSON(w http.ResponseWriter, r *http.Request) productResponse {
-	profileBody := r.Method == http.MethodPut
+	editBody := strings.HasSuffix(r.URL.Path, "/edit") || strings.HasSuffix(r.URL.Path, "/edit/publish")
+	profileBody := r.Method == http.MethodPut && !editBody
+	schema := "ReviewRequest"
 	limit := int64(4*maxNote + 1024)
-	if profileBody {
-		limit = maxProfile
+	switch {
+	case editBody:
+		schema, limit = "EditRequest", maxEditBody
+	case profileBody:
+		schema, limit = "LayerProfile", maxProfile
 	}
 	body := http.MaxBytesReader(w, r.Body, limit)
 	defer body.Close() //nolint:errcheck // the bounded request has been consumed
@@ -100,7 +105,7 @@ func validateProductJSON(w http.ResponseWriter, r *http.Request) productResponse
 		return productReadFailure(err)
 	}
 	data = bytes.TrimSpace(data)
-	if len(data) == 0 && !profileBody {
+	if len(data) == 0 && schema == "ReviewRequest" {
 		r.Body = io.NopCloser(bytes.NewReader(nil))
 		return productResponse{}
 	}
@@ -119,6 +124,9 @@ func validateProductJSON(w http.ResponseWriter, r *http.Request) productResponse
 		)
 	}
 	var target any = &transport.ReviewRequest{}
+	if editBody {
+		target = &transport.EditRequest{}
+	}
 	if profileBody {
 		target = &transport.LayerProfile{}
 		if _, ok := shape["rules"]; !ok || !validProfileRules(shape["rules"]) {
@@ -140,7 +148,7 @@ func validateProductJSON(w http.ResponseWriter, r *http.Request) productResponse
 		utf8.RuneCountInString(*review.Note) > maxNote {
 		return productProblem(http.StatusBadRequest, "The review note is too long.")
 	}
-	if problem := validateProductSchema(data, profileBody); problem.status != 0 {
+	if problem := validateProductSchema(data, schema); problem.status != 0 {
 		return problem
 	}
 	r.Body = io.NopCloser(bytes.NewReader(data))
@@ -150,14 +158,10 @@ func validateProductJSON(w http.ResponseWriter, r *http.Request) productResponse
 // Struct decoding accepts case-insensitive field names, while the published
 // schemas require exact property names. Validate before generated binding so
 // variants such as NOTE and Layer cannot bypass additionalProperties: false.
-func validateProductSchema(data []byte, profileBody bool) productResponse {
+func validateProductSchema(data []byte, name string) productResponse {
 	spec, err := productSchema()
 	if err != nil {
 		return productProblem(http.StatusInternalServerError, "Request validation is unavailable.")
-	}
-	name := "ReviewRequest"
-	if profileBody {
-		name = "LayerProfile"
 	}
 	schema := spec.Components.Schemas[name]
 	if schema == nil || schema.Value == nil {

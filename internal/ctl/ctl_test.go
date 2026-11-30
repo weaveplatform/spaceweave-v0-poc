@@ -78,7 +78,19 @@ func newFixture(t *testing.T) *fixture {
 		jsonResponse(w, `{"plans":[{"id":"first"}],"nextCursor":"next"}`)
 	})
 	router.Get(sdk.APIPrefix+"/floorplans/{id}", func(w http.ResponseWriter, _ *http.Request) {
+		jsonResponse(w, `{"id":"first","status":"draft","updatedAt":"2026-11-30T09:00:00Z"}`)
+	})
+	router.Delete(sdk.APIPrefix+"/floorplans/{id}", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	router.Put(sdk.APIPrefix+"/floorplans/{id}/edit", func(w http.ResponseWriter, _ *http.Request) {
 		jsonResponse(w, `{"id":"first","status":"draft"}`)
+	})
+	router.Delete(sdk.APIPrefix+"/floorplans/{id}/edit", func(w http.ResponseWriter, _ *http.Request) {
+		jsonResponse(w, `{"id":"first","status":"draft"}`)
+	})
+	router.Post(sdk.APIPrefix+"/floorplans/{id}/edit/publish", func(w http.ResponseWriter, _ *http.Request) {
+		jsonResponse(w, `{"plan":{"id":"first","status":"approved"},"was":"draft"}`)
 	})
 	router.Get(
 		sdk.APIPrefix+"/floorplans/{id}/processing",
@@ -552,4 +564,89 @@ func TestProfileFileAndDownloadOutputFailure(t *testing.T) {
 		t.Fatalf("output code=%d stderr=%s", code, errorOut.String())
 	}
 	<-f.requests
+}
+
+func TestLayoutEdits(t *testing.T) {
+	f := newFixture(t)
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	items := `[{"id":"f-1","type":"desk","x":1,"y":2,"w":1.6,"d":0.8}]`
+	sent := func(method, path string) request {
+		t.Helper()
+		r := <-f.requests
+		if r.method != method || r.path != sdk.APIPrefix+path || (method != "GET") != (r.guard == "1") {
+			t.Fatalf("%+v", r)
+		}
+		return r
+	}
+
+	// An array of items: basedOn is the floorplan's current updatedAt.
+	code, stdout, stderr := f.run(t, "", "floorplans", "edit", "save", "first", write("items.json", items))
+	if code != 0 || !strings.Contains(stdout, "draft") {
+		t.Fatalf("save: %d %s %s", code, stdout, stderr)
+	}
+	sent("GET", "/floorplans/first")
+	if r := sent("PUT", "/floorplans/first/edit"); !strings.Contains(r.body, `"basedOn":"2026-11-30T09:00:00Z"`) ||
+		!strings.Contains(r.body, `"id":"f-1"`) {
+		t.Fatalf("save body: %s", r.body)
+	}
+
+	// The edit artifact, from stdin: its basedOn goes with it.
+	artifact := `{"basedOn":"2026-11-29T08:00:00Z","savedAt":"2026-11-29T08:05:00Z","furniture":` + items + `}`
+	code, stdout, stderr = f.run(t, artifact, "floorplans", "edit", "publish", "first", "-")
+	if code != 0 || !strings.Contains(stdout, "approved") {
+		t.Fatalf("publish: %d %s %s", code, stdout, stderr)
+	}
+	if r := sent("POST", "/floorplans/first/edit/publish"); !strings.Contains(r.body, `"basedOn":"2026-11-29T08:00:00Z"`) {
+		t.Fatalf("publish body: %s", r.body)
+	}
+
+	// --based-on wins over the file.
+	code, _, stderr = f.run(t, artifact, "floorplans", "edit", "save", "first", "-", "--based-on", "2026-11-30T10:00:00.5Z")
+	if code != 0 {
+		t.Fatal(stderr)
+	}
+	if r := sent("PUT", "/floorplans/first/edit"); !strings.Contains(r.body, `"basedOn":"2026-11-30T10:00:00.5Z"`) {
+		t.Fatalf("based-on body: %s", r.body)
+	}
+
+	if code, _, stderr = f.run(t, "", "floorplans", "edit", "discard", "first"); code != 0 {
+		t.Fatal(stderr)
+	}
+	sent("DELETE", "/floorplans/first/edit")
+
+	// Nothing is sent for a layout that cannot be read.
+	for name, args := range map[string][]string{
+		"not json":       {"save", "first", write("bad.json", "{")},
+		"no furniture":   {"publish", "first", write("plan.json", `{"title":"a plan, not a layout"}`)},
+		"bad based-on":   {"save", "first", write("ok.json", items), "--based-on", "yesterday"},
+		"missing file":   {"save", "first", filepath.Join(dir, "absent.json")},
+		"stdin and name": {"save", "first"},
+	} {
+		if code, _, _ := f.run(t, "", append([]string{"floorplans", "edit"}, args...)...); code == 0 {
+			t.Errorf("%s: succeeded", name)
+		}
+	}
+	select {
+	case r := <-f.requests:
+		t.Fatalf("a refused layout was sent: %+v", r)
+	default:
+	}
+}
+
+func TestDeleteFloorplan(t *testing.T) {
+	f := newFixture(t)
+	code, stdout, stderr := f.run(t, "", "floorplans", "delete", "first")
+	if code != 0 || !strings.Contains(stdout, `"deleted": "first"`) {
+		t.Fatalf("delete: %d %s %s", code, stdout, stderr)
+	}
+	if r := <-f.requests; r.method != http.MethodDelete || r.path != sdk.APIPrefix+"/floorplans/first" || r.guard != "1" {
+		t.Fatalf("%+v", r)
+	}
 }

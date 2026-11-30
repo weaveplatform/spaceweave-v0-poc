@@ -123,6 +123,21 @@ func (e UploadFloorplanParamsXSpaceweave) Valid() bool {
 	}
 }
 
+// Defines values for DeleteFloorplanParamsXSpaceweave.
+const (
+	DeleteFloorplanParamsXSpaceweaveN1 DeleteFloorplanParamsXSpaceweave = "1"
+)
+
+// Valid indicates whether the value is a known member of the DeleteFloorplanParamsXSpaceweave enum.
+func (e DeleteFloorplanParamsXSpaceweave) Valid() bool {
+	switch e {
+	case DeleteFloorplanParamsXSpaceweaveN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApproveFloorplanParamsXSpaceweave.
 const (
 	ApproveFloorplanParamsXSpaceweaveN1 ApproveFloorplanParamsXSpaceweave = "1"
@@ -141,18 +156,22 @@ func (e ApproveFloorplanParamsXSpaceweave) Valid() bool {
 // Defines values for GetFloorplanArtifactParamsArtifact.
 const (
 	Drawing  GetFloorplanArtifactParamsArtifact = "drawing"
+	Edit     GetFloorplanArtifactParamsArtifact = "edit"
 	Model    GetFloorplanArtifactParamsArtifact = "model"
 	Original GetFloorplanArtifactParamsArtifact = "original"
 	Overlay  GetFloorplanArtifactParamsArtifact = "overlay"
 	Report   GetFloorplanArtifactParamsArtifact = "report"
 	Source   GetFloorplanArtifactParamsArtifact = "source"
 	Trace    GetFloorplanArtifactParamsArtifact = "trace"
+	Traced   GetFloorplanArtifactParamsArtifact = "traced"
 )
 
 // Valid indicates whether the value is a known member of the GetFloorplanArtifactParamsArtifact enum.
 func (e GetFloorplanArtifactParamsArtifact) Valid() bool {
 	switch e {
 	case Drawing:
+		return true
+	case Edit:
 		return true
 	case Model:
 		return true
@@ -165,6 +184,53 @@ func (e GetFloorplanArtifactParamsArtifact) Valid() bool {
 	case Source:
 		return true
 	case Trace:
+		return true
+	case Traced:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiscardFloorplanEditParamsXSpaceweave.
+const (
+	DiscardFloorplanEditParamsXSpaceweaveN1 DiscardFloorplanEditParamsXSpaceweave = "1"
+)
+
+// Valid indicates whether the value is a known member of the DiscardFloorplanEditParamsXSpaceweave enum.
+func (e DiscardFloorplanEditParamsXSpaceweave) Valid() bool {
+	switch e {
+	case DiscardFloorplanEditParamsXSpaceweaveN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SaveFloorplanEditParamsXSpaceweave.
+const (
+	SaveFloorplanEditParamsXSpaceweaveN1 SaveFloorplanEditParamsXSpaceweave = "1"
+)
+
+// Valid indicates whether the value is a known member of the SaveFloorplanEditParamsXSpaceweave enum.
+func (e SaveFloorplanEditParamsXSpaceweave) Valid() bool {
+	switch e {
+	case SaveFloorplanEditParamsXSpaceweaveN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublishFloorplanEditParamsXSpaceweave.
+const (
+	PublishFloorplanEditParamsXSpaceweaveN1 PublishFloorplanEditParamsXSpaceweave = "1"
+)
+
+// Valid indicates whether the value is a known member of the PublishFloorplanEditParamsXSpaceweave enum.
+func (e PublishFloorplanEditParamsXSpaceweave) Valid() bool {
+	switch e {
+	case PublishFloorplanEditParamsXSpaceweaveN1:
 		return true
 	default:
 		return false
@@ -279,6 +345,13 @@ func (e PutLayerProfileParamsXSpaceweave) Valid() bool {
 	}
 }
 
+// EditRequest defines model for EditRequest.
+type EditRequest struct {
+	// BasedOn The plan's updatedAt when the edit began. A plan changed since refuses the edit with 409.
+	BasedOn   time.Time       `json:"basedOn"`
+	Furniture []FurnitureItem `json:"furniture"`
+}
+
 // File defines model for File.
 type File struct {
 	Format string   `json:"format"`
@@ -298,22 +371,28 @@ type Floorplan struct {
 	CostUsd    float32   `json:"costUsd"`
 	CreatedAt  time.Time `json:"createdAt"`
 	Drawing    *string   `json:"drawing,omitempty"`
-	Error      *string   `json:"error,omitempty"`
-	Files      *[]File   `json:"files,omitempty"`
-	Format     string    `json:"format"`
-	Id         string    `json:"id"`
-	Note       *string   `json:"note,omitempty"`
-	Original   string    `json:"original"`
-	Progress   *Progress `json:"progress,omitempty"`
-	Scale      *Scale    `json:"scale,omitempty"`
-	Sha256     string    `json:"sha256"`
-	Source     string    `json:"source"`
-	Status     Status    `json:"status"`
-	Summary    *string   `json:"summary,omitempty"`
-	Title      string    `json:"title"`
-	Tracer     *string   `json:"tracer,omitempty"`
-	UpdatedAt  time.Time `json:"updatedAt"`
-	Upload     string    `json:"upload"`
+
+	// EditDraft When an unpublished layout edit was last saved; absent when there is none.
+	EditDraft *time.Time `json:"editDraft,omitempty"`
+
+	// EditedAt When an edited layout was last published as the model; absent while the model is as traced.
+	EditedAt  *time.Time `json:"editedAt,omitempty"`
+	Error     *string    `json:"error,omitempty"`
+	Files     *[]File    `json:"files,omitempty"`
+	Format    string     `json:"format"`
+	Id        string     `json:"id"`
+	Note      *string    `json:"note,omitempty"`
+	Original  string     `json:"original"`
+	Progress  *Progress  `json:"progress,omitempty"`
+	Scale     *Scale     `json:"scale,omitempty"`
+	Sha256    string     `json:"sha256"`
+	Source    string     `json:"source"`
+	Status    Status     `json:"status"`
+	Summary   *string    `json:"summary,omitempty"`
+	Title     string     `json:"title"`
+	Tracer    *string    `json:"tracer,omitempty"`
+	UpdatedAt time.Time  `json:"updatedAt"`
+	Upload    string     `json:"upload"`
 }
 
 // FloorplanPage defines model for FloorplanPage.
@@ -330,6 +409,27 @@ type Format struct {
 	Id      string   `json:"id"`
 	Label   string   `json:"label"`
 	Mime    []string `json:"mime"`
+}
+
+// FurnitureItem One piece of furniture in metres, as in the plan model. Type-specific fields follow the furniture vocabulary.
+type FurnitureItem struct {
+	D      *float64 `json:"d,omitempty"`
+	Facing *float64 `json:"facing,omitempty"`
+	H      *float64 `json:"h,omitempty"`
+	Id     string   `json:"id"`
+	Label  *string  `json:"label,omitempty"`
+	Mat    *string  `json:"mat,omitempty"`
+	R      *float64 `json:"r,omitempty"`
+	Rise   *float64 `json:"rise,omitempty"`
+	Rot    *float64 `json:"rot,omitempty"`
+	Size   *float64 `json:"size,omitempty"`
+	Steps  *int     `json:"steps,omitempty"`
+	Type   string   `json:"type"`
+	W      *float64 `json:"w,omitempty"`
+	X      float64  `json:"x"`
+	Y      float64  `json:"y"`
+	Z0     *float64 `json:"z0,omitempty"`
+	Z1     *float64 `json:"z1,omitempty"`
 }
 
 // Info defines model for Info.
@@ -470,6 +570,15 @@ type UploadFloorplanParams struct {
 // UploadFloorplanParamsXSpaceweave defines parameters for UploadFloorplan.
 type UploadFloorplanParamsXSpaceweave string
 
+// DeleteFloorplanParams defines parameters for DeleteFloorplan.
+type DeleteFloorplanParams struct {
+	// XSpaceweave Local browser mutation guard. This is not an identity credential; bearer authentication, when configured, is also required.
+	XSpaceweave DeleteFloorplanParamsXSpaceweave `json:"X-Spaceweave"`
+}
+
+// DeleteFloorplanParamsXSpaceweave defines parameters for DeleteFloorplan.
+type DeleteFloorplanParamsXSpaceweave string
+
 // ApproveFloorplanParams defines parameters for ApproveFloorplan.
 type ApproveFloorplanParams struct {
 	// XSpaceweave Local browser mutation guard. This is not an identity credential; bearer authentication, when configured, is also required.
@@ -481,6 +590,33 @@ type ApproveFloorplanParamsXSpaceweave string
 
 // GetFloorplanArtifactParamsArtifact defines parameters for GetFloorplanArtifact.
 type GetFloorplanArtifactParamsArtifact string
+
+// DiscardFloorplanEditParams defines parameters for DiscardFloorplanEdit.
+type DiscardFloorplanEditParams struct {
+	// XSpaceweave Local browser mutation guard. This is not an identity credential; bearer authentication, when configured, is also required.
+	XSpaceweave DiscardFloorplanEditParamsXSpaceweave `json:"X-Spaceweave"`
+}
+
+// DiscardFloorplanEditParamsXSpaceweave defines parameters for DiscardFloorplanEdit.
+type DiscardFloorplanEditParamsXSpaceweave string
+
+// SaveFloorplanEditParams defines parameters for SaveFloorplanEdit.
+type SaveFloorplanEditParams struct {
+	// XSpaceweave Local browser mutation guard. This is not an identity credential; bearer authentication, when configured, is also required.
+	XSpaceweave SaveFloorplanEditParamsXSpaceweave `json:"X-Spaceweave"`
+}
+
+// SaveFloorplanEditParamsXSpaceweave defines parameters for SaveFloorplanEdit.
+type SaveFloorplanEditParamsXSpaceweave string
+
+// PublishFloorplanEditParams defines parameters for PublishFloorplanEdit.
+type PublishFloorplanEditParams struct {
+	// XSpaceweave Local browser mutation guard. This is not an identity credential; bearer authentication, when configured, is also required.
+	XSpaceweave PublishFloorplanEditParamsXSpaceweave `json:"X-Spaceweave"`
+}
+
+// PublishFloorplanEditParamsXSpaceweave defines parameters for PublishFloorplanEdit.
+type PublishFloorplanEditParamsXSpaceweave string
 
 // AttachFloorplanFileMultipartBody defines parameters for AttachFloorplanFile.
 type AttachFloorplanFileMultipartBody struct {
@@ -550,6 +686,12 @@ type UploadFloorplanMultipartRequestBody UploadFloorplanMultipartBody
 
 // ApproveFloorplanJSONRequestBody defines body for ApproveFloorplan for application/json ContentType.
 type ApproveFloorplanJSONRequestBody = ReviewRequest
+
+// SaveFloorplanEditJSONRequestBody defines body for SaveFloorplanEdit for application/json ContentType.
+type SaveFloorplanEditJSONRequestBody = EditRequest
+
+// PublishFloorplanEditJSONRequestBody defines body for PublishFloorplanEdit for application/json ContentType.
+type PublishFloorplanEditJSONRequestBody = EditRequest
 
 // AttachFloorplanFileMultipartRequestBody defines body for AttachFloorplanFile for multipart/form-data ContentType.
 type AttachFloorplanFileMultipartRequestBody AttachFloorplanFileMultipartBody
@@ -651,6 +793,11 @@ type ClientInterface interface {
 	// Queues a supported drawing or image for local processing. Content duplicates return the existing plan with 200. A queued plan is not approved. This operation does not implement Idempotency-Key receipts; callers reconcile uploads by returned plan or content hash before repeating an uncertain request.
 	UploadFloorplanWithBody(ctx context.Context, params *UploadFloorplanParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteFloorplan performs a DELETE /floorplans/{id} (the `DeleteFloorplan` operationId) request.
+	//
+	// Deletes the floorplan and all its files, including its drawing from the inbox if it is still there unchanged. A floorplan being converted or traced is refused with 409.
+	DeleteFloorplan(ctx context.Context, id string, params *DeleteFloorplanParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetFloorplan performs a GET /floorplans/{id} (the `GetFloorplan` operationId) request.
 	GetFloorplan(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -664,6 +811,35 @@ type ClientInterface interface {
 
 	// GetFloorplanArtifact performs a GET /floorplans/{id}/artifacts/{artifact} (the `GetFloorplanArtifact` operationId) request.
 	GetFloorplanArtifact(ctx context.Context, id string, artifact GetFloorplanArtifactParamsArtifact, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DiscardFloorplanEdit performs a DELETE /floorplans/{id}/edit (the `DiscardFloorplanEdit` operationId) request.
+	//
+	// Drops the plan's unpublished layout edit. Succeeds when there is none.
+	DiscardFloorplanEdit(ctx context.Context, id string, params *DiscardFloorplanEditParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SaveFloorplanEditWithBody performs a PUT /floorplans/{id}/edit (the `SaveFloorplanEdit` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Saves a layout edit as the plan's unpublished working copy, served as its edit artifact. The model and status are unchanged.
+	SaveFloorplanEditWithBody(ctx context.Context, id string, params *SaveFloorplanEditParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SaveFloorplanEdit performs a PUT /floorplans/{id}/edit (the `SaveFloorplanEdit` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Saves a layout edit as the plan's unpublished working copy, served as its edit artifact. The model and status are unchanged.
+	SaveFloorplanEdit(ctx context.Context, id string, params *SaveFloorplanEditParams, body SaveFloorplanEditJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PublishFloorplanEditWithBody performs a POST /floorplans/{id}/edit/publish (the `PublishFloorplanEdit` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Makes a layout edit the plan's model and approves a draft. The model as traced stays available as the traced artifact.
+	PublishFloorplanEditWithBody(ctx context.Context, id string, params *PublishFloorplanEditParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PublishFloorplanEdit performs a POST /floorplans/{id}/edit/publish (the `PublishFloorplanEdit` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Makes a layout edit the plan's model and approves a draft. The model as traced stays available as the traced artifact.
+	PublishFloorplanEdit(ctx context.Context, id string, params *PublishFloorplanEditParams, body PublishFloorplanEditJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AttachFloorplanFileWithBody performs a POST /floorplans/{id}/files (the `AttachFloorplanFile` operationId) request,
 	// with any type of body and a specified content type.
@@ -750,6 +926,21 @@ func (c *Client) UploadFloorplanWithBody(ctx context.Context, params *UploadFloo
 	return c.Client.Do(req)
 }
 
+// DeleteFloorplan performs a DELETE /floorplans/{id} (the `DeleteFloorplan` operationId) request.
+//
+// Deletes the floorplan and all its files, including its drawing from the inbox if it is still there unchanged. A floorplan being converted or traced is refused with 409.
+func (c *Client) DeleteFloorplan(ctx context.Context, id string, params *DeleteFloorplanParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteFloorplanRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetFloorplan performs a GET /floorplans/{id} (the `GetFloorplan` operationId) request.
 func (c *Client) GetFloorplan(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetFloorplanRequest(c.Server, id)
@@ -794,6 +985,85 @@ func (c *Client) ApproveFloorplan(ctx context.Context, id string, params *Approv
 // GetFloorplanArtifact performs a GET /floorplans/{id}/artifacts/{artifact} (the `GetFloorplanArtifact` operationId) request.
 func (c *Client) GetFloorplanArtifact(ctx context.Context, id string, artifact GetFloorplanArtifactParamsArtifact, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetFloorplanArtifactRequest(c.Server, id, artifact)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DiscardFloorplanEdit performs a DELETE /floorplans/{id}/edit (the `DiscardFloorplanEdit` operationId) request.
+//
+// Drops the plan's unpublished layout edit. Succeeds when there is none.
+func (c *Client) DiscardFloorplanEdit(ctx context.Context, id string, params *DiscardFloorplanEditParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDiscardFloorplanEditRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SaveFloorplanEditWithBody performs a PUT /floorplans/{id}/edit (the `SaveFloorplanEdit` operationId) request,
+// with any type of body and a specified content type.
+//
+// Saves a layout edit as the plan's unpublished working copy, served as its edit artifact. The model and status are unchanged.
+func (c *Client) SaveFloorplanEditWithBody(ctx context.Context, id string, params *SaveFloorplanEditParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSaveFloorplanEditRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SaveFloorplanEdit performs a PUT /floorplans/{id}/edit (the `SaveFloorplanEdit` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Saves a layout edit as the plan's unpublished working copy, served as its edit artifact. The model and status are unchanged.
+func (c *Client) SaveFloorplanEdit(ctx context.Context, id string, params *SaveFloorplanEditParams, body SaveFloorplanEditJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSaveFloorplanEditRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PublishFloorplanEditWithBody performs a POST /floorplans/{id}/edit/publish (the `PublishFloorplanEdit` operationId) request,
+// with any type of body and a specified content type.
+//
+// Makes a layout edit the plan's model and approves a draft. The model as traced stays available as the traced artifact.
+func (c *Client) PublishFloorplanEditWithBody(ctx context.Context, id string, params *PublishFloorplanEditParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPublishFloorplanEditRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PublishFloorplanEdit performs a POST /floorplans/{id}/edit/publish (the `PublishFloorplanEdit` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Makes a layout edit the plan's model and approves a draft. The model as traced stays available as the traced artifact.
+func (c *Client) PublishFloorplanEdit(ctx context.Context, id string, params *PublishFloorplanEditParams, body PublishFloorplanEditJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPublishFloorplanEditRequest(c.Server, id, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1105,6 +1375,53 @@ func NewUploadFloorplanRequestWithBody(server string, params *UploadFloorplanPar
 	return req, nil
 }
 
+// NewDeleteFloorplanRequest constructs an http.Request for the DeleteFloorplan method
+func NewDeleteFloorplanRequest(server string, id string, params *DeleteFloorplanParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/floorplans/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Spaceweave", params.XSpaceweave, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Spaceweave", headerParam0)
+
+	}
+
+	return req, nil
+}
+
 // NewGetFloorplanRequest constructs an http.Request for the GetFloorplan method
 func NewGetFloorplanRequest(server string, id string) (*http.Request, error) {
 	var err error
@@ -1235,6 +1552,173 @@ func NewGetFloorplanArtifactRequest(server string, id string, artifact GetFloorp
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDiscardFloorplanEditRequest constructs an http.Request for the DiscardFloorplanEdit method
+func NewDiscardFloorplanEditRequest(server string, id string, params *DiscardFloorplanEditParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/floorplans/%s/edit", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Spaceweave", params.XSpaceweave, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Spaceweave", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewSaveFloorplanEditRequest calls the generic SaveFloorplanEdit builder with application/json body
+func NewSaveFloorplanEditRequest(server string, id string, params *SaveFloorplanEditParams, body SaveFloorplanEditJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSaveFloorplanEditRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewSaveFloorplanEditRequestWithBody constructs an http.Request for the SaveFloorplanEdit method, with any body, and a specified content type
+func NewSaveFloorplanEditRequestWithBody(server string, id string, params *SaveFloorplanEditParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/floorplans/%s/edit", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Spaceweave", params.XSpaceweave, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Spaceweave", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewPublishFloorplanEditRequest calls the generic PublishFloorplanEdit builder with application/json body
+func NewPublishFloorplanEditRequest(server string, id string, params *PublishFloorplanEditParams, body PublishFloorplanEditJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPublishFloorplanEditRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewPublishFloorplanEditRequestWithBody constructs an http.Request for the PublishFloorplanEdit method, with any body, and a specified content type
+func NewPublishFloorplanEditRequestWithBody(server string, id string, params *PublishFloorplanEditParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/floorplans/%s/edit/publish", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Spaceweave", params.XSpaceweave, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Spaceweave", headerParam0)
+
 	}
 
 	return req, nil
@@ -1778,6 +2262,13 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	UploadFloorplanWithBodyWithResponse(ctx context.Context, params *UploadFloorplanParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadFloorplanResponse, error)
 
+	// DeleteFloorplanWithResponse performs a DELETE /floorplans/{id} (the `DeleteFloorplan` operationId) request.
+	//
+	// Deletes the floorplan and all its files, including its drawing from the inbox if it is still there unchanged. A floorplan being converted or traced is refused with 409.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	DeleteFloorplanWithResponse(ctx context.Context, id string, params *DeleteFloorplanParams, reqEditors ...RequestEditorFn) (*DeleteFloorplanResponse, error)
+
 	// GetFloorplanWithResponse performs a GET /floorplans/{id} (the `GetFloorplan` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -1797,6 +2288,41 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	GetFloorplanArtifactWithResponse(ctx context.Context, id string, artifact GetFloorplanArtifactParamsArtifact, reqEditors ...RequestEditorFn) (*GetFloorplanArtifactResponse, error)
+
+	// DiscardFloorplanEditWithResponse performs a DELETE /floorplans/{id}/edit (the `DiscardFloorplanEdit` operationId) request.
+	//
+	// Drops the plan's unpublished layout edit. Succeeds when there is none.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	DiscardFloorplanEditWithResponse(ctx context.Context, id string, params *DiscardFloorplanEditParams, reqEditors ...RequestEditorFn) (*DiscardFloorplanEditResponse, error)
+
+	// SaveFloorplanEditWithBodyWithResponse performs a PUT /floorplans/{id}/edit (the `SaveFloorplanEdit` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Saves a layout edit as the plan's unpublished working copy, served as its edit artifact. The model and status are unchanged.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	SaveFloorplanEditWithBodyWithResponse(ctx context.Context, id string, params *SaveFloorplanEditParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveFloorplanEditResponse, error)
+
+	// SaveFloorplanEditWithResponse performs a PUT /floorplans/{id}/edit (the `SaveFloorplanEdit` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Saves a layout edit as the plan's unpublished working copy, served as its edit artifact. The model and status are unchanged.
+	SaveFloorplanEditWithResponse(ctx context.Context, id string, params *SaveFloorplanEditParams, body SaveFloorplanEditJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveFloorplanEditResponse, error)
+
+	// PublishFloorplanEditWithBodyWithResponse performs a POST /floorplans/{id}/edit/publish (the `PublishFloorplanEdit` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Makes a layout edit the plan's model and approves a draft. The model as traced stays available as the traced artifact.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	PublishFloorplanEditWithBodyWithResponse(ctx context.Context, id string, params *PublishFloorplanEditParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PublishFloorplanEditResponse, error)
+
+	// PublishFloorplanEditWithResponse performs a POST /floorplans/{id}/edit/publish (the `PublishFloorplanEdit` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Makes a layout edit the plan's model and approves a draft. The model as traced stays available as the traced artifact.
+	PublishFloorplanEditWithResponse(ctx context.Context, id string, params *PublishFloorplanEditParams, body PublishFloorplanEditJSONRequestBody, reqEditors ...RequestEditorFn) (*PublishFloorplanEditResponse, error)
 
 	// AttachFloorplanFileWithBodyWithResponse performs a POST /floorplans/{id}/files (the `AttachFloorplanFile` operationId) request,
 	// with any type of body and a specified content type.
@@ -2095,6 +2621,89 @@ func (r UploadFloorplanResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UploadFloorplanResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteFloorplanResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DeleteFloorplanResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DeleteFloorplanResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DeleteFloorplanResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteFloorplanResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteFloorplanResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r DeleteFloorplanResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r DeleteFloorplanResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteFloorplanResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteFloorplanResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteFloorplanResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteFloorplanResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -2435,6 +3044,318 @@ func (r GetFloorplanArtifactResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetFloorplanArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DiscardFloorplanEditResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Floorplan
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DiscardFloorplanEditResponse) GetJSON200() *Floorplan {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DiscardFloorplanEditResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DiscardFloorplanEditResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DiscardFloorplanEditResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DiscardFloorplanEditResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DiscardFloorplanEditResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r DiscardFloorplanEditResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r DiscardFloorplanEditResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r DiscardFloorplanEditResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DiscardFloorplanEditResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DiscardFloorplanEditResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DiscardFloorplanEditResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SaveFloorplanEditResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Floorplan
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *Problem
+	// ApplicationproblemJSON415 the response for an HTTP 415 `application/problem+json` response
+	ApplicationproblemJSON415 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SaveFloorplanEditResponse) GetJSON200() *Floorplan {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SaveFloorplanEditResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r SaveFloorplanEditResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SaveFloorplanEditResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SaveFloorplanEditResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SaveFloorplanEditResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r SaveFloorplanEditResponse) GetApplicationproblemJSON413() *Problem {
+	return r.ApplicationproblemJSON413
+}
+
+// GetApplicationproblemJSON415 returns the response for an HTTP 415 `application/problem+json` response
+func (r SaveFloorplanEditResponse) GetApplicationproblemJSON415() *Problem {
+	return r.ApplicationproblemJSON415
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r SaveFloorplanEditResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r SaveFloorplanEditResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SaveFloorplanEditResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r SaveFloorplanEditResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SaveFloorplanEditResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SaveFloorplanEditResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SaveFloorplanEditResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PublishFloorplanEditResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ReviewReply
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *Problem
+	// ApplicationproblemJSON415 the response for an HTTP 415 `application/problem+json` response
+	ApplicationproblemJSON415 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PublishFloorplanEditResponse) GetJSON200() *ReviewReply {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PublishFloorplanEditResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r PublishFloorplanEditResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r PublishFloorplanEditResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PublishFloorplanEditResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r PublishFloorplanEditResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r PublishFloorplanEditResponse) GetApplicationproblemJSON413() *Problem {
+	return r.ApplicationproblemJSON413
+}
+
+// GetApplicationproblemJSON415 returns the response for an HTTP 415 `application/problem+json` response
+func (r PublishFloorplanEditResponse) GetApplicationproblemJSON415() *Problem {
+	return r.ApplicationproblemJSON415
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r PublishFloorplanEditResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r PublishFloorplanEditResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r PublishFloorplanEditResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r PublishFloorplanEditResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PublishFloorplanEditResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PublishFloorplanEditResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PublishFloorplanEditResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -3592,6 +4513,19 @@ func (c *ClientWithResponses) UploadFloorplanWithBodyWithResponse(ctx context.Co
 	return ParseUploadFloorplanResponse(rsp)
 }
 
+// DeleteFloorplanWithResponse performs a DELETE /floorplans/{id} (the `DeleteFloorplan` operationId) request.
+//
+// Deletes the floorplan and all its files, including its drawing from the inbox if it is still there unchanged. A floorplan being converted or traced is refused with 409.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) DeleteFloorplanWithResponse(ctx context.Context, id string, params *DeleteFloorplanParams, reqEditors ...RequestEditorFn) (*DeleteFloorplanResponse, error) {
+	rsp, err := c.DeleteFloorplan(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteFloorplanResponse(rsp)
+}
+
 // GetFloorplanWithResponse performs a GET /floorplans/{id} (the `GetFloorplan` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -3634,6 +4568,71 @@ func (c *ClientWithResponses) GetFloorplanArtifactWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseGetFloorplanArtifactResponse(rsp)
+}
+
+// DiscardFloorplanEditWithResponse performs a DELETE /floorplans/{id}/edit (the `DiscardFloorplanEdit` operationId) request.
+//
+// Drops the plan's unpublished layout edit. Succeeds when there is none.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) DiscardFloorplanEditWithResponse(ctx context.Context, id string, params *DiscardFloorplanEditParams, reqEditors ...RequestEditorFn) (*DiscardFloorplanEditResponse, error) {
+	rsp, err := c.DiscardFloorplanEdit(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDiscardFloorplanEditResponse(rsp)
+}
+
+// SaveFloorplanEditWithBodyWithResponse performs a PUT /floorplans/{id}/edit (the `SaveFloorplanEdit` operationId) request,
+// with any type of body and a specified content type.
+//
+// Saves a layout edit as the plan's unpublished working copy, served as its edit artifact. The model and status are unchanged.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) SaveFloorplanEditWithBodyWithResponse(ctx context.Context, id string, params *SaveFloorplanEditParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveFloorplanEditResponse, error) {
+	rsp, err := c.SaveFloorplanEditWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSaveFloorplanEditResponse(rsp)
+}
+
+// SaveFloorplanEditWithResponse performs a PUT /floorplans/{id}/edit (the `SaveFloorplanEdit` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Saves a layout edit as the plan's unpublished working copy, served as its edit artifact. The model and status are unchanged.
+func (c *ClientWithResponses) SaveFloorplanEditWithResponse(ctx context.Context, id string, params *SaveFloorplanEditParams, body SaveFloorplanEditJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveFloorplanEditResponse, error) {
+	rsp, err := c.SaveFloorplanEdit(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSaveFloorplanEditResponse(rsp)
+}
+
+// PublishFloorplanEditWithBodyWithResponse performs a POST /floorplans/{id}/edit/publish (the `PublishFloorplanEdit` operationId) request,
+// with any type of body and a specified content type.
+//
+// Makes a layout edit the plan's model and approves a draft. The model as traced stays available as the traced artifact.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) PublishFloorplanEditWithBodyWithResponse(ctx context.Context, id string, params *PublishFloorplanEditParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PublishFloorplanEditResponse, error) {
+	rsp, err := c.PublishFloorplanEditWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePublishFloorplanEditResponse(rsp)
+}
+
+// PublishFloorplanEditWithResponse performs a POST /floorplans/{id}/edit/publish (the `PublishFloorplanEdit` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Makes a layout edit the plan's model and approves a draft. The model as traced stays available as the traced artifact.
+func (c *ClientWithResponses) PublishFloorplanEditWithResponse(ctx context.Context, id string, params *PublishFloorplanEditParams, body PublishFloorplanEditJSONRequestBody, reqEditors ...RequestEditorFn) (*PublishFloorplanEditResponse, error) {
+	rsp, err := c.PublishFloorplanEdit(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePublishFloorplanEditResponse(rsp)
 }
 
 // AttachFloorplanFileWithBodyWithResponse performs a POST /floorplans/{id}/files (the `AttachFloorplanFile` operationId) request,
@@ -3992,6 +4991,77 @@ func ParseUploadFloorplanResponse(rsp *http.Response) (*UploadFloorplanResponse,
 	return response, nil
 }
 
+// ParseDeleteFloorplanResponse parses an HTTP response from a DeleteFloorplanWithResponse call
+func ParseDeleteFloorplanResponse(rsp *http.Response) (*DeleteFloorplanResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteFloorplanResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetFloorplanResponse parses an HTTP response from a GetFloorplanWithResponse call
 func ParseGetFloorplanResponse(rsp *http.Response) (*GetFloorplanResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -4291,6 +5361,273 @@ func ParseGetFloorplanArtifactResponse(rsp *http.Response) (*GetFloorplanArtifac
 			headers.ContentDisposition = &value
 		}
 		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseDiscardFloorplanEditResponse parses an HTTP response from a DiscardFloorplanEditWithResponse call
+func ParseDiscardFloorplanEditResponse(rsp *http.Response) (*DiscardFloorplanEditResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DiscardFloorplanEditResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Floorplan
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSaveFloorplanEditResponse parses an HTTP response from a SaveFloorplanEditWithResponse call
+func ParseSaveFloorplanEditResponse(rsp *http.Response) (*SaveFloorplanEditResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SaveFloorplanEditResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Floorplan
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON415 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePublishFloorplanEditResponse parses an HTTP response from a PublishFloorplanEditWithResponse call
+func ParsePublishFloorplanEditResponse(rsp *http.Response) (*PublishFloorplanEditResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PublishFloorplanEditResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ReviewReply
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON415 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
 	}
 
 	return response, nil

@@ -188,6 +188,11 @@ func (w *Worker) Process(ctx context.Context, e catalog.Entry) error {
 	started := time.Now()
 	log := w.log().With("plan", e.ID, "attempt", e.Attempts)
 	dir := w.Store.PlanDir(e.ID)
+	// A trace replaces the model any layout edit was made to; the catalogue
+	// forgot the edit when the plan was queued, and this removes its files.
+	if err := w.Store.Forget(e.ID); err != nil {
+		log.Warn("layout edits not removed", "err", err)
+	}
 	report := Report{
 		ID: e.ID, Tracer: w.tracer(), Model: w.Options.Model, Attempt: e.Attempts, Feedback: e.Note,
 	}

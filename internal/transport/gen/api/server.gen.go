@@ -130,6 +130,21 @@ func (e UploadFloorplanParamsXSpaceweave) Valid() bool {
 	}
 }
 
+// Defines values for DeleteFloorplanParamsXSpaceweave.
+const (
+	DeleteFloorplanParamsXSpaceweaveN1 DeleteFloorplanParamsXSpaceweave = "1"
+)
+
+// Valid indicates whether the value is a known member of the DeleteFloorplanParamsXSpaceweave enum.
+func (e DeleteFloorplanParamsXSpaceweave) Valid() bool {
+	switch e {
+	case DeleteFloorplanParamsXSpaceweaveN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApproveFloorplanParamsXSpaceweave.
 const (
 	ApproveFloorplanParamsXSpaceweaveN1 ApproveFloorplanParamsXSpaceweave = "1"
@@ -148,18 +163,22 @@ func (e ApproveFloorplanParamsXSpaceweave) Valid() bool {
 // Defines values for GetFloorplanArtifactParamsArtifact.
 const (
 	Drawing  GetFloorplanArtifactParamsArtifact = "drawing"
+	Edit     GetFloorplanArtifactParamsArtifact = "edit"
 	Model    GetFloorplanArtifactParamsArtifact = "model"
 	Original GetFloorplanArtifactParamsArtifact = "original"
 	Overlay  GetFloorplanArtifactParamsArtifact = "overlay"
 	Report   GetFloorplanArtifactParamsArtifact = "report"
 	Source   GetFloorplanArtifactParamsArtifact = "source"
 	Trace    GetFloorplanArtifactParamsArtifact = "trace"
+	Traced   GetFloorplanArtifactParamsArtifact = "traced"
 )
 
 // Valid indicates whether the value is a known member of the GetFloorplanArtifactParamsArtifact enum.
 func (e GetFloorplanArtifactParamsArtifact) Valid() bool {
 	switch e {
 	case Drawing:
+		return true
+	case Edit:
 		return true
 	case Model:
 		return true
@@ -172,6 +191,53 @@ func (e GetFloorplanArtifactParamsArtifact) Valid() bool {
 	case Source:
 		return true
 	case Trace:
+		return true
+	case Traced:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiscardFloorplanEditParamsXSpaceweave.
+const (
+	DiscardFloorplanEditParamsXSpaceweaveN1 DiscardFloorplanEditParamsXSpaceweave = "1"
+)
+
+// Valid indicates whether the value is a known member of the DiscardFloorplanEditParamsXSpaceweave enum.
+func (e DiscardFloorplanEditParamsXSpaceweave) Valid() bool {
+	switch e {
+	case DiscardFloorplanEditParamsXSpaceweaveN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SaveFloorplanEditParamsXSpaceweave.
+const (
+	SaveFloorplanEditParamsXSpaceweaveN1 SaveFloorplanEditParamsXSpaceweave = "1"
+)
+
+// Valid indicates whether the value is a known member of the SaveFloorplanEditParamsXSpaceweave enum.
+func (e SaveFloorplanEditParamsXSpaceweave) Valid() bool {
+	switch e {
+	case SaveFloorplanEditParamsXSpaceweaveN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublishFloorplanEditParamsXSpaceweave.
+const (
+	PublishFloorplanEditParamsXSpaceweaveN1 PublishFloorplanEditParamsXSpaceweave = "1"
+)
+
+// Valid indicates whether the value is a known member of the PublishFloorplanEditParamsXSpaceweave enum.
+func (e PublishFloorplanEditParamsXSpaceweave) Valid() bool {
+	switch e {
+	case PublishFloorplanEditParamsXSpaceweaveN1:
 		return true
 	default:
 		return false
@@ -286,6 +352,13 @@ func (e PutLayerProfileParamsXSpaceweave) Valid() bool {
 	}
 }
 
+// EditRequest defines model for EditRequest.
+type EditRequest struct {
+	// BasedOn The plan's updatedAt when the edit began. A plan changed since refuses the edit with 409.
+	BasedOn   time.Time       `json:"basedOn"`
+	Furniture []FurnitureItem `json:"furniture"`
+}
+
 // File defines model for File.
 type File struct {
 	Format string   `json:"format"`
@@ -305,22 +378,28 @@ type Floorplan struct {
 	CostUsd    float32   `json:"costUsd"`
 	CreatedAt  time.Time `json:"createdAt"`
 	Drawing    *string   `json:"drawing,omitempty"`
-	Error      *string   `json:"error,omitempty"`
-	Files      *[]File   `json:"files,omitempty"`
-	Format     string    `json:"format"`
-	Id         string    `json:"id"`
-	Note       *string   `json:"note,omitempty"`
-	Original   string    `json:"original"`
-	Progress   *Progress `json:"progress,omitempty"`
-	Scale      *Scale    `json:"scale,omitempty"`
-	Sha256     string    `json:"sha256"`
-	Source     string    `json:"source"`
-	Status     Status    `json:"status"`
-	Summary    *string   `json:"summary,omitempty"`
-	Title      string    `json:"title"`
-	Tracer     *string   `json:"tracer,omitempty"`
-	UpdatedAt  time.Time `json:"updatedAt"`
-	Upload     string    `json:"upload"`
+
+	// EditDraft When an unpublished layout edit was last saved; absent when there is none.
+	EditDraft *time.Time `json:"editDraft,omitempty"`
+
+	// EditedAt When an edited layout was last published as the model; absent while the model is as traced.
+	EditedAt  *time.Time `json:"editedAt,omitempty"`
+	Error     *string    `json:"error,omitempty"`
+	Files     *[]File    `json:"files,omitempty"`
+	Format    string     `json:"format"`
+	Id        string     `json:"id"`
+	Note      *string    `json:"note,omitempty"`
+	Original  string     `json:"original"`
+	Progress  *Progress  `json:"progress,omitempty"`
+	Scale     *Scale     `json:"scale,omitempty"`
+	Sha256    string     `json:"sha256"`
+	Source    string     `json:"source"`
+	Status    Status     `json:"status"`
+	Summary   *string    `json:"summary,omitempty"`
+	Title     string     `json:"title"`
+	Tracer    *string    `json:"tracer,omitempty"`
+	UpdatedAt time.Time  `json:"updatedAt"`
+	Upload    string     `json:"upload"`
 }
 
 // FloorplanPage defines model for FloorplanPage.
@@ -337,6 +416,27 @@ type Format struct {
 	Id      string   `json:"id"`
 	Label   string   `json:"label"`
 	Mime    []string `json:"mime"`
+}
+
+// FurnitureItem One piece of furniture in metres, as in the plan model. Type-specific fields follow the furniture vocabulary.
+type FurnitureItem struct {
+	D      *float64 `json:"d,omitempty"`
+	Facing *float64 `json:"facing,omitempty"`
+	H      *float64 `json:"h,omitempty"`
+	Id     string   `json:"id"`
+	Label  *string  `json:"label,omitempty"`
+	Mat    *string  `json:"mat,omitempty"`
+	R      *float64 `json:"r,omitempty"`
+	Rise   *float64 `json:"rise,omitempty"`
+	Rot    *float64 `json:"rot,omitempty"`
+	Size   *float64 `json:"size,omitempty"`
+	Steps  *int     `json:"steps,omitempty"`
+	Type   string   `json:"type"`
+	W      *float64 `json:"w,omitempty"`
+	X      float64  `json:"x"`
+	Y      float64  `json:"y"`
+	Z0     *float64 `json:"z0,omitempty"`
+	Z1     *float64 `json:"z1,omitempty"`
 }
 
 // Info defines model for Info.
@@ -477,6 +577,15 @@ type UploadFloorplanParams struct {
 // UploadFloorplanParamsXSpaceweave defines parameters for UploadFloorplan.
 type UploadFloorplanParamsXSpaceweave string
 
+// DeleteFloorplanParams defines parameters for DeleteFloorplan.
+type DeleteFloorplanParams struct {
+	// XSpaceweave Local browser mutation guard. This is not an identity credential; bearer authentication, when configured, is also required.
+	XSpaceweave DeleteFloorplanParamsXSpaceweave `json:"X-Spaceweave"`
+}
+
+// DeleteFloorplanParamsXSpaceweave defines parameters for DeleteFloorplan.
+type DeleteFloorplanParamsXSpaceweave string
+
 // ApproveFloorplanParams defines parameters for ApproveFloorplan.
 type ApproveFloorplanParams struct {
 	// XSpaceweave Local browser mutation guard. This is not an identity credential; bearer authentication, when configured, is also required.
@@ -488,6 +597,33 @@ type ApproveFloorplanParamsXSpaceweave string
 
 // GetFloorplanArtifactParamsArtifact defines parameters for GetFloorplanArtifact.
 type GetFloorplanArtifactParamsArtifact string
+
+// DiscardFloorplanEditParams defines parameters for DiscardFloorplanEdit.
+type DiscardFloorplanEditParams struct {
+	// XSpaceweave Local browser mutation guard. This is not an identity credential; bearer authentication, when configured, is also required.
+	XSpaceweave DiscardFloorplanEditParamsXSpaceweave `json:"X-Spaceweave"`
+}
+
+// DiscardFloorplanEditParamsXSpaceweave defines parameters for DiscardFloorplanEdit.
+type DiscardFloorplanEditParamsXSpaceweave string
+
+// SaveFloorplanEditParams defines parameters for SaveFloorplanEdit.
+type SaveFloorplanEditParams struct {
+	// XSpaceweave Local browser mutation guard. This is not an identity credential; bearer authentication, when configured, is also required.
+	XSpaceweave SaveFloorplanEditParamsXSpaceweave `json:"X-Spaceweave"`
+}
+
+// SaveFloorplanEditParamsXSpaceweave defines parameters for SaveFloorplanEdit.
+type SaveFloorplanEditParamsXSpaceweave string
+
+// PublishFloorplanEditParams defines parameters for PublishFloorplanEdit.
+type PublishFloorplanEditParams struct {
+	// XSpaceweave Local browser mutation guard. This is not an identity credential; bearer authentication, when configured, is also required.
+	XSpaceweave PublishFloorplanEditParamsXSpaceweave `json:"X-Spaceweave"`
+}
+
+// PublishFloorplanEditParamsXSpaceweave defines parameters for PublishFloorplanEdit.
+type PublishFloorplanEditParamsXSpaceweave string
 
 // AttachFloorplanFileMultipartBody defines parameters for AttachFloorplanFile.
 type AttachFloorplanFileMultipartBody struct {
@@ -558,6 +694,12 @@ type UploadFloorplanMultipartRequestBody UploadFloorplanMultipartBody
 // ApproveFloorplanJSONRequestBody defines body for ApproveFloorplan for application/json ContentType.
 type ApproveFloorplanJSONRequestBody = ReviewRequest
 
+// SaveFloorplanEditJSONRequestBody defines body for SaveFloorplanEdit for application/json ContentType.
+type SaveFloorplanEditJSONRequestBody = EditRequest
+
+// PublishFloorplanEditJSONRequestBody defines body for PublishFloorplanEdit for application/json ContentType.
+type PublishFloorplanEditJSONRequestBody = EditRequest
+
 // AttachFloorplanFileMultipartRequestBody defines body for AttachFloorplanFile for multipart/form-data ContentType.
 type AttachFloorplanFileMultipartRequestBody AttachFloorplanFileMultipartBody
 
@@ -582,6 +724,9 @@ type ServerInterface interface {
 	// (POST /floorplans)
 	UploadFloorplan(w http.ResponseWriter, r *http.Request, params UploadFloorplanParams)
 
+	// (DELETE /floorplans/{id})
+	DeleteFloorplan(w http.ResponseWriter, r *http.Request, id string, params DeleteFloorplanParams)
+
 	// (GET /floorplans/{id})
 	GetFloorplan(w http.ResponseWriter, r *http.Request, id string)
 
@@ -590,6 +735,15 @@ type ServerInterface interface {
 
 	// (GET /floorplans/{id}/artifacts/{artifact})
 	GetFloorplanArtifact(w http.ResponseWriter, r *http.Request, id string, artifact GetFloorplanArtifactParamsArtifact)
+
+	// (DELETE /floorplans/{id}/edit)
+	DiscardFloorplanEdit(w http.ResponseWriter, r *http.Request, id string, params DiscardFloorplanEditParams)
+
+	// (PUT /floorplans/{id}/edit)
+	SaveFloorplanEdit(w http.ResponseWriter, r *http.Request, id string, params SaveFloorplanEditParams)
+
+	// (POST /floorplans/{id}/edit/publish)
+	PublishFloorplanEdit(w http.ResponseWriter, r *http.Request, id string, params PublishFloorplanEditParams)
 
 	// (POST /floorplans/{id}/files)
 	AttachFloorplanFile(w http.ResponseWriter, r *http.Request, id string, params AttachFloorplanFileParams)
@@ -636,6 +790,11 @@ func (_ Unimplemented) UploadFloorplan(w http.ResponseWriter, r *http.Request, p
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (DELETE /floorplans/{id})
+func (_ Unimplemented) DeleteFloorplan(w http.ResponseWriter, r *http.Request, id string, params DeleteFloorplanParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /floorplans/{id})
 func (_ Unimplemented) GetFloorplan(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -648,6 +807,21 @@ func (_ Unimplemented) ApproveFloorplan(w http.ResponseWriter, r *http.Request, 
 
 // (GET /floorplans/{id}/artifacts/{artifact})
 func (_ Unimplemented) GetFloorplanArtifact(w http.ResponseWriter, r *http.Request, id string, artifact GetFloorplanArtifactParamsArtifact) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /floorplans/{id}/edit)
+func (_ Unimplemented) DiscardFloorplanEdit(w http.ResponseWriter, r *http.Request, id string, params DiscardFloorplanEditParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /floorplans/{id}/edit)
+func (_ Unimplemented) SaveFloorplanEdit(w http.ResponseWriter, r *http.Request, id string, params SaveFloorplanEditParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /floorplans/{id}/edit/publish)
+func (_ Unimplemented) PublishFloorplanEdit(w http.ResponseWriter, r *http.Request, id string, params PublishFloorplanEditParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -801,6 +975,60 @@ func (siw *ServerInterfaceWrapper) UploadFloorplan(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteFloorplan operation middleware
+func (siw *ServerInterfaceWrapper) DeleteFloorplan(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteFloorplanParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Spaceweave" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Spaceweave")]; found {
+		var XSpaceweave DeleteFloorplanParamsXSpaceweave
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Spaceweave", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Spaceweave", valueList[0], &XSpaceweave, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Spaceweave", Err: err})
+			return
+		}
+
+		params.XSpaceweave = XSpaceweave
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Spaceweave is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Spaceweave", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteFloorplan(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetFloorplan operation middleware
 func (siw *ServerInterfaceWrapper) GetFloorplan(w http.ResponseWriter, r *http.Request) {
 
@@ -907,6 +1135,168 @@ func (siw *ServerInterfaceWrapper) GetFloorplanArtifact(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetFloorplanArtifact(w, r, id, artifact)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DiscardFloorplanEdit operation middleware
+func (siw *ServerInterfaceWrapper) DiscardFloorplanEdit(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DiscardFloorplanEditParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Spaceweave" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Spaceweave")]; found {
+		var XSpaceweave DiscardFloorplanEditParamsXSpaceweave
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Spaceweave", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Spaceweave", valueList[0], &XSpaceweave, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Spaceweave", Err: err})
+			return
+		}
+
+		params.XSpaceweave = XSpaceweave
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Spaceweave is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Spaceweave", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DiscardFloorplanEdit(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveFloorplanEdit operation middleware
+func (siw *ServerInterfaceWrapper) SaveFloorplanEdit(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SaveFloorplanEditParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Spaceweave" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Spaceweave")]; found {
+		var XSpaceweave SaveFloorplanEditParamsXSpaceweave
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Spaceweave", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Spaceweave", valueList[0], &XSpaceweave, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Spaceweave", Err: err})
+			return
+		}
+
+		params.XSpaceweave = XSpaceweave
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Spaceweave is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Spaceweave", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveFloorplanEdit(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PublishFloorplanEdit operation middleware
+func (siw *ServerInterfaceWrapper) PublishFloorplanEdit(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PublishFloorplanEditParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Spaceweave" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Spaceweave")]; found {
+		var XSpaceweave PublishFloorplanEditParamsXSpaceweave
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Spaceweave", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Spaceweave", valueList[0], &XSpaceweave, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Spaceweave", Err: err})
+			return
+		}
+
+		params.XSpaceweave = XSpaceweave
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Spaceweave is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Spaceweave", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PublishFloorplanEdit(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1470,6 +1860,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/floorplans", wrapper.UploadFloorplan)
 	})
 	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/floorplans/{id}", wrapper.DeleteFloorplan)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/floorplans/{id}", wrapper.GetFloorplan)
 	})
 	r.Group(func(r chi.Router) {
@@ -1477,6 +1870,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/floorplans/{id}/artifacts/{artifact}", wrapper.GetFloorplanArtifact)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/floorplans/{id}/edit", wrapper.DiscardFloorplanEdit)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/floorplans/{id}/edit", wrapper.SaveFloorplanEdit)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/floorplans/{id}/edit/publish", wrapper.PublishFloorplanEdit)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/floorplans/{id}/files", wrapper.AttachFloorplanFile)
@@ -1840,6 +2242,121 @@ func (response UploadFloorplan500ApplicationProblemPlusJSONResponse) VisitUpload
 type UploadFloorplan503ApplicationProblemPlusJSONResponse Problem
 
 func (response UploadFloorplan503ApplicationProblemPlusJSONResponse) VisitUploadFloorplanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFloorplanRequestObject struct {
+	Id     string `json:"id"`
+	Params DeleteFloorplanParams
+}
+
+type DeleteFloorplanResponseObject interface {
+	VisitDeleteFloorplanResponse(w http.ResponseWriter) error
+}
+
+type DeleteFloorplan204Response struct {
+}
+
+func (response DeleteFloorplan204Response) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteFloorplan400ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteFloorplan400ApplicationProblemPlusJSONResponse) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFloorplan401ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteFloorplan401ApplicationProblemPlusJSONResponse) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFloorplan403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteFloorplan403ApplicationProblemPlusJSONResponse) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFloorplan404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteFloorplan404ApplicationProblemPlusJSONResponse) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFloorplan409ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteFloorplan409ApplicationProblemPlusJSONResponse) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFloorplan500ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteFloorplan500ApplicationProblemPlusJSONResponse) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteFloorplan503ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteFloorplan503ApplicationProblemPlusJSONResponse) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -2459,6 +2976,455 @@ func (response GetFloorplanArtifact500ApplicationProblemPlusJSONResponse) VisitG
 type GetFloorplanArtifact503ApplicationProblemPlusJSONResponse Problem
 
 func (response GetFloorplanArtifact503ApplicationProblemPlusJSONResponse) VisitGetFloorplanArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiscardFloorplanEditRequestObject struct {
+	Id     string `json:"id"`
+	Params DiscardFloorplanEditParams
+}
+
+type DiscardFloorplanEditResponseObject interface {
+	VisitDiscardFloorplanEditResponse(w http.ResponseWriter) error
+}
+
+type DiscardFloorplanEdit200JSONResponse Floorplan
+
+func (response DiscardFloorplanEdit200JSONResponse) VisitDiscardFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiscardFloorplanEdit400ApplicationProblemPlusJSONResponse Problem
+
+func (response DiscardFloorplanEdit400ApplicationProblemPlusJSONResponse) VisitDiscardFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiscardFloorplanEdit401ApplicationProblemPlusJSONResponse Problem
+
+func (response DiscardFloorplanEdit401ApplicationProblemPlusJSONResponse) VisitDiscardFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiscardFloorplanEdit403ApplicationProblemPlusJSONResponse Problem
+
+func (response DiscardFloorplanEdit403ApplicationProblemPlusJSONResponse) VisitDiscardFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiscardFloorplanEdit404ApplicationProblemPlusJSONResponse Problem
+
+func (response DiscardFloorplanEdit404ApplicationProblemPlusJSONResponse) VisitDiscardFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiscardFloorplanEdit409ApplicationProblemPlusJSONResponse Problem
+
+func (response DiscardFloorplanEdit409ApplicationProblemPlusJSONResponse) VisitDiscardFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiscardFloorplanEdit500ApplicationProblemPlusJSONResponse Problem
+
+func (response DiscardFloorplanEdit500ApplicationProblemPlusJSONResponse) VisitDiscardFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DiscardFloorplanEdit503ApplicationProblemPlusJSONResponse Problem
+
+func (response DiscardFloorplanEdit503ApplicationProblemPlusJSONResponse) VisitDiscardFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveFloorplanEditRequestObject struct {
+	Id     string `json:"id"`
+	Params SaveFloorplanEditParams
+	Body   *SaveFloorplanEditJSONRequestBody
+}
+
+type SaveFloorplanEditResponseObject interface {
+	VisitSaveFloorplanEditResponse(w http.ResponseWriter) error
+}
+
+type SaveFloorplanEdit200JSONResponse Floorplan
+
+func (response SaveFloorplanEdit200JSONResponse) VisitSaveFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveFloorplanEdit400ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveFloorplanEdit400ApplicationProblemPlusJSONResponse) VisitSaveFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveFloorplanEdit401ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveFloorplanEdit401ApplicationProblemPlusJSONResponse) VisitSaveFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveFloorplanEdit403ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveFloorplanEdit403ApplicationProblemPlusJSONResponse) VisitSaveFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveFloorplanEdit404ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveFloorplanEdit404ApplicationProblemPlusJSONResponse) VisitSaveFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveFloorplanEdit409ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveFloorplanEdit409ApplicationProblemPlusJSONResponse) VisitSaveFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveFloorplanEdit413ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveFloorplanEdit413ApplicationProblemPlusJSONResponse) VisitSaveFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveFloorplanEdit415ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveFloorplanEdit415ApplicationProblemPlusJSONResponse) VisitSaveFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveFloorplanEdit422ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveFloorplanEdit422ApplicationProblemPlusJSONResponse) VisitSaveFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveFloorplanEdit500ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveFloorplanEdit500ApplicationProblemPlusJSONResponse) VisitSaveFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveFloorplanEdit503ApplicationProblemPlusJSONResponse Problem
+
+func (response SaveFloorplanEdit503ApplicationProblemPlusJSONResponse) VisitSaveFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishFloorplanEditRequestObject struct {
+	Id     string `json:"id"`
+	Params PublishFloorplanEditParams
+	Body   *PublishFloorplanEditJSONRequestBody
+}
+
+type PublishFloorplanEditResponseObject interface {
+	VisitPublishFloorplanEditResponse(w http.ResponseWriter) error
+}
+
+type PublishFloorplanEdit200JSONResponse ReviewReply
+
+func (response PublishFloorplanEdit200JSONResponse) VisitPublishFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishFloorplanEdit400ApplicationProblemPlusJSONResponse Problem
+
+func (response PublishFloorplanEdit400ApplicationProblemPlusJSONResponse) VisitPublishFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishFloorplanEdit401ApplicationProblemPlusJSONResponse Problem
+
+func (response PublishFloorplanEdit401ApplicationProblemPlusJSONResponse) VisitPublishFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishFloorplanEdit403ApplicationProblemPlusJSONResponse Problem
+
+func (response PublishFloorplanEdit403ApplicationProblemPlusJSONResponse) VisitPublishFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishFloorplanEdit404ApplicationProblemPlusJSONResponse Problem
+
+func (response PublishFloorplanEdit404ApplicationProblemPlusJSONResponse) VisitPublishFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishFloorplanEdit409ApplicationProblemPlusJSONResponse Problem
+
+func (response PublishFloorplanEdit409ApplicationProblemPlusJSONResponse) VisitPublishFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishFloorplanEdit413ApplicationProblemPlusJSONResponse Problem
+
+func (response PublishFloorplanEdit413ApplicationProblemPlusJSONResponse) VisitPublishFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishFloorplanEdit415ApplicationProblemPlusJSONResponse Problem
+
+func (response PublishFloorplanEdit415ApplicationProblemPlusJSONResponse) VisitPublishFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishFloorplanEdit422ApplicationProblemPlusJSONResponse Problem
+
+func (response PublishFloorplanEdit422ApplicationProblemPlusJSONResponse) VisitPublishFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishFloorplanEdit500ApplicationProblemPlusJSONResponse Problem
+
+func (response PublishFloorplanEdit500ApplicationProblemPlusJSONResponse) VisitPublishFloorplanEditResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishFloorplanEdit503ApplicationProblemPlusJSONResponse Problem
+
+func (response PublishFloorplanEdit503ApplicationProblemPlusJSONResponse) VisitPublishFloorplanEditResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -4255,6 +5221,9 @@ type StrictServerInterface interface {
 	// (POST /floorplans)
 	UploadFloorplan(ctx context.Context, request UploadFloorplanRequestObject) (UploadFloorplanResponseObject, error)
 
+	// (DELETE /floorplans/{id})
+	DeleteFloorplan(ctx context.Context, request DeleteFloorplanRequestObject) (DeleteFloorplanResponseObject, error)
+
 	// (GET /floorplans/{id})
 	GetFloorplan(ctx context.Context, request GetFloorplanRequestObject) (GetFloorplanResponseObject, error)
 
@@ -4263,6 +5232,15 @@ type StrictServerInterface interface {
 
 	// (GET /floorplans/{id}/artifacts/{artifact})
 	GetFloorplanArtifact(ctx context.Context, request GetFloorplanArtifactRequestObject) (GetFloorplanArtifactResponseObject, error)
+
+	// (DELETE /floorplans/{id}/edit)
+	DiscardFloorplanEdit(ctx context.Context, request DiscardFloorplanEditRequestObject) (DiscardFloorplanEditResponseObject, error)
+
+	// (PUT /floorplans/{id}/edit)
+	SaveFloorplanEdit(ctx context.Context, request SaveFloorplanEditRequestObject) (SaveFloorplanEditResponseObject, error)
+
+	// (POST /floorplans/{id}/edit/publish)
+	PublishFloorplanEdit(ctx context.Context, request PublishFloorplanEditRequestObject) (PublishFloorplanEditResponseObject, error)
 
 	// (POST /floorplans/{id}/files)
 	AttachFloorplanFile(ctx context.Context, request AttachFloorplanFileRequestObject) (AttachFloorplanFileResponseObject, error)
@@ -4393,6 +5371,33 @@ func (sh *strictHandler) UploadFloorplan(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// DeleteFloorplan operation middleware
+func (sh *strictHandler) DeleteFloorplan(w http.ResponseWriter, r *http.Request, id string, params DeleteFloorplanParams) {
+	var request DeleteFloorplanRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteFloorplan(ctx, request.(DeleteFloorplanRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteFloorplan")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteFloorplanResponseObject); ok {
+		if err := validResponse.VisitDeleteFloorplanResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetFloorplan operation middleware
 func (sh *strictHandler) GetFloorplan(w http.ResponseWriter, r *http.Request, id string) {
 	var request GetFloorplanRequestObject
@@ -4476,6 +5481,101 @@ func (sh *strictHandler) GetFloorplanArtifact(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetFloorplanArtifactResponseObject); ok {
 		if err := validResponse.VisitGetFloorplanArtifactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DiscardFloorplanEdit operation middleware
+func (sh *strictHandler) DiscardFloorplanEdit(w http.ResponseWriter, r *http.Request, id string, params DiscardFloorplanEditParams) {
+	var request DiscardFloorplanEditRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DiscardFloorplanEdit(ctx, request.(DiscardFloorplanEditRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DiscardFloorplanEdit")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DiscardFloorplanEditResponseObject); ok {
+		if err := validResponse.VisitDiscardFloorplanEditResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SaveFloorplanEdit operation middleware
+func (sh *strictHandler) SaveFloorplanEdit(w http.ResponseWriter, r *http.Request, id string, params SaveFloorplanEditParams) {
+	var request SaveFloorplanEditRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body SaveFloorplanEditJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SaveFloorplanEdit(ctx, request.(SaveFloorplanEditRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SaveFloorplanEdit")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SaveFloorplanEditResponseObject); ok {
+		if err := validResponse.VisitSaveFloorplanEditResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PublishFloorplanEdit operation middleware
+func (sh *strictHandler) PublishFloorplanEdit(w http.ResponseWriter, r *http.Request, id string, params PublishFloorplanEditParams) {
+	var request PublishFloorplanEditRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body PublishFloorplanEditJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PublishFloorplanEdit(ctx, request.(PublishFloorplanEditRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PublishFloorplanEdit")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PublishFloorplanEditResponseObject); ok {
+		if err := validResponse.VisitPublishFloorplanEditResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -4798,55 +5898,67 @@ func (sh *strictHandler) PutLayerProfile(w http.ResponseWriter, r *http.Request,
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
