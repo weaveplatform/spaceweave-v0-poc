@@ -53,7 +53,7 @@ func (b *builder) voidEdges(walls []seg) []seg {
 		return nil
 	}
 	pxm := math.Min(b.in.Scale.PxPerMetre[0], b.in.Scale.PxPerMetre[1])
-	ink, _ := cleanWalls(b.in.Edges)
+	ink := slices.Clone(b.ink)
 	for _, o := range b.ops {
 		// A door in a void's wall (a shaft's) closes it like the wall.
 		ink = append(ink, seg{a: o.A, b: o.B})
@@ -360,4 +360,134 @@ func (b *builder) voidFaces() map[int]bool {
 		b.voids = append(b.voids, poly)
 	}
 	return out
+}
+
+// The void cross. A plan marks a hole in the floor as it marks any opening
+// through a slab: its outline with both diagonals drawn across it, and the
+// word VOID. Read as linework the diagonals are two long walls (or edges)
+// that cut the void into four triangles: the label's one too small to be
+// the whole void and the other three rooms of floor that isn't there. So
+// two lines that cross well inside both, round a void's point, whose four
+// ends are the corners of a drawn outline, are that mark, not walls, and
+// both are left out before the void is flooded. Walls that merely cross
+// in a plus have nothing drawn from one's end to the other's. The corners
+// do say where the void's edge runs, though, so its four sides go in as
+// edges: a door or a stair landing in the balustrade, a gap wider than
+// the seal, would otherwise let the flood out across the whole floor.
+const (
+	// crossMid is how near either end of each line the crossing may fall,
+	// as a share of its length: a rectangle's diagonals cross at their
+	// middles, a skewed outline's near them, while walls meeting in a T or
+	// at a corner cross at an end.
+	crossMid = 0.2
+	// crossSlant is the least angle, degrees, between the two lines: a
+	// 10:1 void's diagonals still meet at 11°.
+	crossSlant = 4.0
+	// crossSide is how much of each side of the outline the X spans must
+	// lie along other lines, and crossReach how near (a share of the
+	// side's length) a line must run to count. Doors and a missing stretch
+	// of balustrade leave gaps; an undrawn side leaves nothing.
+	crossSide  = 0.5
+	crossReach = 0.02
+	// crossSamples is how many points along each side are tested.
+	crossSamples = 24
+)
+
+// dropVoidCrosses takes the void crosses round the points at out of walls
+// and ink, adds the outline each spans to ink, and says how many it found.
+func dropVoidCrosses(walls, ink []seg, at []Point) (keptWalls, keptInk []seg, n int) {
+	var pts []Point
+	for _, p := range at {
+		if finite(p.X, p.Y) {
+			pts = append(pts, p)
+		}
+	}
+	if len(pts) == 0 {
+		return walls, ink, 0
+	}
+	all := slices.Concat(walls, ink)
+	// Only a line whose box holds a void's point can be one of its
+	// diagonals; that leaves a handful of the thousands to pair up.
+	var near []int
+	for i, s := range all {
+		lo := Point{X: math.Min(s.a.X, s.b.X), Y: math.Min(s.a.Y, s.b.Y)}
+		hi := Point{X: math.Max(s.a.X, s.b.X), Y: math.Max(s.a.Y, s.b.Y)}
+		if slices.ContainsFunc(pts, func(p Point) bool { return p.X > lo.X && p.X < hi.X && p.Y > lo.Y && p.Y < hi.Y }) {
+			near = append(near, i)
+		}
+	}
+	drop := map[int]bool{}
+	var sides []seg
+	for x, i := range near {
+		for _, j := range near[x+1:] {
+			if drop[i] || drop[j] || !voidCross(all[i], all[j], pts) || !outlined(all, i, j) {
+				continue
+			}
+			drop[i], drop[j] = true, true
+			n++
+			s, t := all[i], all[j]
+			quad := [4]Point{s.a, t.a, s.b, t.b}
+			for k := range quad {
+				a, b := quad[k], quad[(k+1)%4]
+				sides = append(sides, newSeg(a, b, canonical(unit(sub(b, a))), -1, 0, 0, false))
+			}
+		}
+	}
+	if n == 0 {
+		return walls, ink, 0
+	}
+	for i, s := range all {
+		switch {
+		case drop[i]:
+		case i < len(walls):
+			keptWalls = append(keptWalls, s)
+		default:
+			keptInk = append(keptInk, s)
+		}
+	}
+	return keptWalls, append(keptInk, sides...), n
+}
+
+// voidCross says s and t cross well inside both, at a slant, round one of
+// the points at: inside the outline their four ends make.
+func voidCross(s, t seg, at []Point) bool {
+	d1, d2 := sub(s.b, s.a), sub(t.b, t.a)
+	l1, l2 := math.Hypot(d1.X, d1.Y), math.Hypot(d2.X, d2.Y)
+	den := cross(d1, d2)
+	if l1 == 0 || l2 == 0 || math.Abs(den) < math.Sin(crossSlant*math.Pi/180)*l1*l2 {
+		return false
+	}
+	w := sub(t.a, s.a)
+	u, v := cross(w, d2)/den, cross(w, d1)/den
+	if u < crossMid || u > 1-crossMid || v < crossMid || v > 1-crossMid {
+		return false
+	}
+	quad := []Point{s.a, t.a, s.b, t.b}
+	return slices.ContainsFunc(at, func(p Point) bool { return inside(p, quad) })
+}
+
+// outlined says the four sides joining the ends of all[i] and all[j] are
+// drawn: each lies mostly along the other lines.
+func outlined(all []seg, i, j int) bool {
+	s, t := all[i], all[j]
+	quad := [4]Point{s.a, t.a, s.b, t.b}
+	for k := range quad {
+		a, b := quad[k], quad[(k+1)%4]
+		reach := crossReach * dist(a, b)
+		hit := 0
+		for q := range crossSamples {
+			f := (float64(q) + 0.5) / crossSamples
+			p := Point{X: a.X + (b.X-a.X)*f, Y: a.Y + (b.Y-a.Y)*f}
+			for o, line := range all {
+				if o != i && o != j && segDist(p, line.a, line.b) <= reach {
+					hit++
+					break
+				}
+			}
+		}
+		if float64(hit) < crossSide*crossSamples {
+			return false
+		}
+	}
+	return true
 }

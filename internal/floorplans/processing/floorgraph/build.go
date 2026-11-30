@@ -117,6 +117,11 @@ type builder struct {
 	voidAt     []Point
 	voidMissed int
 	voids      [][]Point
+	// ink are the loose lines that may edge a void, cleaned; crosses
+	// counts the void crosses (see dropVoidCrosses) taken out of the walls
+	// and ink, voidItems the furniture left out for standing in a void.
+	ink                []seg
+	crosses, voidItems int
 	// strips counts façade strips that would have been rooms, openPlan
 	// the rooms called openPlanName.
 	strips, openPlan int
@@ -133,6 +138,8 @@ type builder struct {
 func (b *builder) graph() error {
 	segs, bad := cleanWalls(b.in.Walls)
 	b.badWalls = bad
+	b.ink, _ = cleanWalls(b.in.Edges)
+	segs, b.ink, b.crosses = dropVoidCrosses(segs, b.ink, b.in.Voids)
 	for _, s := range segs {
 		b.inputLen += s.length()
 		b.inputWeight += float64(s.w * s.length())
@@ -570,6 +577,16 @@ func (b *builder) trace() *plan.Trace {
 	if t.Title == "" {
 		t.Title = "Floor plan"
 	}
+	// A void is a hole in the floor: nothing stands in it. The drawing's
+	// furniture there is the floor below seen through it, or a stray block.
+	t.Furniture = slices.DeleteFunc(t.Furniture, func(it plan.Item) bool {
+		at := Point{X: it.X, Y: it.Y}
+		in := slices.ContainsFunc(b.voids, func(v []Point) bool { return inside(at, v) })
+		if in {
+			b.voidItems++
+		}
+		return in
+	})
 	if t.Furniture == nil {
 		t.Furniture = []plan.Item{}
 	}
@@ -723,6 +740,10 @@ func (b *builder) caveats() []string {
 	add(b.strayLabels, "%d label fell outside every room.", "%d labels fell outside every room.")
 	add(len(b.voids), "%d void (an atrium, a light well) was left open, not floored.",
 		"%d voids (atriums, light wells) were left open, not floored.")
+	add(b.crosses, "%d void's cross (the diagonals drawn over it) was taken out, not read as walls.",
+		"%d voids' crosses (the diagonals drawn over them) were taken out, not read as walls.")
+	add(b.voidItems, "%d furniture item standing in a void was left out.",
+		"%d furniture items standing in voids were left out.")
 	add(b.voidMissed, "%d void's label is in no closed area, so the floor round it was kept.",
 		"%d voids' labels are in no closed area, so the floor round them was kept.")
 	add(b.strips, "%d narrow strip along the façade was taken as part of the wall, not a room.",
