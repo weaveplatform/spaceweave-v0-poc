@@ -15,3 +15,9 @@ exclude:
     - ^pkg/client/
     # Thin generator executable entrypoints; their logic lives in tested devtools.
     - ^tools/
+    # The blob contract suite: its uncovered branches are t.Fatal paths taken
+    # only when a backend breaks the contract.
+    - ^internal/platform/blob/blobtest/
+    # Skips container tests where Docker cannot run Linux containers; its
+    # uncovered branches are the skip and start-failure paths of other hosts.
+    - ^pkg/containertest/
