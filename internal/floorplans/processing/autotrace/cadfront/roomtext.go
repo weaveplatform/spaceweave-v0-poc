@@ -31,10 +31,11 @@ var (
 	productSize = regexp.MustCompile(`(?i)\d\s*(?:"|''|”|″|inch\b|in\b)|\d\s*[x×*]\s*\d`)
 	// voidName is how a plan labels a hole in the floor. "Open to above"
 	// is not one: the floor is there, the ceiling isn't.
-	// "VOID" leads whatever follows ("VOID OVER RECEPTION"); an "ATRIUM
-	// CAFÉ" is a room in one, so the other words stand alone or with an id.
+	// The word VOID anywhere says it ("VOID OVER RECEPTION", "Atrium
+	// Void", "Stair void"); an "ATRIUM CAFÉ" is a room in one, so the other
+	// words stand alone or with an id.
 	voidName = regexp.MustCompile(
-		`(?i)^\s*(?:void\b.*|open\s+to\s+below\b.*|` +
+		`(?i)^\s*(?:.*\bvoids?\b.*|open\s+to\s+below\b.*|` +
 			`(?:atrium|light\s*well|luftraum|vide|tr[eé]mie)(?:\s+(?:\d+[a-z]?|[a-z]))?)\s*$`,
 	)
 )

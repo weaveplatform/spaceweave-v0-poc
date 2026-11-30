@@ -79,7 +79,8 @@ func TestVoidNames(t *testing.T) {
 	for text, want := range map[string]bool{
 		"ATRIUM": true, "Atrium 2": true, "VOID": true, "VOID OVER RECEPTION": true,
 		"Open to below": true, "LIGHT WELL": true, "Lightwell B": true, "Luftraum": true,
-		"ATRIUM CAFÉ": false, "Open to above": false, "Avoid": false, "Kitchen": false,
+		"Atrium Void": true, "Stair void 2": true, "LIFT VOIDS": true,
+		"ATRIUM CAFÉ": false, "Devoid": false, "Voided cheque store": false, "Open to above": false, "Avoid": false, "Kitchen": false,
 	} {
 		if got := voidName.MatchString(text); got != want {
 			t.Errorf("%q: %v, want %v", text, got, want)
