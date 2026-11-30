@@ -8,6 +8,10 @@
 
 const DEG = Math.PI / 180;
 
+// Below this elevation the floor is too foreshortened to drag things on:
+// a pixel of pointer travel becomes metres of floor. Every preset is above.
+export const MIN_EDIT_ELEVATION = 10;
+
 export const ISO_ELEVATION = Math.atan(Math.SQRT1_2) / DEG; // 35.264°
 
 export const PRESETS = {
@@ -46,6 +50,25 @@ export function makeView({ theta, phi, cx = 0, cy = 0 }) {
       const yr = dx * st + dy * ct;
       return [xr, yr * sp - z * cp, yr * cp + z * sp];
     },
+
+    // Screen point → the plan point at height z that projects there: the
+    // inverse of project on a horizontal plane, so a pointer can say where
+    // on the floor it is. Seen edge-on (φ near 0) every floor point projects
+    // to one line and there is no inverse; editing refuses such views.
+    unproject(sx, sy, z = 0) {
+      const xr = sx;
+      const yr = (sy + z * cp) / sp;
+      return [cx + xr * ct + yr * st, cy - xr * st + yr * ct];
+    },
+
+    // A screen displacement → the floor displacement under it.
+    unprojectDelta(dsx, dsy) {
+      const yr = dsy / sp;
+      return [dsx * ct + yr * st, -dsx * st + yr * ct];
+    },
+
+    // Whether the floor is seen steeply enough to point at.
+    canUnproject: phi >= MIN_EDIT_ELEVATION,
 
     // Plan-space normal → its x component after rotation; used for shading so the
     // light stays fixed relative to the viewer while the model turns.

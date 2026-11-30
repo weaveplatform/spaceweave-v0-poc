@@ -22,7 +22,7 @@ const d3 = globalThis.d3;
  * @param {() => Promise<void>} hooks.refresh  re-read the catalogue
  * @param {(id: string) => void} hooks.open    show a plan
  */
-export function initWorkbench({ plans, current, refresh, open, onImportStarted, onLayers, onTraceQueued }) {
+export function initWorkbench({ plans, current, refresh, open, onImportStarted, onLayers, onTraceQueued, onEditLayout }) {
   const api = createApi();
   const $ = (id) => document.getElementById(id);
   const dropzone = $('dropzone');
@@ -201,6 +201,8 @@ export function initWorkbench({ plans, current, refresh, open, onImportStarted, 
     });
   });
 
+  $('edit-layout').addEventListener('click', () => onEditLayout?.());
+
   const deleteForm = $('delete-form');
   $('delete-plan').addEventListener('click', () => {
     deleteForm.hidden = false;
@@ -239,6 +241,13 @@ export function initWorkbench({ plans, current, refresh, open, onImportStarted, 
       ? 'Request changes sends your notes to the tracer for its next pass.'
       : 'Automatic tracing uses source files and saved layer roles. Retracing unchanged inputs produces the same result; review notes are not applied.';
     approve.hidden = entry?.status !== 'draft';
+    $('edit-layout').disabled = applying || pending;
+    $('edit-layout').textContent = entry?.editDraft ? 'Resume layout edit' : 'Edit layout';
+    if (entry?.editDraft || entry?.editedAt) {
+      $('review-guidance').textContent += entry.editDraft
+        ? ' A layout edit draft is saved; retracing or requesting changes discards it.'
+        : ' This floor\'s layout was edited; retracing or requesting changes replaces the edit.';
+    }
   }
 
   // ---- layers: what each of a drawing's layers was read as, and a menu to

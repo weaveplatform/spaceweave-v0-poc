@@ -73,3 +73,22 @@ test('deleting a floor is a guarded DELETE of the floorplan, with no body to rea
   assert.equal(calls[0].init.method, 'DELETE');
   assert.deepEqual(calls[0].init.headers, { 'X-Spaceweave': '1' });
 });
+
+test('layout edits are guarded JSON writes to the floorplan\'s edit', async () => {
+  const calls = [];
+  const api = createApi(async (url, init) => {
+    calls.push({ url, init });
+    return { ok: true, status: 200, json: async () => ({}) };
+  });
+  const furniture = [{ id: 'f-1', type: 'desk', x: 1, y: 2 }];
+  await api.saveEdit('a b', '2026-11-30T09:00:00Z', furniture);
+  await api.publishEdit('a b', '2026-11-30T09:00:00Z', furniture);
+  await api.discardEdit('a b');
+  assert.deepEqual(calls.map((c) => [c.init.method, c.url]), [
+    ['PUT', '/api/v1/floorplans/a%20b/edit'],
+    ['POST', '/api/v1/floorplans/a%20b/edit/publish'],
+    ['DELETE', '/api/v1/floorplans/a%20b/edit'],
+  ]);
+  assert.deepEqual(JSON.parse(calls[0].init.body), { basedOn: '2026-11-30T09:00:00Z', furniture });
+  for (const { init } of calls) assert.equal(init.headers['X-Spaceweave'], '1');
+});

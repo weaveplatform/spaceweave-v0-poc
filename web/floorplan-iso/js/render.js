@@ -118,6 +118,8 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   const gHoverFill = root.append('g').attr('class', 'hover-fill');
   const gSolids = root.append('g').attr('class', 'solids');
   const gOverlay = root.append('g').attr('class', 'overlay');
+  // The layout editor's footprint outlines and lasso, above the solids.
+  const gEdit = root.append('g').attr('class', 'edit-overlay');
   const gLabels = root.append('g').attr('class', 'labels');
   tooltip.selectAll('*').remove();
   const tipTitle = tooltip.append('strong'), tipDetail = tooltip.append('span');
@@ -127,6 +129,9 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   const desks = createDeskHighlight({
     container: gSolids.node(), svg: svgEl, targets,
     show(event, desk, selected) {
+      // While the layout editor is open, desks are furniture to move, not
+      // desks to book: their review tooltip would only get in the way.
+      if (svgEl.classList.contains('editing')) return;
       if (hovered) { hovered = null; drawHover(); }
       showTooltip(event, desk.label, selected ? 'Selected · Click again or Esc to clear' : 'Click to select · Esc clears selection');
     },
@@ -155,18 +160,32 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
 
   // Furniture shape depends on the skin (rounded corners, facet count), so it is
   // rebuilt when a skin changes it.
+  //
+  // Each item's prisms are kept by its id, so the layout editor can rebuild
+  // only the items it changed. Every prism carries its item's id; desks also
+  // carry the desk id the desk highlight uses.
+  let items = plan.furniture;
+  const deskIdOf = new Map(plan.furniture.map((item, index) => [item.id ?? index, deskByIndex.get(index)?.id]));
+  let prismsOf = new Map();
   let furniture = [];
   let furnitureShape = null;
+  const itemKey = (item, index) => item.id ?? index;
+  function prismsFor(item, index, shape) {
+    const key = itemKey(item, index);
+    return tag(furniturePrisms(item, shape), {
+      kind: 'furniture', delay: 0.42 + 0.38 * distFromEntrance(item.x, item.y),
+      deskId: deskIdOf.get(key), itemId: item.id,
+    });
+  }
   function buildFurniture(shape) {
     if (furnitureShape && furnitureShape.corner === shape.corner && furnitureShape.facets === shape.facets) return;
     furnitureShape = shape;
-    furniture = plan.furniture.flatMap((item, index) => tag(furniturePrisms(item, shape), {
-      kind: 'furniture', delay: 0.42 + 0.38 * distFromEntrance(item.x, item.y),
-      deskId: deskByIndex.get(index)?.id,
-    }));
+    prismsOf = new Map(items.map((item, index) => [itemKey(item, index), prismsFor(item, index, shape)]));
+    furniture = [...prismsOf.values()].flat();
   }
   buildFurniture(palette.shape);
-  const people = plan.furniture.filter((f) => f.label).map((f) => ({ name: f.label, x: f.x, y: f.y }));
+  const peopleOf = (list) => list.filter((f) => f.label).map((f) => ({ name: f.label, x: f.x, y: f.y }));
+  let people = peopleOf(items);
 
   let wallCache = { H: null, solids: [], leaves: [] };
   function wallsFor(H) {
@@ -355,7 +374,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
         it.drawn = [];
         for (const f of it.faces) {
           const d = pathOf(f.pts);
-          it.drawn.push({ id: `${it.p.id}:${f.side}`, d, fill: shade(it.p.mat, f, view), mat: it.p.mat,
+          it.drawn.push({ id: `${it.p.id}:${f.side}`, d, fill: shade(it.p.mat, f, view), mat: it.p.mat, itemId: it.p.itemId,
             deskId: it.p.deskId, deskTarget: Boolean(it.p.deskId && it.p.mat === 'wood' && f.side === 'top'),
             wallId: it.p.wallId, z0: it.z0e, z1: it.z1e });
           // Pencil hatching is a second, line-only path over the coloured face.
@@ -375,7 +394,13 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
       const previous = painted.get(this);
       if (previous?.d !== f.d) this.setAttribute('d', f.d);
       if (previous?.fill !== f.fill) this.setAttribute('fill', f.fill);
-      if (previous?.mat !== f.mat) this.setAttribute('class', f.mat);
+      if (previous?.mat !== f.mat || previous?.selected !== editSelection.has(f.itemId)) {
+        this.setAttribute('class', editSelection.has(f.itemId) ? `${f.mat} item-selected` : f.mat);
+      }
+      if (previous?.itemId !== f.itemId) {
+        if (f.itemId) this.dataset.itemId = f.itemId; else delete this.dataset.itemId;
+      }
+      f.selected = editSelection.has(f.itemId);
       if (f.deskId || previous?.deskId) {
         if (previous?.deskId !== f.deskId || previous?.deskTarget !== f.deskTarget || previous?.mat !== f.mat) desks.bind(this, f);
         else if (previous?.fill !== f.fill) desks.refresh(this, f);
@@ -404,9 +429,10 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     }
     const showPeople = state.people && state.furniture;
     const lift = 1.2 * growth(state.build, 0.75);
-    if (!sameView || lastPeople !== showPeople || lastLift !== lift) {
+    if (!sameView || lastPeople !== showPeople || lastLift !== lift || peopleMoved) {
+      peopleMoved = false;
       const peopleLabels = showPeople ? people : [];
-      gLabels.selectAll('g.person').data(peopleLabels, (p) => p.name).join((enter) => {
+      gLabels.selectAll('g.person').data(peopleLabels, (p, i) => `${p.name}:${i}`).join((enter) => {
         const g = enter.append('g').attr('class', 'person');
         g.append('line');
         g.append('text');
@@ -423,6 +449,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     }
 
     drawHover();
+    drawEdit();
     onStats?.({ prisms: items.length, faces: faces.length, ms: performance.now() - t0 });
   }
 
@@ -507,6 +534,68 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     }
   }
 
+  // ---- layout editing
+  let editSelection = new Set();
+  let lasso = null;
+  let peopleMoved = false;
+
+  // setFurniture replaces the items drawn. changed names the items whose
+  // shape or place changed (all of them when it is not given), so a drag
+  // rebuilds a handful of prisms rather than the floor's thousands.
+  function setFurniture(next, changed) {
+    const known = new Set(next.map((item, index) => itemKey(item, index)));
+    const rebuilt = new Map();
+    next.forEach((item, index) => {
+      const key = itemKey(item, index);
+      const keep = prismsOf.get(key);
+      rebuilt.set(key, keep && changed && !changed.has(key) ? keep : prismsFor(item, index, furnitureShape));
+    });
+    for (const key of prismsOf.keys()) if (!known.has(key)) deskIdOf.delete(key);
+    items = next;
+    prismsOf = rebuilt;
+    furniture = [...rebuilt.values()].flat();
+    people = peopleOf(items);
+    peopleMoved = true;
+  }
+
+  function setEditSelection(ids) {
+    editSelection = new Set(ids);
+    gSolids.selectAll('path').each(function (f) {
+      const on = editSelection.has(f.itemId);
+      if (f.selected !== on) {
+        this.setAttribute('class', on ? `${f.mat} item-selected` : f.mat);
+        f.selected = on;
+      }
+    });
+    drawEdit();
+  }
+
+  // setLasso draws the lasso's path, in screen metres; null removes it.
+  function setLasso(points) { lasso = points; drawEdit(); }
+
+  // The selection's floor outlines and the lasso.
+  function drawEdit() {
+    const view = lastView;
+    const outlines = view ? furniture.filter((p) => editSelection.has(p.itemId))
+      .map((p) => pathOf(p.poly.map(([x, y]) => view.project(x, y, 0.02)))) : [];
+    gEdit.selectAll('path.footprint').data(outlines).join('path').attr('class', 'footprint').attr('d', (d) => d);
+    const loop = lasso?.length > 1 ? [`${pathOf(lasso)}`] : [];
+    gEdit.selectAll('path.lasso').data(loop).join('path').attr('class', 'lasso').attr('d', (d) => d);
+  }
+
+  // screenPoint is an event's position in screen metres: what view.project
+  // returns, before the zoom transform.
+  function screenPoint(event) {
+    const [px, py] = d3.pointer(event, root.node());
+    return [px / PX_PER_M, py / PX_PER_M];
+  }
+
+  // panFilter decides which pointer events pan and zoom; the editor keeps a
+  // plain drag for itself. null restores d3's default.
+  function setPanFilter(filter) {
+    zoom.filter(filter ?? ((event) => (!event.ctrlKey || event.type === 'wheel') && !event.button));
+  }
+
   function refreshPalette() {
     palette = readPalette(styleRoot);
     shadeCache = new Map();
@@ -520,5 +609,9 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     tooltip.attr('hidden', true);
   }
 
-  return { render, fit, refreshPalette, destroy, svg, focusObject, setSelection };
+  return {
+    render, fit, refreshPalette, destroy, svg, focusObject, setSelection,
+    setFurniture, setEditSelection, setLasso, screenPoint, setPanFilter,
+    get view() { return lastView; },
+  };
 }

@@ -39,6 +39,22 @@
       <svg id="stage" role="group" aria-label="Floor plan model" aria-describedby="model-help"></svg>
       <div id="evidence-view" hidden><img id="evidence-image" alt=""><p id="evidence-error" hidden>Preview unavailable. Open the source file from Review.</p></div>
       <div id="tooltip" class="tooltip" hidden></div>
+      <div id="edit-bar" class="edit-bar" role="toolbar" aria-label="Layout editor" hidden>
+        <div class="edit-row">
+          <strong>Editing layout</strong><span id="edit-count" class="edit-count"></span>
+          <button type="button" id="edit-undo" title="Undo (⌘Z)">Undo</button><button type="button" id="edit-redo" title="Redo (⇧⌘Z)">Redo</button>
+          <button type="button" id="edit-rotate-ccw" title="Turn 90° anticlockwise (⇧R)" aria-label="Turn anticlockwise">↺</button><button type="button" id="edit-rotate-cw" title="Turn 90° clockwise (R)" aria-label="Turn clockwise">↻</button>
+          <button type="button" id="edit-duplicate" title="Duplicate (⌘D, or Option-drag)">Duplicate</button><button type="button" id="edit-delete" title="Delete (⌫)">Delete</button>
+          <span class="edit-spacer"></span>
+          <button type="button" id="edit-discard">Discard</button><button type="button" id="edit-save">Save draft</button><button type="button" id="edit-final" class="primary">Save final…</button><button type="button" id="edit-close">Done</button>
+        </div>
+        <div id="edit-final-confirm" class="edit-confirm" hidden>
+          <span>Save final makes this layout the floor's model and approves the floor. The layout as traced is kept.</span>
+          <button type="button" id="edit-final-go" class="primary">Save final</button><button type="button" id="edit-final-cancel">Cancel</button>
+        </div>
+        <div id="edit-palette" class="edit-palette" aria-label="Add furniture"></div>
+        <p id="edit-status" class="edit-status" role="status"></p>
+      </div>
       <div class="drop-overlay" aria-hidden="true"><span class="drop-ok">Drop to import a floor plan</span><span class="drop-no">This file type is not supported</span></div>
       <div class="canvas-tools" id="model-tools">
         <div class="views" role="group" aria-label="Camera view">
@@ -103,7 +119,7 @@
       <section id="review-panel" role="tabpanel" aria-labelledby="tab-review" hidden>
         <h2>Floor review</h2><p id="plan-blurb"></p>
         <div class="review" id="review" hidden>
-          <div class="actions"><button type="button" id="approve" class="primary">Approve floor</button><button type="button" id="retrace">Retrace</button><button type="button" id="send-back" hidden>Request changes…</button></div>
+          <div class="actions"><button type="button" id="approve" class="primary">Approve floor</button><button type="button" id="retrace">Retrace</button><button type="button" id="send-back" hidden>Request changes…</button><button type="button" id="edit-layout">Edit layout</button></div>
           <p id="review-guidance" class="hint"></p>
           <form id="reject-form" class="reject-form" hidden>
             <label for="reject-note">Changes for the next pass</label><textarea id="reject-note" rows="3" required placeholder="Describe the corrections needed."></textarea>

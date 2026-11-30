@@ -51,6 +51,17 @@ export function createApi(fetchImpl = globalThis.fetch) {
       form.append('file', file, name);
       return call(`${floorplanPath(id)}/files`, { method: 'POST', body: form });
     },
+    saveEdit: (id, basedOn, furniture) => call(`${floorplanPath(id)}/edit`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ basedOn, furniture }),
+    }),
+    publishEdit: (id, basedOn, furniture) => call(`${floorplanPath(id)}/edit/publish`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ basedOn, furniture }),
+    }),
+    discardEdit: id => call(`${floorplanPath(id)}/edit`, { method: 'DELETE' }),
     remove: id => call(floorplanPath(id), { method: 'DELETE' }),
     detach: (id, sha) => call(`${floorplanPath(id)}/files/${encodeURIComponent(sha)}`, {
       method: 'DELETE',
