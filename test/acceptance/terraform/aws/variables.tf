@@ -1,17 +1,19 @@
 variable "region" {
-  description = "Region of the conformance bucket (CONFORMANCE_AWS_REGION)."
+  description = "Region of the acceptance environment's resources (ACCEPTANCE_AWS_REGION)."
   type        = string
   default     = "eu-west-2"
 }
 
 variable "name" {
-  description = "Start of the bucket name, which is <name>-<8 hex>, and the name of the conformance role."
+  description = "Name of the acceptance environment: the IAM role's name, and the start of every resource name, <name>-<component>-<8 hex>."
   type        = string
-  default     = "spaceweave-conformance"
+  default     = "spaceweave-acceptance"
 
+  # The longest resource name is the bucket, <name>-blobs-<8 hex>, within
+  # S3's 63 characters.
   validation {
-    condition     = can(regex("^[a-z0-9][a-z0-9-]{0,53}$", var.name))
-    error_message = "name must be 1 to 54 lowercase letters, digits and hyphens, so <name>-<8 hex> fits S3's 63 characters."
+    condition     = can(regex("^[a-z0-9][a-z0-9-]{0,47}$", var.name))
+    error_message = "name must be 1 to 48 lowercase letters, digits and hyphens, starting with a letter or digit."
   }
 }
 
@@ -22,9 +24,9 @@ variable "github_subject_prefix" {
 }
 
 variable "github_environment" {
-  description = "GitHub environment whose jobs may assume the conformance role (cloud-conformance.yml runs in it)."
+  description = "GitHub environment whose jobs may assume the acceptance role (acceptance-cloud.yml runs in it)."
   type        = string
-  default     = "cloud-conformance"
+  default     = "acceptance"
 }
 
 variable "github_oidc_provider_arn" {
@@ -34,7 +36,7 @@ variable "github_oidc_provider_arn" {
 }
 
 variable "local_tester_role_arns" {
-  description = "Further IAM roles that get the bucket's objects, so a developer can run the real-S3 tests from their own session."
+  description = "Further IAM roles that get the acceptance resources, so a developer can run the real-cloud tests from their own session."
   type        = list(string)
   default     = []
 }

@@ -7,7 +7,7 @@ variables {
   name     = "spaceweave-test-0a1b2c3d"
   location = "europe-west2"
   principals = {
-    conformance = "spaceweave-conformance@example-project.iam.gserviceaccount.com"
+    acceptance = "spaceweave-acceptance@example-project.iam.gserviceaccount.com"
   }
   store_prefix = "/plans"
 }
@@ -47,7 +47,7 @@ run "principals_get_object_admin_on_this_bucket_only" {
   }
 
   assert {
-    condition     = google_storage_bucket_iam_member.app["conformance"].member == "serviceAccount:spaceweave-conformance@example-project.iam.gserviceaccount.com"
+    condition     = google_storage_bucket_iam_member.app["acceptance"].member == "serviceAccount:spaceweave-acceptance@example-project.iam.gserviceaccount.com"
     error_message = "the grant must name the service account given"
   }
 }
@@ -68,11 +68,11 @@ run "expiring_prefixes_get_a_rule_each" {
   command = plan
 
   variables {
-    expiring_prefixes = { "conformance/" = 1 }
+    expiring_prefixes = { "acceptance/" = 1 }
   }
 
   assert {
-    condition     = tolist(one(google_storage_bucket.blobs.lifecycle_rule[1].condition).matches_prefix) == tolist(["conformance/"])
+    condition     = tolist(one(google_storage_bucket.blobs.lifecycle_rule[1].condition).matches_prefix) == tolist(["acceptance/"])
     error_message = "each expiring prefix must get its own delete rule"
   }
 }
@@ -81,7 +81,7 @@ run "a_principal_that_is_not_a_service_account_is_refused" {
   command = plan
 
   variables {
-    principals = { conformance = "someone@example.com" }
+    principals = { acceptance = "someone@example.com" }
   }
 
   expect_failures = [var.principals]

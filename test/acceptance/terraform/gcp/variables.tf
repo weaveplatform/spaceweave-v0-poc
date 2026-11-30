@@ -1,20 +1,21 @@
 variable "project_id" {
-  description = "The Google Cloud project that holds the conformance bucket and identity."
+  description = "The Google Cloud project that holds the acceptance environment."
   type        = string
 }
 
 variable "location" {
-  description = "Location of the conformance bucket."
+  description = "Location of the acceptance environment's regional resources."
   type        = string
   default     = "europe-west2"
 }
 
 variable "name" {
-  description = "Start of the bucket name, which is <name>-<8 hex>, and the service account ID."
+  description = "Name of the acceptance environment: the service account ID, and the start of every resource name, <name>-<component>-<8 hex>."
   type        = string
-  default     = "spaceweave-conformance"
+  default     = "spaceweave-acceptance"
 
-  # A service account ID is 6 to 30 characters.
+  # A service account ID is 6 to 30 characters; the bucket,
+  # <name>-blobs-<8 hex>, then fits GCS's 63.
   validation {
     condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.name))
     error_message = "name must be 6 to 30 lowercase letters, digits and hyphens, starting with a letter."
@@ -28,9 +29,9 @@ variable "github_subject_prefix" {
 }
 
 variable "github_environment" {
-  description = "GitHub environment whose jobs may act as the conformance service account (cloud-conformance.yml runs in it)."
+  description = "GitHub environment whose jobs may act as the acceptance service account (acceptance-cloud.yml runs in it)."
   type        = string
-  default     = "cloud-conformance"
+  default     = "acceptance"
 }
 
 variable "workload_identity_pool_id" {
@@ -40,7 +41,7 @@ variable "workload_identity_pool_id" {
 }
 
 variable "local_testers" {
-  description = "IAM members (for example user:you@example.com) that may impersonate the conformance service account, to run the real-GCS tests from their own login without a key."
+  description = "IAM members (for example user:you@example.com) that may impersonate the acceptance service account, to run the real-cloud tests from their own login without a key."
   type        = list(string)
   default     = []
 

@@ -14,7 +14,7 @@ variable "location" {
 }
 
 variable "principals" {
-  description = "Emails of the service accounts that get object rights on this bucket, keyed by a static name (conformance, for one) so the plan does not wait for the emails."
+  description = "Emails of the service accounts that get object rights on this bucket, keyed by a static name (acceptance, for one) so the plan does not wait for the emails."
   type        = map(string)
 
   validation {
@@ -30,7 +30,7 @@ variable "store_prefix" {
 }
 
 variable "expiring_prefixes" {
-  description = "Further object prefixes, from the bucket's root, whose objects expire after the given number of days, for example { \"conformance/\" = 1 }."
+  description = "Further object prefixes, from the bucket's root, whose objects expire after the given number of days, for example { \"acceptance/\" = 1 }."
   type        = map(number)
   default     = {}
 

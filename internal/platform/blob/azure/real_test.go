@@ -25,9 +25,9 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/platform/blob/session"
 )
 
-// The real-cloud conformance run is opt-in: it needs a storage
+// The real-cloud run is opt-in: it needs a storage
 // account and a container, so it runs only from the manually dispatched
-// cloud-conformance workflow or by hand. Without an account key the backend
+// acceptance-cloud workflow or by hand. Without an account key the backend
 // authenticates with DefaultAzureCredential.
 const (
 	envRealAccount   = "SPACEWEAVE_TEST_AZURE_ACCOUNT"
@@ -65,7 +65,7 @@ func realContainer(t *testing.T) realAccount {
 	}
 	var id [6]byte
 	_, _ = rand.Read(id[:])
-	ra.prefix = "conformance/" + hex.EncodeToString(id[:]) + "/"
+	ra.prefix = "acceptance/" + hex.EncodeToString(id[:]) + "/"
 	containerURL := "https://" + ra.account + ".blob.core.windows.net/" + ra.container
 	var err error
 	if ra.key != "" {

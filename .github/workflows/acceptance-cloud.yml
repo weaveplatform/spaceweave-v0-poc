@@ -1,27 +1,30 @@
-name: go | Real-cloud blob conformance
+name: go | Acceptance (cloud)
 
-# Runs the blob contract and the service probes against real Google Cloud
+# The acceptance tests that need real cloud infrastructure, which
+# test/acceptance/terraform creates. Today that is the blob storage jobs:
+# the blob contract and the service probes against real Google Cloud
 # Storage, Azure Blob Storage and Amazon S3. Emulators miss behaviour the
 # backends rely on (compose preconditions, copy-source authorisation, signed
-# URLs, service limits), so this run is the only check of it. It is manual
-# and outside the quality gate because it needs cloud credentials and costs a
-# few cents a run.
+# URLs, service limits), so these jobs are the only check of it. The
+# workflow is manual and outside the quality gate because it needs cloud
+# credentials and costs a few cents a run.
 #
-# Every job runs in the cloud-conformance environment and authenticates by
-# OIDC federation, so no long-lived cloud key is stored. Configure, per cloud:
-#   GCS:   vars CONFORMANCE_GCS_BUCKET, CONFORMANCE_GCP_SERVICE_ACCOUNT,
-#          CONFORMANCE_GCP_WIF_PROVIDER
-#   Azure: vars CONFORMANCE_AZURE_ACCOUNT, CONFORMANCE_AZURE_CONTAINER,
-#          CONFORMANCE_AZURE_CLIENT_ID, CONFORMANCE_AZURE_TENANT_ID,
-#          CONFORMANCE_AZURE_SUBSCRIPTION_ID
-#   S3:    vars CONFORMANCE_S3_BUCKET, CONFORMANCE_AWS_REGION and the secret
-#          CONFORMANCE_AWS_ROLE_ARN
+# Every job runs in the acceptance environment and authenticates by OIDC
+# federation, so no long-lived cloud key is stored. The Terraform's
+# github_variables output gives each variable; configure, per cloud:
+#   GCS:   vars ACCEPTANCE_GCS_BUCKET, ACCEPTANCE_GCP_SERVICE_ACCOUNT,
+#          ACCEPTANCE_GCP_WIF_PROVIDER
+#   Azure: vars ACCEPTANCE_AZURE_ACCOUNT, ACCEPTANCE_AZURE_CONTAINER,
+#          ACCEPTANCE_AZURE_CLIENT_ID, ACCEPTANCE_AZURE_TENANT_ID,
+#          ACCEPTANCE_AZURE_SUBSCRIPTION_ID
+#   S3:    vars ACCEPTANCE_S3_BUCKET, ACCEPTANCE_AWS_REGION and the secret
+#          ACCEPTANCE_AWS_ROLE_ARN
 
 on:
   workflow_dispatch:
     inputs:
       target:
-        description: 'Which clouds to test'
+        description: 'Which storage backends to test'
         type: choice
         options: [all, gcs, azure, s3]
         default: all
@@ -33,21 +36,21 @@ env:
   GOWORK: 'off'
 
 jobs:
-  gcs:
-    name: 'Google Cloud Storage'
+  storage-gcs:
+    name: 'Storage: Google Cloud Storage'
     if: inputs.target == 'all' || inputs.target == 'gcs'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: cloud-conformance
+    environment: acceptance
     # id-token lets google-github-actions/auth exchange the job's OIDC token
     # for the service account (Workload Identity Federation).
     permissions:
       contents: read
       id-token: write
     env:
-      SPACEWEAVE_TEST_GCS_BUCKET: ${{ vars.CONFORMANCE_GCS_BUCKET }}
-      SPACEWEAVE_TEST_GCS_ACCESS_ID: ${{ vars.CONFORMANCE_GCP_SERVICE_ACCOUNT }}
-      GCP_WIF_PROVIDER: ${{ vars.CONFORMANCE_GCP_WIF_PROVIDER }}
+      SPACEWEAVE_TEST_GCS_BUCKET: ${{ vars.ACCEPTANCE_GCS_BUCKET }}
+      SPACEWEAVE_TEST_GCS_ACCESS_ID: ${{ vars.ACCEPTANCE_GCP_SERVICE_ACCOUNT }}
+      GCP_WIF_PROVIDER: ${{ vars.ACCEPTANCE_GCP_WIF_PROVIDER }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -71,15 +74,15 @@ jobs:
         run: |
           if [ -z "$SPACEWEAVE_TEST_GCS_BUCKET" ] || [ -z "$SPACEWEAVE_TEST_GCS_ACCESS_ID" ] \
             || [ -z "$GCP_WIF_PROVIDER" ]; then
-            echo "::error::Set the CONFORMANCE_GCS_BUCKET, CONFORMANCE_GCP_SERVICE_ACCOUNT and CONFORMANCE_GCP_WIF_PROVIDER variables"
+            echo "::error::Set the ACCEPTANCE_GCS_BUCKET, ACCEPTANCE_GCP_SERVICE_ACCOUNT and ACCEPTANCE_GCP_WIF_PROVIDER variables"
             exit 1
           fi
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          workload_identity_provider: ${{ vars.CONFORMANCE_GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.CONFORMANCE_GCP_SERVICE_ACCOUNT }}
+          workload_identity_provider: ${{ vars.ACCEPTANCE_GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.ACCEPTANCE_GCP_SERVICE_ACCOUNT }}
 
       - name: Contract and probes
         shell: bash
@@ -99,30 +102,30 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  azure:
-    name: 'Azure Blob Storage'
+  storage-azure:
+    name: 'Storage: Azure Blob Storage'
     if: inputs.target == 'all' || inputs.target == 'azure'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Azure matches the federated credential's subject exactly; running in an
-    # environment gives the subject repo:<repo>:environment:cloud-conformance
+    # environment gives the subject repo:<repo>:environment:acceptance
     # whatever branch dispatched the run.
-    environment: cloud-conformance
+    environment: acceptance
     permissions:
       contents: read
       id-token: write
     env:
-      SPACEWEAVE_TEST_AZURE_ACCOUNT: ${{ vars.CONFORMANCE_AZURE_ACCOUNT }}
-      SPACEWEAVE_TEST_AZURE_CONTAINER: ${{ vars.CONFORMANCE_AZURE_CONTAINER }}
+      SPACEWEAVE_TEST_AZURE_ACCOUNT: ${{ vars.ACCEPTANCE_AZURE_ACCOUNT }}
+      SPACEWEAVE_TEST_AZURE_CONTAINER: ${{ vars.ACCEPTANCE_AZURE_CONTAINER }}
       # The Put Block From URL ranges up to 4,000 MiB are copied server-side
       # from a 101 MiB upload: they cost about a minute, not traffic.
       SPACEWEAVE_TEST_AZURE_LARGE_RANGES: '1'
       # Runner IMDS can return 401, which stops the default credential chain
       # before it reaches the CLI login below; select that login explicitly.
       AZURE_TOKEN_CREDENTIALS: AzureCLICredential
-      CONFORMANCE_AZURE_CLIENT_ID: ${{ vars.CONFORMANCE_AZURE_CLIENT_ID }}
-      CONFORMANCE_AZURE_TENANT_ID: ${{ vars.CONFORMANCE_AZURE_TENANT_ID }}
-      CONFORMANCE_AZURE_SUBSCRIPTION_ID: ${{ vars.CONFORMANCE_AZURE_SUBSCRIPTION_ID }}
+      ACCEPTANCE_AZURE_CLIENT_ID: ${{ vars.ACCEPTANCE_AZURE_CLIENT_ID }}
+      ACCEPTANCE_AZURE_TENANT_ID: ${{ vars.ACCEPTANCE_AZURE_TENANT_ID }}
+      ACCEPTANCE_AZURE_SUBSCRIPTION_ID: ${{ vars.ACCEPTANCE_AZURE_SUBSCRIPTION_ID }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -143,9 +146,9 @@ jobs:
         shell: bash
         run: |
           for v in SPACEWEAVE_TEST_AZURE_ACCOUNT SPACEWEAVE_TEST_AZURE_CONTAINER \
-            CONFORMANCE_AZURE_CLIENT_ID CONFORMANCE_AZURE_TENANT_ID CONFORMANCE_AZURE_SUBSCRIPTION_ID; do
+            ACCEPTANCE_AZURE_CLIENT_ID ACCEPTANCE_AZURE_TENANT_ID ACCEPTANCE_AZURE_SUBSCRIPTION_ID; do
             if [ -z "${!v}" ]; then
-              echo "::error::Set the CONFORMANCE_AZURE_ACCOUNT, CONFORMANCE_AZURE_CONTAINER, CONFORMANCE_AZURE_CLIENT_ID, CONFORMANCE_AZURE_TENANT_ID and CONFORMANCE_AZURE_SUBSCRIPTION_ID variables"
+              echo "::error::Set the ACCEPTANCE_AZURE_ACCOUNT, ACCEPTANCE_AZURE_CONTAINER, ACCEPTANCE_AZURE_CLIENT_ID, ACCEPTANCE_AZURE_TENANT_ID and ACCEPTANCE_AZURE_SUBSCRIPTION_ID variables"
               exit 1
             fi
           done
@@ -155,9 +158,9 @@ jobs:
       - name: Authenticate to Azure
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
-          client-id: ${{ vars.CONFORMANCE_AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.CONFORMANCE_AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.CONFORMANCE_AZURE_SUBSCRIPTION_ID }}
+          client-id: ${{ vars.ACCEPTANCE_AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.ACCEPTANCE_AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.ACCEPTANCE_AZURE_SUBSCRIPTION_ID }}
 
       - name: Contract and probes
         shell: bash
@@ -177,22 +180,22 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  s3:
-    name: 'Amazon S3'
+  storage-s3:
+    name: 'Storage: Amazon S3'
     if: inputs.target == 'all' || inputs.target == 's3'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: cloud-conformance
+    environment: acceptance
     # id-token lets configure-aws-credentials exchange the job's OIDC token
     # for the role (sts:AssumeRoleWithWebIdentity).
     permissions:
       contents: read
       id-token: write
     env:
-      SPACEWEAVE_TEST_S3_BUCKET: ${{ vars.CONFORMANCE_S3_BUCKET }}
-      SPACEWEAVE_TEST_S3_REGION: ${{ vars.CONFORMANCE_AWS_REGION }}
+      SPACEWEAVE_TEST_S3_BUCKET: ${{ vars.ACCEPTANCE_S3_BUCKET }}
+      SPACEWEAVE_TEST_S3_REGION: ${{ vars.ACCEPTANCE_AWS_REGION }}
       # A secret, so the account ID in the ARN stays out of the logs.
-      CONFORMANCE_AWS_ROLE_ARN: ${{ secrets.CONFORMANCE_AWS_ROLE_ARN }}
+      ACCEPTANCE_AWS_ROLE_ARN: ${{ secrets.ACCEPTANCE_AWS_ROLE_ARN }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -212,9 +215,9 @@ jobs:
       - name: Check configuration
         shell: bash
         run: |
-          for v in SPACEWEAVE_TEST_S3_BUCKET SPACEWEAVE_TEST_S3_REGION CONFORMANCE_AWS_ROLE_ARN; do
+          for v in SPACEWEAVE_TEST_S3_BUCKET SPACEWEAVE_TEST_S3_REGION ACCEPTANCE_AWS_ROLE_ARN; do
             if [ -z "${!v}" ]; then
-              echo "::error::Set the CONFORMANCE_S3_BUCKET and CONFORMANCE_AWS_REGION variables and the CONFORMANCE_AWS_ROLE_ARN secret"
+              echo "::error::Set the ACCEPTANCE_S3_BUCKET and ACCEPTANCE_AWS_REGION variables and the ACCEPTANCE_AWS_ROLE_ARN secret"
               exit 1
             fi
           done
@@ -224,9 +227,9 @@ jobs:
       - name: Authenticate to AWS
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
-          role-to-assume: ${{ secrets.CONFORMANCE_AWS_ROLE_ARN }}
-          aws-region: ${{ vars.CONFORMANCE_AWS_REGION }}
-          role-session-name: cloud-conformance-${{ github.run_id }}
+          role-to-assume: ${{ secrets.ACCEPTANCE_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.ACCEPTANCE_AWS_REGION }}
+          role-session-name: acceptance-${{ github.run_id }}
           mask-aws-account-id: true
 
       - name: Contract and probes

@@ -23,9 +23,9 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/platform/blob/session"
 )
 
-// The real-cloud conformance run is opt-in: it needs a bucket
+// The real-cloud run is opt-in: it needs a bucket
 // and credentials, so it runs only from the manually dispatched
-// cloud-conformance workflow or by hand. Credentials come from the AWS
+// acceptance-cloud workflow or by hand. Credentials come from the AWS
 // default chain: the role the workflow assumes through GitHub's OIDC token,
 // or your own `aws login` session locally.
 const (
@@ -55,7 +55,7 @@ func realBucket(t *testing.T) (*s3.Client, *s3.PresignClient, string, string) {
 	}
 	var id [6]byte
 	_, _ = rand.Read(id[:])
-	prefix := "conformance/" + hex.EncodeToString(id[:]) + "/"
+	prefix := "acceptance/" + hex.EncodeToString(id[:]) + "/"
 	t.Cleanup(func() {
 		p := s3.NewListObjectsV2Paginator(client, &s3.ListObjectsV2Input{
 			Bucket: aws.String(bucket), Prefix: aws.String(prefix),

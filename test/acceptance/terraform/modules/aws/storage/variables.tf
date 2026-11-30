@@ -14,7 +14,7 @@ variable "region" {
 }
 
 variable "principals" {
-  description = "ARNs of the IAM roles that get this bucket's objects and listing through the bucket policy, keyed by a static name (conformance, for one) so the plan does not wait for the ARNs."
+  description = "ARNs of the IAM roles that get this bucket's objects and listing through the bucket policy, keyed by a static name (acceptance, for one) so the plan does not wait for the ARNs."
   type        = map(string)
 
   # S3 refuses a bucket policy statement with no principal, so an empty map
@@ -37,7 +37,7 @@ variable "store_prefix" {
 }
 
 variable "expiring_prefixes" {
-  description = "Further key prefixes, from the bucket's root, whose objects expire after the given number of days, for example { \"conformance/\" = 1 }."
+  description = "Further key prefixes, from the bucket's root, whose objects expire after the given number of days, for example { \"acceptance/\" = 1 }."
   type        = map(number)
   default     = {}
 

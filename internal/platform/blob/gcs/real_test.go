@@ -21,9 +21,9 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/platform/blob/session"
 )
 
-// The real-cloud conformance run is opt-in: it needs a bucket
+// The real-cloud run is opt-in: it needs a bucket
 // and credentials, so it runs only from the manually dispatched
-// cloud-conformance workflow or by hand. Credentials are Application Default
+// acceptance-cloud workflow or by hand. Credentials are Application Default
 // Credentials: Workload Identity Federation in the workflow, an impersonated
 // service account locally, or a key where an organisation still allows them.
 const (
@@ -51,7 +51,7 @@ func realBucket(t *testing.T) (*storage.Client, string, string) {
 	}
 	var id [6]byte
 	_, _ = rand.Read(id[:])
-	prefix := "conformance/" + hex.EncodeToString(id[:]) + "/"
+	prefix := "acceptance/" + hex.EncodeToString(id[:]) + "/"
 	t.Cleanup(func() {
 		defer func() { _ = client.Close() }()
 		it := client.Bucket(bucket).Objects(ctx, &storage.Query{Prefix: prefix})

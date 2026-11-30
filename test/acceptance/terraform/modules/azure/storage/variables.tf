@@ -36,7 +36,7 @@ variable "store_prefix" {
 }
 
 variable "principals" {
-  description = "Principals that get Storage Blob Data Contributor on the account, keyed by a static name (conformance, for one) so the plan does not wait for their object IDs. Naming principal_type (User, Group or ServicePrincipal) spares Azure a directory lookup that a newly created identity may not answer yet."
+  description = "Principals that get Storage Blob Data Contributor on the account, keyed by a static name (acceptance, for one) so the plan does not wait for their object IDs. Naming principal_type (User, Group or ServicePrincipal) spares Azure a directory lookup that a newly created identity may not answer yet."
   type = map(object({
     principal_id   = string
     principal_type = optional(string)
@@ -54,7 +54,7 @@ variable "principals" {
 }
 
 variable "expiring_prefixes" {
-  description = "Further blob prefixes, from the container's root, whose blobs expire after the given number of days, for example { \"conformance/\" = 1 }."
+  description = "Further blob prefixes, from the container's root, whose blobs expire after the given number of days, for example { \"acceptance/\" = 1 }."
   type        = map(number)
   default     = {}
 

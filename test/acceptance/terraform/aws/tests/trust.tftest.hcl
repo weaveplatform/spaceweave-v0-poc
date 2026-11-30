@@ -1,4 +1,4 @@
-# The conformance role's trust and the bucket's grant, checked on a plan
+# The acceptance role's trust and the components' grants, checked on a plan
 # against a mocked provider: no credentials and no calls to AWS.
 
 mock_provider "aws" {}
@@ -15,16 +15,16 @@ override_resource {
 }
 
 override_resource {
-  target          = aws_iam_role.conformance
+  target          = aws_iam_role.acceptance
   override_during = plan
   values = {
-    arn = "arn:aws:iam::111122223333:role/spaceweave/spaceweave-conformance"
+    arn = "arn:aws:iam::111122223333:role/spaceweave/spaceweave-acceptance"
   }
 }
 
 # The bucket name, and so the bucket policy, takes the random suffix.
 override_resource {
-  target          = random_id.suffix
+  target          = random_id.blobs
   override_during = plan
   values = {
     hex = "0a1b2c3d"
@@ -35,15 +35,15 @@ run "trust_pins_the_environment_subject" {
   command = plan
 
   assert {
-    condition     = jsondecode(aws_iam_role.conformance.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:weaveplatform@336817058/spaceweave-v0-poc@1456470551:environment:cloud-conformance"
-    error_message = "the role must trust the cloud-conformance environment of this repository only"
+    condition     = jsondecode(aws_iam_role.acceptance.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "repo:weaveplatform@336817058/spaceweave-v0-poc@1456470551:environment:acceptance"
+    error_message = "the role must trust the acceptance environment of this repository only"
   }
 
   assert {
     condition = (
-      length(jsondecode(aws_iam_role.conformance.assume_role_policy).Statement) == 1 &&
-      jsondecode(aws_iam_role.conformance.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com" &&
-      !can(jsondecode(aws_iam_role.conformance.assume_role_policy).Statement[0].Condition.StringLike)
+      length(jsondecode(aws_iam_role.acceptance.assume_role_policy).Statement) == 1 &&
+      jsondecode(aws_iam_role.acceptance.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:aud"] == "sts.amazonaws.com" &&
+      !can(jsondecode(aws_iam_role.acceptance.assume_role_policy).Statement[0].Condition.StringLike)
     )
     error_message = "the trust is one statement matching audience and subject exactly, with no wildcard"
   }
@@ -54,12 +54,17 @@ run "trust_pins_the_environment_subject" {
   }
 }
 
-run "the_role_has_no_policy_of_its_own" {
+run "the_storage_component_grants_the_role" {
   command = plan
 
   assert {
-    condition     = jsondecode(module.storage.policy).Statement[1].Principal == { AWS = ["arn:aws:iam::111122223333:role/spaceweave/spaceweave-conformance"] }
-    error_message = "the bucket policy must grant the conformance role, so its rights end with the bucket"
+    condition     = jsondecode(module.storage.policy).Statement[1].Principal == { AWS = ["arn:aws:iam::111122223333:role/spaceweave/spaceweave-acceptance"] }
+    error_message = "the bucket policy must grant the acceptance role, so its rights end with the bucket"
+  }
+
+  assert {
+    condition     = output.github_variables.ACCEPTANCE_S3_BUCKET == "spaceweave-acceptance-blobs-0a1b2c3d"
+    error_message = "the bucket must be named <name>-blobs-<8 hex>"
   }
 }
 
@@ -76,7 +81,7 @@ run "an_existing_oidc_provider_is_reused" {
   }
 
   assert {
-    condition     = jsondecode(aws_iam_role.conformance.assume_role_policy).Statement[0].Principal.Federated == "arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com"
+    condition     = jsondecode(aws_iam_role.acceptance.assume_role_policy).Statement[0].Principal.Federated == "arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com"
     error_message = "the trust must name the existing provider"
   }
 }
@@ -98,7 +103,7 @@ run "the_region_reaches_the_workflow_variables" {
   command = plan
 
   assert {
-    condition     = output.github_variables.CONFORMANCE_AWS_REGION == "eu-west-2"
-    error_message = "the region variable must reach the workflow's CONFORMANCE_AWS_REGION"
+    condition     = output.github_variables.ACCEPTANCE_AWS_REGION == "eu-west-2"
+    error_message = "the region variable must reach ACCEPTANCE_AWS_REGION"
   }
 }

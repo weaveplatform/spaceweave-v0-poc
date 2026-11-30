@@ -19,11 +19,19 @@ override_resource {
 }
 
 override_resource {
-  target          = google_service_account.conformance
+  target          = google_service_account.acceptance
   override_during = plan
   values = {
-    name  = "projects/example-project/serviceAccounts/spaceweave-conformance@example-project.iam.gserviceaccount.com"
-    email = "spaceweave-conformance@example-project.iam.gserviceaccount.com"
+    name  = "projects/example-project/serviceAccounts/spaceweave-acceptance@example-project.iam.gserviceaccount.com"
+    email = "spaceweave-acceptance@example-project.iam.gserviceaccount.com"
+  }
+}
+
+override_resource {
+  target          = random_id.blobs
+  override_during = plan
+  values = {
+    hex = "0a1b2c3d"
   }
 }
 
@@ -31,8 +39,8 @@ run "the_provider_admits_the_environment_subject_only" {
   command = plan
 
   assert {
-    condition     = google_iam_workload_identity_pool_provider.github.attribute_condition == "assertion.sub == 'repo:weaveplatform@336817058/spaceweave-v0-poc@1456470551:environment:cloud-conformance'"
-    error_message = "the provider must admit the cloud-conformance environment of this repository only, matched exactly"
+    condition     = google_iam_workload_identity_pool_provider.github.attribute_condition == "assertion.sub == 'repo:weaveplatform@336817058/spaceweave-v0-poc@1456470551:environment:acceptance'"
+    error_message = "the provider must admit the acceptance environment of this repository only, matched exactly"
   }
 
   assert {
@@ -47,7 +55,7 @@ run "only_that_subject_may_act_as_the_service_account" {
   assert {
     condition = (
       google_service_account_iam_member.github.role == "roles/iam.workloadIdentityUser" &&
-      google_service_account_iam_member.github.member == "principal://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/spaceweave-github/subject/repo:weaveplatform@336817058/spaceweave-v0-poc@1456470551:environment:cloud-conformance"
+      google_service_account_iam_member.github.member == "principal://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/spaceweave-github/subject/repo:weaveplatform@336817058/spaceweave-v0-poc@1456470551:environment:acceptance"
     )
     error_message = "workload identity use must go to the one subject, not the whole pool"
   }
@@ -59,7 +67,7 @@ run "the_service_account_signs_as_itself" {
   assert {
     condition = (
       google_service_account_iam_member.signs_as_itself.role == "roles/iam.serviceAccountTokenCreator" &&
-      google_service_account_iam_member.signs_as_itself.member == "serviceAccount:spaceweave-conformance@example-project.iam.gserviceaccount.com"
+      google_service_account_iam_member.signs_as_itself.member == "serviceAccount:spaceweave-acceptance@example-project.iam.gserviceaccount.com"
     )
     error_message = "the service account needs Token Creator on itself to sign URLs through signBlob"
   }
@@ -69,7 +77,7 @@ run "the_workflow_signs_as_the_service_account" {
   command = plan
 
   assert {
-    condition     = output.github_variables.CONFORMANCE_GCP_SERVICE_ACCOUNT == "spaceweave-conformance@example-project.iam.gserviceaccount.com"
+    condition     = output.github_variables.ACCEPTANCE_GCP_SERVICE_ACCOUNT == "spaceweave-acceptance@example-project.iam.gserviceaccount.com"
     error_message = "the workflow must sign as the service account the bucket is granted to"
   }
 }
@@ -95,4 +103,13 @@ run "a_local_tester_without_a_member_type_is_refused" {
   }
 
   expect_failures = [var.local_testers]
+}
+
+run "the_bucket_is_named_for_the_environment" {
+  command = plan
+
+  assert {
+    condition     = module.storage.bucket == "spaceweave-acceptance-blobs-0a1b2c3d"
+    error_message = "the bucket must be named <name>-blobs-<8 hex>"
+  }
 }

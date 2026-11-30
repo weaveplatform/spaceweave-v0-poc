@@ -5,10 +5,10 @@ mock_provider "azurerm" {}
 
 variables {
   account_name        = "spaceweavetest0a1b2c3d"
-  resource_group_name = "spaceweave-conformance"
+  resource_group_name = "spaceweave-acceptance"
   location            = "uksouth"
   principals = {
-    conformance = { principal_id = "00000000-0000-0000-0000-000000000001", principal_type = "ServicePrincipal" }
+    acceptance = { principal_id = "00000000-0000-0000-0000-000000000001", principal_type = "ServicePrincipal" }
   }
   store_prefix = "/plans"
 }
@@ -68,11 +68,11 @@ run "expiring_prefixes_get_a_valid_rule_name" {
   command = plan
 
   variables {
-    expiring_prefixes = { "conformance/" = 1 }
+    expiring_prefixes = { "acceptance/" = 1 }
   }
 
   assert {
-    condition     = azurerm_storage_management_policy.cleanup.rule[1].name == "expire-conformance"
+    condition     = azurerm_storage_management_policy.cleanup.rule[1].name == "expire-acceptance"
     error_message = "an expiring prefix's rule name must keep only letters, digits and hyphens"
   }
 }
@@ -81,7 +81,7 @@ run "a_principal_id_that_is_not_a_guid_is_refused" {
   command = plan
 
   variables {
-    principals = { conformance = { principal_id = "spaceweave-conformance" } }
+    principals = { acceptance = { principal_id = "spaceweave-acceptance" } }
   }
 
   expect_failures = [var.principals]

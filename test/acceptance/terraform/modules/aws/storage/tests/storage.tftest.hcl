@@ -8,7 +8,7 @@ variables {
   name   = "spaceweave-test-0a1b2c3d"
   region = "eu-west-2"
   principals = {
-    conformance = "arn:aws:iam::111122223333:role/spaceweave-conformance"
+    acceptance = "arn:aws:iam::111122223333:role/spaceweave-acceptance"
   }
   store_prefix = "/plans"
 }
@@ -68,7 +68,7 @@ run "principals_get_this_bucket_only" {
     condition = alltrue([
       for s in slice(jsondecode(aws_s3_bucket_policy.blobs.policy).Statement, 1, 3) :
       s.Effect == "Allow" &&
-      s.Principal == { AWS = ["arn:aws:iam::111122223333:role/spaceweave-conformance"] } &&
+      s.Principal == { AWS = ["arn:aws:iam::111122223333:role/spaceweave-acceptance"] } &&
       alltrue([for r in flatten([s.Resource]) : r == "arn:aws:s3:::spaceweave-test-0a1b2c3d" || r == "arn:aws:s3:::spaceweave-test-0a1b2c3d/*"])
     ])
     error_message = "the bucket policy must grant every principal given, on this bucket and its objects only"
@@ -117,12 +117,12 @@ run "expiring_prefixes_get_a_rule_each" {
   command = plan
 
   variables {
-    expiring_prefixes = { "conformance/" = 1 }
+    expiring_prefixes = { "acceptance/" = 1 }
   }
 
   assert {
     condition = (
-      aws_s3_bucket_lifecycle_configuration.blobs.rule[2].id == "expire-conformance/" &&
+      aws_s3_bucket_lifecycle_configuration.blobs.rule[2].id == "expire-acceptance/" &&
       one(aws_s3_bucket_lifecycle_configuration.blobs.rule[2].expiration).days == 1
     )
     error_message = "each expiring prefix must get its own expiry rule"
@@ -143,7 +143,7 @@ run "a_principal_that_is_not_a_role_is_refused" {
   command = plan
 
   variables {
-    principals = { conformance = "arn:aws:iam::111122223333:user/someone" }
+    principals = { acceptance = "arn:aws:iam::111122223333:user/someone" }
   }
 
   expect_failures = [var.principals]
