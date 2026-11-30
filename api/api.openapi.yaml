@@ -3,7 +3,7 @@ openapi: 3.0.3
 info:
   description: Floorplans business operations shared by browser, CLI and automation. Local workbench mode uses host/origin protections. A configured product bearer token is required when enabled; full staff identity integration is a separate capability.
   title: SpaceWeave product API
-  version: 0.1.0
+  version: 0.2.0
 servers:
   - url: /api/v1
 security:
