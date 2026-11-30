@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -52,6 +53,8 @@ type Config struct {
 	// Empty lets the page name one the first time a layer's role is
 	// changed there.
 	Profile string `yaml:"profile"`
+	// Blob is where uploaded plans and their results are stored.
+	Blob Blob `yaml:"blob"`
 }
 
 // Serve configures `spaceweave serve`.
@@ -103,6 +106,7 @@ func Default() Config {
 		Prices:    Prices{Input: 4, Output: 20, CacheRead: 0.2, CacheWrite: 5},
 		Settle:    time.Second,
 		Serve:     Serve{Addr: "127.0.0.1:8000", Site: "web/floorplan-iso"},
+		Blob:      Blob{Backend: BlobFSBackend, FS: BlobFS{Root: "data/blobs"}},
 	}
 }
 
@@ -134,8 +138,8 @@ func Load(path string, required bool, getenv func(string) (string, bool)) (Confi
 	return c, c.Validate()
 }
 
-// Env lists the environment variables Load reads.
-var Env = map[string]string{
+// Env lists the environment variables Load reads, and the setting each sets.
+var Env = withBlobEnv(map[string]string{
 	"SPACEWEAVE_INBOX":   "inbox",
 	"SPACEWEAVE_OUTPUT":  "output",
 	"SPACEWEAVE_NODE":    "node",
@@ -146,6 +150,11 @@ var Env = map[string]string{
 	"SPACEWEAVE_MAX_USD": "limits.maxUsd",
 	"SPACEWEAVE_ADDR":    "serve.addr",
 	"SPACEWEAVE_PROFILE": "profile",
+})
+
+func withBlobEnv(env map[string]string) map[string]string {
+	maps.Copy(env, blobEnv())
+	return env
 }
 
 func (c *Config) applyEnv(getenv func(string) (string, bool)) error {
@@ -178,7 +187,7 @@ func (c *Config) applyEnv(getenv func(string) (string, bool)) error {
 		}
 		c.Limits.MaxUSD = f
 	}
-	return nil
+	return c.Blob.applyEnv(getenv)
 }
 
 // Validate rejects settings the worker can't run with.
@@ -216,6 +225,7 @@ func (c Config) Validate() error {
 			bad("profile: %v", err)
 		}
 	}
+	c.Blob.validate(bad)
 	if len(problems) > 0 {
 		return fmt.Errorf("%w: %s", ErrInvalid, strings.Join(problems, "\n"))
 	}

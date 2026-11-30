@@ -69,6 +69,30 @@ func (e Status) Valid() bool {
 	}
 }
 
+// Defines values for StorageInfoBackend.
+const (
+	Azure StorageInfoBackend = "azure"
+	Fs    StorageInfoBackend = "fs"
+	Gcs   StorageInfoBackend = "gcs"
+	S3    StorageInfoBackend = "s3"
+)
+
+// Valid indicates whether the value is a known member of the StorageInfoBackend enum.
+func (e StorageInfoBackend) Valid() bool {
+	switch e {
+	case Azure:
+		return true
+	case Fs:
+		return true
+	case Gcs:
+		return true
+	case S3:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LocalMutationGuard.
 const (
 	LocalMutationGuardN1 LocalMutationGuard = "1"
@@ -316,8 +340,11 @@ type Info struct {
 	Model          *string  `json:"model,omitempty"`
 	Profile        *string  `json:"profile,omitempty"`
 	Profiles       *bool    `json:"profiles,omitempty"`
-	Tracer         string   `json:"tracer"`
-	Version        string   `json:"version"`
+
+	// Storage Where uploaded plans and their results are stored. Where in the store is an operator concern, reported on the operator surface only.
+	Storage StorageInfo `json:"storage"`
+	Tracer  string      `json:"tracer"`
+	Version string      `json:"version"`
 }
 
 // LayerProfile defines model for LayerProfile.
@@ -402,6 +429,17 @@ type Scale struct {
 
 // Status defines model for Status.
 type Status string
+
+// StorageInfo Where uploaded plans and their results are stored. Where in the store is an operator concern, reported on the operator surface only.
+type StorageInfo struct {
+	Backend StorageInfoBackend `json:"backend"`
+
+	// SignedUrls Whether downloads can be handed out as time-limited URLs on the object store rather than streamed through the server.
+	SignedUrls bool `json:"signedUrls"`
+}
+
+// StorageInfoBackend defines model for StorageInfo.Backend.
+type StorageInfoBackend string
 
 // UploadReply defines model for UploadReply.
 type UploadReply struct {

@@ -46,3 +46,4 @@ terraform.rc
 # per-run transcripts). Approve a plan before committing anything from it.
 /floorplans/inbox/
 /web/floorplan-iso/generated/
+/data/

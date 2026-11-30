@@ -148,6 +148,8 @@ components:
           type: string
         profiles:
           type: boolean
+        storage:
+          $ref: '#/components/schemas/StorageInfo'
         tracer:
           type: string
         version:
@@ -157,6 +159,24 @@ components:
         - tracer
         - maxUploadBytes
         - formats
+        - storage
+      type: object
+    StorageInfo:
+      description: Where uploaded plans and their results are stored. Where in the store is an operator concern, reported on the operator surface only.
+      properties:
+        backend:
+          enum:
+            - fs
+            - s3
+            - gcs
+            - azure
+          type: string
+        signedUrls:
+          description: Whether downloads can be handed out as time-limited URLs on the object store rather than streamed through the server.
+          type: boolean
+      required:
+        - backend
+        - signedUrls
       type: object
     LayerProfile:
       additionalProperties: false

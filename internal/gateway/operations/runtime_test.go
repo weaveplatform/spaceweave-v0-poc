@@ -12,6 +12,7 @@ import (
 
 	"github.com/weaveplatform/spaceweave/api"
 	domain "github.com/weaveplatform/spaceweave/internal/floorplans/api"
+	operator "github.com/weaveplatform/spaceweave/internal/transport/gen/operator"
 )
 
 type reader struct {
@@ -30,6 +31,7 @@ func TestRuntimeSurface(t *testing.T) {
 		domain.Approved,
 		domain.Failed,
 	}
+	location := "s3://plans/spaceweave"
 	var entries []domain.Entry
 	for _, status := range statuses {
 		entries = append(entries, domain.Entry{Status: status})
@@ -40,6 +42,7 @@ func TestRuntimeSurface(t *testing.T) {
 		Tracer:  "auto",
 		Workers: 2,
 		Token:   "operator-secret",
+		Storage: operator.Storage{Backend: operator.S3, Location: &location, SignedUrls: true},
 	}
 	for _, tc := range []struct {
 		name, token string
@@ -64,6 +67,10 @@ func TestRuntimeSurface(t *testing.T) {
 				}
 				if value["version"] != "test" || value["workers"] != float64(2) {
 					t.Fatal(value)
+				}
+				storage := value["storage"].(map[string]any)
+				if storage["backend"] != "s3" || storage["location"] != location || storage["signedUrls"] != true {
+					t.Fatal(storage)
 				}
 				queue := value["queue"].(map[string]any)
 				for _, status := range statuses {

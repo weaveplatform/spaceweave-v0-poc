@@ -139,6 +139,9 @@ func newEnv(t *testing.T, script fakeclaude.Script) *env {
 		vars: map[string]string{
 			"SPACEWEAVE_INBOX":  filepath.Join(dir, "inbox"),
 			"SPACEWEAVE_OUTPUT": filepath.Join(dir, "generated"),
+			// The default root is relative to the working directory, which
+			// for a test is the package's own source folder.
+			"SPACEWEAVE_BLOB_FS_ROOT": filepath.Join(dir, "blobs"),
 			// These tests drive the Claude tracer through the fake API.
 			"SPACEWEAVE_TRACER": "claude",
 		},
@@ -502,7 +505,8 @@ func TestServe(t *testing.T) {
 	}
 	info, _ := io.ReadAll(res.Body)
 	_ = res.Body.Close()
-	if !strings.Contains(string(info), `"profile":"acme","profiles":true`) {
+	if !strings.Contains(string(info), `"profile":"acme","profiles":true`) ||
+		!strings.Contains(string(info), `"storage":{"backend":"fs","signedUrls":false}`) {
 		t.Fatalf("info: %s", info)
 	}
 
@@ -540,7 +544,7 @@ func TestServe(t *testing.T) {
 	if code := <-exited; code != 0 {
 		t.Fatalf("exit %d: %s", code, e.stderr)
 	}
-	for _, want := range []string{"msg=uploaded", "draft ready", "stopped"} {
+	for _, want := range []string{"msg=\"blob store\" backend=fs", "msg=uploaded", "draft ready", "stopped"} {
 		if !strings.Contains(e.stderr.String(), want) {
 			t.Errorf("log lacks %s", want)
 		}
@@ -579,6 +583,14 @@ func TestServeErrors(t *testing.T) {
 	if code := e.run("serve", "--config", filepath.Join(e.dir, "absent.yaml")); code != 1 {
 		t.Fatalf("%d %s", code, e.stderr)
 	}
+	// A blob store that cannot be opened stops serve before it listens.
+	e.vars["SPACEWEAVE_BLOB_FS_ROOT"] = filepath.Join(site, "index.html", "blobs")
+	e.stderr = &syncBuffer{}
+	if code := e.run("serve", "--site", site); code != 1 ||
+		!strings.Contains(e.stderr.String(), "blob store: fs") {
+		t.Fatalf("%d %s", code, e.stderr)
+	}
+	e.vars["SPACEWEAVE_BLOB_FS_ROOT"] = filepath.Join(e.dir, "blobs")
 
 	// Every interface: warn that only localhost names are answered.
 	e.stderr = &syncBuffer{}

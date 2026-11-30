@@ -11,7 +11,7 @@ security:
 paths:
   /runtime:
     get:
-      description: Reads the configured tracing runtime and current plan-state counts. workers is configured concurrency, not remote worker sessions. No local filesystem paths or provider credentials are exposed.
+      description: Reads the configured tracing runtime, the blob store and current plan-state counts. workers is configured concurrency, not remote worker sessions. No local filesystem paths or provider credentials are exposed.
       operationId: getRuntime
       responses:
         "200":
@@ -123,6 +123,8 @@ components:
             - approved
             - failed
           type: object
+        storage:
+          $ref: '#/components/schemas/Storage'
         tracer:
           type: string
         version:
@@ -134,6 +136,27 @@ components:
         - tracer
         - workers
         - queue
+        - storage
+      type: object
+    Storage:
+      description: The blob store that holds uploaded plans and their results. The server checks at start-up that it can write and read the store, so a store reported here answered then.
+      properties:
+        backend:
+          enum:
+            - fs
+            - s3
+            - gcs
+            - azure
+          type: string
+        location:
+          description: The bucket or container as a URL, without credentials (s3://bucket/prefix, gs://bucket/prefix, or the Azure container URL). Absent for fs, because no local path is exposed.
+          type: string
+        signedUrls:
+          description: Whether the store can sign time-limited download URLs on the object store itself, so downloads need not stream through the server.
+          type: boolean
+      required:
+        - backend
+        - signedUrls
       type: object
   securitySchemes:
     bearerAuth:

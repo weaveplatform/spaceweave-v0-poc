@@ -41,3 +41,47 @@ prices:
   output: 20
   cacheRead: 0.2
   cacheWrite: 5
+
+# Where uploaded plans and their results are stored, addressed by SHA-256.
+# `serve` stores and reads back an empty blob at start-up, so a wrong bucket,
+# region or credential stops it there rather than failing the first upload.
+# Every key has a SPACEWEAVE_BLOB_* variable: SPACEWEAVE_BLOB_S3_BUCKET sets
+# blob.s3.bucket, and so on.
+blob:
+  backend: fs                                   # SPACEWEAVE_BLOB_BACKEND; fs, s3, gcs or azure
+  fs:
+    root: data/blobs                            # SPACEWEAVE_BLOB_FS_ROOT
+  # Amazon S3, or an S3-compatible store such as MinIO. Credentials come
+  # from the AWS SDK's own chain (environment, shared profile, IAM role),
+  # never from this file.
+  # s3:
+  #   bucket: spaceweave-blobs
+  #   prefix: ""
+  #   region: eu-west-2                         # empty uses AWS_REGION or the profile's
+  #   profile: ""                               # a named profile of the shared AWS config
+  #   endpoint: ""                              # e.g. http://minio:9000; empty is AWS
+  #   pathStyle: false                         # true for MinIO and most self-hosted stores
+  # Google Cloud Storage. Credentials are Application Default Credentials
+  # unless credentialsFile names a service-account key.
+  # gcs:
+  #   bucket: spaceweave-blobs
+  #   prefix: ""
+  #   credentialsFile: ""
+  #   googleAccessId: ""                      # the service account that signs download URLs, when the credentials name none
+  #   partSize: 16MiB                          # a multiple of 256KiB, at least 1MiB
+  #   endpoint: ""                              # for an emulator
+  # Azure Blob Storage. credential is default (the Azure SDK's chain),
+  # managed_identity, workload_identity, shared_key, sas or
+  # connection_string. The last three read their secret from
+  # SPACEWEAVE_BLOB_AZURE_ACCOUNT_KEY, _SAS_TOKEN or _CONNECTION_STRING only:
+  # this file refuses them.
+  # azure:
+  #   account: spaceweaveblobs
+  #   container: spaceweave
+  #   prefix: ""
+  #   credential: default
+  #   managedIdentityClientId: ""
+  #   endpoint: ""                              # e.g. Azurite's http://127.0.0.1:10000/devstoreaccount1/
+  #   partSize: 8MiB
+  #   copyRangeSize: 4000MiB
+  #   concurrency: 8

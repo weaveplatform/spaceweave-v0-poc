@@ -17,7 +17,7 @@ WORKDIR /app
 COPY --from=build /out/spaceweave /usr/local/bin/spaceweave
 COPY --from=build /out/spaceweavectl /usr/local/bin/spaceweavectl
 COPY web/floorplan-iso/ web/floorplan-iso/
-RUN mkdir -p floorplans/inbox web/floorplan-iso/generated \
+RUN mkdir -p floorplans/inbox web/floorplan-iso/generated data/blobs \
     && chown -R node:node /app
 USER node
 EXPOSE 8000

@@ -19,6 +19,30 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
+// Defines values for StorageBackend.
+const (
+	Azure StorageBackend = "azure"
+	Fs    StorageBackend = "fs"
+	Gcs   StorageBackend = "gcs"
+	S3    StorageBackend = "s3"
+)
+
+// Valid indicates whether the value is a known member of the StorageBackend enum.
+func (e StorageBackend) Valid() bool {
+	switch e {
+	case Azure:
+		return true
+	case Fs:
+		return true
+	case Gcs:
+		return true
+	case S3:
+		return true
+	default:
+		return false
+	}
+}
+
 // Problem defines model for Problem.
 type Problem struct {
 	Detail   *string `json:"detail,omitempty"`
@@ -38,10 +62,27 @@ type Runtime struct {
 		Queued     int `json:"queued"`
 		Tracing    int `json:"tracing"`
 	} `json:"queue"`
-	Tracer  string `json:"tracer"`
-	Version string `json:"version"`
-	Workers int    `json:"workers"`
+
+	// Storage The blob store that holds uploaded plans and their results. The server checks at start-up that it can write and read the store, so a store reported here answered then.
+	Storage Storage `json:"storage"`
+	Tracer  string  `json:"tracer"`
+	Version string  `json:"version"`
+	Workers int     `json:"workers"`
 }
+
+// Storage The blob store that holds uploaded plans and their results. The server checks at start-up that it can write and read the store, so a store reported here answered then.
+type Storage struct {
+	Backend StorageBackend `json:"backend"`
+
+	// Location The bucket or container as a URL, without credentials (s3://bucket/prefix, gs://bucket/prefix, or the Azure container URL). Absent for fs, because no local path is exposed.
+	Location *string `json:"location,omitempty"`
+
+	// SignedUrls Whether the store can sign time-limited download URLs on the object store itself, so downloads need not stream through the server.
+	SignedUrls bool `json:"signedUrls"`
+}
+
+// StorageBackend defines model for Storage.Backend.
+type StorageBackend string
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -438,20 +479,25 @@ func (sh *strictHandler) GetRuntime(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"vFY9cyM3DP0rGCZdHEn+uCLqrsq4STx2Mik8LigSK/GOAnggqETj0X/PcLkryfE6kzSqRBEL4OHhAbuv",
-	"xvE2MSFpNstXk90Gt7Y/PgivIm7rMQknFA3YGzyqDbGedJ/QLE1WCbQ2hysTKKslh5PGrFZLPjMFUlyj",
-	"VJsGjdNe7eKd4XBlBL+VIOjN8rlZxzDHVC+ju+HVF3Ra4z0W0rDF92V9K1gmrm1Kwjv0ZxjOcDumXX2W",
-	"1tN2L7bTaVNnQ/wobI/lA5uKdR/k+wcpQ5Q3KE/+I7irU4lHUFPEVT+UyR7tUHJgmrT9yfIVJf8HuGOU",
-	"Y6qT88DIBK6qK3RFgu6fqnZb01ZoBeVz0c1R1NWpXZtjkI1qModDL9yOm7azk5C0r8bcVznHaOtf8MGu",
-	"ibMGl4Ep7mfw2MBnsJAxWbGKcQ+OqQvrIuih6sgqC7TEoPwVaQYPwr44BSfokTTYmMEzECusxZKe/GzR",
-	"DdfaZvDreNcVchXQ0WdoH7DAln3o9tBFZknRUp4dh2JpnpJ1+Afa+ugY7PPDvTnrn1nMrmeL2jZOSDYF",
-	"szS3s8Xs1lyZZHXTkzuX0witUd/T9ojWZ9ANnnMxyA4GZ7DkwRURJIUK9cc6s9WjkOYZDJ2HkM+DOKbm",
-	"4/ZXfe2CW1YcnoaMudaRZ/ALQ2RnI3QhYt5nxS30BVSWKl3Bo7xpgBUE/CtxRl9JawwFpntvluZn1HFv",
-	"VM3mxJSb0m4Wi/rjmBRJh4URg+t9518y01GBtp6+F+zM0nw3P+3debPm+ZiiV+RbSp+Kc5hz7czdv2ZM",
-	"bWv/8P8yj7t+IvM97WwMHuqkYtaG4PqSCOoY1y61+HBcGT2S24si6QcPOpZV8B6pQbi7JIRHzFzEYa/+",
-	"jgsNPPx0SRBPw6hSF0N7Odxd316WhV6MoMwQrayxYfh0SQy/Uy4psSh62KIPFvq3SgVyc3PZCU1FwVmq",
-	"klhhXW91V7QJ+XTpbaEoZCOgCEsDcFFl/IbbxGIlxD0Usjsbol3FfqeefyuY5fPbr4Tnl8NLNcuu/1h5",
-	"fjVFolma+fiqnO+uzeHl8PcA",
+	"vFZNbxs5D/4rhN73sIt1x0mTHta3nBYBit0ibtBDkYOs4XjUyNKUpJx6C//3BTUz/qid/bj4ZGMokg8f",
+	"PqT03bi06lLEKGxm3w27Fle2/P1AaRFwpX87Sh2SeCyGGsX6oP9k06GZGRbycWm2E+Mji40OzxpZrGQ+",
+	"MPkouERSm3gJ5736DyeG7cQQfs2esDazz711DLNL9TS6m7T4gk403kOO4ld4WtbXjPnMZ9t1lNZYH2A4",
+	"wO1SXOvZuDxvr8k2ct7UWB9eC1uwvGITsu6VfD+QMkQ5Qrn3H8FN9iXuQJ0jjiWRXRaG/k/YmJn533Qv",
+	"numgnOl8ODYgRTrb1TUS+xTP2l4SPSPxvyhwjLJLtXceODR73Odqmu9rqpEd+U4KKvOxRViEtAD1RpDW",
+	"CrQp1Ay5C8nWWEMXbGSwsQZp0RMQcg7CFagvI62RwLXonhmsAIsleZO7PpQXcDbCC3nBEoLQljh9vglw",
+	"AjvkJuwSCdbQIulhfkHCcjhWZvKDWhfWPWMsysGYV0pSo2TwjZmYpdO/9s9Mh2zsiQ/JWRm6coaO7J5R",
+	"IBG4FMX6iASWwcLjw/sJvHhpUxZwhDVG8TYw/MQ3s+m095t2hI3/NoEln35LVGq/U2QH0R8f3v9cwd2C",
+	"MQo0iaDhCSzQ2cwIMYHiDdBZacEz4LcuMdaVOVMZ+2XE+pECn9b2qUVpkfbsl9aoB+iieBP8yiv9dXqJ",
+	"2nqFxZBiceilNPh5YQxNad54mCEi1hCTniG0K5CWUl62IDuVHCBepBTQxhOhj209quRU0FopukxeNnMd",
+	"x0ETaAnpLku72/AlV/m8z92KdGa7LVu8Sac83etuD6EoBGpvlzGxeKdUhE0FDz1cFQRjZ8kKho02s/HL",
+	"rIJVmVpJBH1ikPSMsYIPlOrsjoVTp8LYkmyUvZ/N0iatrYI/xm9Njk4B7XyGXaaSWqXaNxtoQkpUhrXa",
+	"3RAzM++sw09o9egY7O7DvTlYTeaquq6uVD6pw2g7b2bmprqqdJRUdIXcKe3vkyXKKW0PqCrQbh9wMexg",
+	"GJwnIMf7RleCy0QqfIX+Ri80jZCjbphhyanqD4K6FHsft5kULghXSXA4DYysdXEFv4+j0/iAvGHBVZki",
+	"VtaUPl8jHTXEEh7OV8+YT/G+NjPzG8p4qapquUuRe+W9vbrSH51ojDLcpsH3W2b6hVPcKdL+070ypigK",
+	"PaZ4np1DZu3U7d9m7PonzS//LfP4EDqT+T6ubfC6vr9mZOkRXF8SgY61dqmPD7ulUZDcXBRJGUTd0wtf",
+	"1xh7CLeXhPCAnDI5LOpvUo4DD79eEsR8GNXYBN+/Mm6vby7LQhEjSEoQLPVvsdvrd5fE8Bg5d8O7ZYW1",
+	"t1BuGQXy9u1lJ7TL5bGlkligrjeHzP2EvLv0thCkaAMgUaIewEWV8RFXXSJLPmwgR7u2PthFKDv18O1g",
+	"Zp+PXw2fn7ZPE9O/VrhYMwUzM9Px6pyur832afvXAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

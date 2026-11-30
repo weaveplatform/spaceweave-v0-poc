@@ -55,6 +55,15 @@ type Info struct {
 	// none yet; Profiles says the server can save one.
 	Profile  string `json:"profile,omitempty"`
 	Profiles bool   `json:"profiles"`
+	// Storage is where plans are stored, without where in the store: that
+	// is for operators.
+	Storage StorageInfo `json:"storage"`
+}
+
+// StorageInfo is the product surface's view of the blob store.
+type StorageInfo struct {
+	Backend    string `json:"backend"`
+	SignedURLs bool   `json:"signedUrls"`
 }
 
 // Profiles is the profile storage used by the review HTTP adapter.

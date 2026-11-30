@@ -13,8 +13,8 @@ output "spaceweave_config" {
     blob = {
       backend = "gcs"
       gcs = {
-        bucket           = module.storage.bucket
-        google_access_id = google_service_account.acceptance.email
+        bucket         = module.storage.bucket
+        googleAccessId = google_service_account.acceptance.email
       }
     }
   })

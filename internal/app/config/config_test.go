@@ -166,7 +166,7 @@ func TestValidate(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if len(Env) != 10 {
+	if len(Env) != 10+22 { // 22 blob variables, checked in TestBlobEnvironment
 		t.Fatal("Env documents every variable applyEnv reads")
 	}
 }

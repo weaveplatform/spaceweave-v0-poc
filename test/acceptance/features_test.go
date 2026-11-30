@@ -105,6 +105,14 @@ func TestAcceptanceFeatures(t *testing.T) {
 				func() error { return world.runtime() },
 			)
 			sc.Step(
+				`^runtime diagnostics report the blob store without a local path$`,
+				func() error { return world.storage(true) },
+			)
+			sc.Step(
+				`^the product info reports the blob store backend only$`,
+				func() error { return world.storage(false) },
+			)
+			sc.Step(
 				`^the remote CLI uploads an office drawing$`,
 				func() error { return world.upload(false) },
 			)
@@ -269,6 +277,25 @@ func (w *featureWorld) runtime() error {
 	}
 	if r.Tracer != "auto" || r.Workers < 1 || len(r.Queue) != 6 {
 		return fmt.Errorf("invalid runtime: %s", w.body)
+	}
+	return nil
+}
+
+// storage checks the blob store a surface reports. The server under test
+// stores on disk, so neither surface may name a location: the operator
+// surface shows only bucket URLs, and the product surface never shows one.
+func (w *featureWorld) storage(operator bool) error {
+	var r struct {
+		Storage map[string]any
+	}
+	if err := json.Unmarshal(w.body, &r); err != nil {
+		return fmt.Errorf("decode storage: %w", err)
+	}
+	if r.Storage["backend"] != "fs" || r.Storage["signedUrls"] != false {
+		return fmt.Errorf("storage: %s", w.body)
+	}
+	if _, ok := r.Storage["location"]; ok {
+		return fmt.Errorf("storage exposes a location (operator surface %v): %s", operator, w.body)
 	}
 	return nil
 }

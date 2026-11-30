@@ -20,6 +20,8 @@ type Server struct {
 	Plans                  Plans
 	Version, Tracer, Token string
 	Workers                int
+	// Storage is the blob store, as start-up found it.
+	Storage operator.Storage
 }
 
 var _ operator.StrictServerInterface = (*Server)(nil)
@@ -46,7 +48,8 @@ func (s *Server) Handler() http.Handler {
 	)
 }
 
-// GetRuntime reports configured concurrency and actual catalogue state counts.
+// GetRuntime reports configured concurrency, the blob store and actual
+// catalogue state counts.
 func (s *Server) GetRuntime(
 	_ context.Context,
 	_ operator.GetRuntimeRequestObject,
@@ -60,7 +63,7 @@ func (s *Server) GetRuntime(
 		}
 	}
 	var out operator.Runtime
-	out.Version, out.Tracer, out.Workers = s.Version, s.Tracer, s.Workers
+	out.Version, out.Tracer, out.Workers, out.Storage = s.Version, s.Tracer, s.Workers, s.Storage
 	for _, entry := range entries {
 		switch entry.Status {
 		case api.Queued:
