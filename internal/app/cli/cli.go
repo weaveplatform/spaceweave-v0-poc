@@ -328,6 +328,7 @@ func serveCmd(app App, f *flags) *cobra.Command {
 			srv := &server.Server{
 				Store:    d.module.Plans(),
 				Assets:   d.module.Assets(),
+				Edits:    d.module.Edits(),
 				Wake:     d.module.Wake,
 				Log:      d.log,
 				Info:     info(d.c, storage),

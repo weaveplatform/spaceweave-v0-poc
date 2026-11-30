@@ -16,10 +16,20 @@ func (s *Store) Artifact(id, kind string) (api.Asset, error) {
 	if err != nil {
 		return api.Asset{}, err
 	}
-	name := map[string]string{
-		"model": "plan.json", "trace": "trace.json", "report": "report.json",
+	names := map[string]string{
+		"model": ModelFile, "trace": "trace.json", "report": "report.json",
 		"source": e.Source, "overlay": "overlay.png", "drawing": e.Drawing, "original": e.Upload,
-	}[kind]
+	}
+	// The edit files are served only while the entry says they are current:
+	// after a re-trace has been queued they may linger until the worker
+	// removes them, and must not be mistaken for edits to the new model.
+	if e.EditDraft != nil {
+		names["edit"] = EditFile
+	}
+	if e.EditedAt != nil {
+		names["traced"] = TracedFile
+	}
+	name := names[kind]
 	if name == "" {
 		return api.Asset{}, api.ErrNotFound
 	}

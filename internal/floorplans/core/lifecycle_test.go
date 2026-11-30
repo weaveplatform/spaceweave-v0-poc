@@ -146,3 +146,66 @@ func TestAttachmentRequeue(t *testing.T) {
 		})
 	}
 }
+
+func TestEdit(t *testing.T) {
+	loaded := time.Date(2026, time.November, 30, 9, 0, 0, 0, time.UTC)
+	now := func() time.Time { return loaded.Add(time.Minute) }
+	plan := func(s api.Status) api.Entry {
+		return api.Entry{ID: "office", Status: s, UpdatedAt: loaded, Progress: &api.Progress{Turn: 1}}
+	}
+
+	e := plan(api.Draft)
+	if err := Edit(&e, false, loaded, now); err != nil {
+		t.Fatal(err)
+	}
+	if e.Status != api.Draft || !e.UpdatedAt.Equal(loaded) || e.EditDraft == nil || !e.EditDraft.Equal(now()) {
+		t.Fatalf("a saved draft leaves the plan as it was: %+v", e)
+	}
+	// Saving a draft does not move UpdatedAt, so the editor can keep saving
+	// against the version it loaded, and then publish.
+	if err := Edit(&e, true, loaded, now); err != nil {
+		t.Fatal(err)
+	}
+	if e.Status != api.Approved || e.EditDraft != nil || e.EditedAt == nil || !e.UpdatedAt.Equal(now()) || e.Progress != nil {
+		t.Fatalf("publishing approves and records the edit: %+v", e)
+	}
+	if err := Edit(&e, true, loaded, now); !errors.Is(err, api.ErrStale) {
+		t.Fatalf("an edit from before the publish is stale: %v", err)
+	}
+	if err := Edit(&e, true, e.UpdatedAt, now); err != nil || e.Status != api.Approved {
+		t.Fatalf("an approved plan stays approved: %v %+v", err, e)
+	}
+
+	for _, s := range []api.Status{api.Queued, api.Converting, api.Tracing, api.Failed} {
+		e := plan(s)
+		if err := Edit(&e, false, loaded, now); !errors.Is(err, api.ErrTransition) {
+			t.Errorf("%s: %v", s, err)
+		}
+	}
+
+	// Sending a plan back to be traced forgets its edits.
+	for _, a := range []api.Action{api.Reject, api.Retrace} {
+		e := plan(api.Draft)
+		e.EditDraft, e.EditedAt = &loaded, &loaded
+		if err := Review(&e, a, "", now); err != nil {
+			t.Fatal(err)
+		}
+		if e.EditDraft != nil || e.EditedAt != nil {
+			t.Errorf("%s kept the edits: %+v", a, e)
+		}
+	}
+	e = plan(api.Draft)
+	e.EditDraft = &loaded
+	if err := Requeue(&e, now); err != nil || e.EditDraft != nil {
+		t.Fatalf("requeue kept the edit: %v %+v", err, e)
+	}
+	e = plan(api.Approved)
+	e.EditedAt = &loaded
+	if err := Transition(&e, api.Queued, now); err != nil || e.EditedAt != nil {
+		t.Fatalf("a transition to queued kept the edit: %v %+v", err, e)
+	}
+	if !strings.Contains((&api.EditError{Problems: []string{"a", "b"}}).Error(), "a; b") ||
+		!errors.Is(&api.EditError{}, api.ErrEdit) {
+		t.Fatal("EditError")
+	}
+}

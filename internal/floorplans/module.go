@@ -251,3 +251,8 @@ func (d *Module) Trace(ctx context.Context, path string) (api.Entry, bool, error
 
 // Assets exposes read-only artifact and attachment access through the owning module.
 func (d *Module) Assets() api.Assets { return d.store }
+
+// Edits saves layout edits, checked by the validator every trace passes.
+func (d *Module) Edits() api.Edits {
+	return catalog.Editor{Store: d.store, Validator: d.worker.Options.Validator}
+}

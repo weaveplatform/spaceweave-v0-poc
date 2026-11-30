@@ -170,12 +170,24 @@ func TestAcceptanceFeatures(t *testing.T) {
 					"runtime",
 				)
 			})
-			sc.Step(`^the CLI exits with a runtime failure and a 401 problem$`, func() error {
-				if world.cliCode != 1 || !strings.Contains(world.cliError, "401") {
+			sc.Step(`^the CLI exits with a runtime failure and a (\d+) problem$`, func(status string) error {
+				if world.cliCode != 1 || !strings.Contains(world.cliError, status) {
 					return fmt.Errorf("CLI exit %d: %s", world.cliCode, world.cliError)
 				}
 				return nil
 			})
+			sc.Step(`^the remote CLI saves the layout with a tree added$`, func() error {
+				return world.editLayout("save", true, "")
+			})
+			sc.Step(`^the remote CLI saves the layout with a tree outside the floor$`, func() error {
+				return world.editLayout("save", false, "")
+			})
+			sc.Step(`^the remote CLI publishes the layout from an earlier version of the floorplan$`, func() error {
+				return world.editLayout("publish", true, "2000-01-01T00:00:00Z")
+			})
+			sc.Step(`^the floorplan is still a draft with a saved edit$`, func() error { return world.savedEdit() })
+			sc.Step(`^the remote CLI publishes the saved edit$`, func() error { return world.publishSaved() })
+			sc.Step(`^the model has the tree and the traced model does not$`, func() error { return world.publishedTree() })
 		},
 		Options: &godog.Options{
 			Format: "pretty", Paths: []string{"features"}, Strict: true,

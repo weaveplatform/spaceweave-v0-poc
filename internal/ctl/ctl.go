@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -21,6 +22,10 @@ import (
 
 // ErrUsage distinguishes invalid commands from failed remote operations.
 var ErrUsage = errors.New("invalid command input")
+
+// errNoFurniture is a layout file that is an object without a furniture
+// array: probably the wrong file, which publishing would empty the floor of.
+var errNoFurniture = errors.New("no furniture array")
 
 // App supplies process I/O and optional client substitutions.
 type App struct {
@@ -200,6 +205,7 @@ func floorplans(client clientFunc) *cobra.Command {
 		files(client),
 		download(client, false),
 		download(client, true),
+		edits(client),
 	)
 	for _, action := range []sdk.ReviewAction{sdk.Approve, sdk.Reject, sdk.RetryTrace, sdk.Retrace} {
 		var note string
@@ -211,6 +217,85 @@ func floorplans(client clientFunc) *cobra.Command {
 		root.AddCommand(cmd)
 	}
 	return root
+}
+
+// edits saves, publishes and discards layout edits. FILE holds the layout
+// as a JSON array of furniture items, or as an object with a furniture
+// array, such as the edit artifact: so a saved edit can be downloaded,
+// changed and published, and its basedOn goes with it.
+func edits(client clientFunc) *cobra.Command {
+	root := &cobra.Command{Use: "edit", Short: "Save, publish or discard a floorplan's layout edit"}
+	send := func(use, short string, publish bool) *cobra.Command {
+		var basedOn string
+		cmd := remote(use+" ID FILE", short+" ('-' for stdin)", 2, client,
+			func(cmd *cobra.Command, c *sdk.Client, args []string) (any, error) {
+				edit, err := editRequest(cmd, c, args[0], args[1], basedOn)
+				if err != nil {
+					return nil, err
+				}
+				if publish {
+					return c.PublishEdit(cmd.Context(), args[0], edit)
+				}
+				return c.SaveEdit(cmd.Context(), args[0], edit)
+			})
+		cmd.Flags().StringVar(&basedOn, "based-on", "",
+			"the floorplan's updatedAt the edit began from (default: FILE's basedOn, else the floorplan's current updatedAt)")
+		return cmd
+	}
+	root.AddCommand(
+		send("save", "Keep a layout as the floorplan's unpublished working copy", false),
+		send("publish", "Make a layout the floorplan's model and approve it", true),
+		remote("discard ID", "Drop the floorplan's unpublished layout edit", 1, client,
+			func(cmd *cobra.Command, c *sdk.Client, args []string) (any, error) {
+				return c.DiscardEdit(cmd.Context(), args[0])
+			}),
+	)
+	return root
+}
+
+func editRequest(cmd *cobra.Command, c *sdk.Client, id, file, basedOn string) (api.EditRequest, error) {
+	in, _, err := input(cmd, file, "layout")
+	if err != nil {
+		return api.EditRequest{}, err
+	}
+	defer in.Close() //nolint:errcheck // read-only input
+	data, err := io.ReadAll(in)
+	if err != nil {
+		return api.EditRequest{}, fmt.Errorf("read layout: %w", err)
+	}
+	var edit api.EditRequest
+	var fromFile struct {
+		BasedOn   *time.Time          `json:"basedOn"`
+		Furniture []api.FurnitureItem `json:"furniture"`
+	}
+	trimmed := strings.TrimSpace(string(data))
+	switch {
+	case strings.HasPrefix(trimmed, "["):
+		err = json.Unmarshal(data, &edit.Furniture)
+	default:
+		if err = json.Unmarshal(data, &fromFile); err == nil && fromFile.Furniture == nil {
+			err = errNoFurniture
+		}
+		edit.Furniture = fromFile.Furniture
+	}
+	if err != nil {
+		return api.EditRequest{}, fmt.Errorf("%w: layout: %w", ErrUsage, err)
+	}
+	switch {
+	case basedOn != "":
+		if edit.BasedOn, err = time.Parse(time.RFC3339Nano, basedOn); err != nil {
+			return api.EditRequest{}, fmt.Errorf("%w: --based-on: %w", ErrUsage, err)
+		}
+	case fromFile.BasedOn != nil:
+		edit.BasedOn = *fromFile.BasedOn
+	default:
+		plan, err := c.GetFloorplan(cmd.Context(), id)
+		if err != nil {
+			return api.EditRequest{}, err //nolint:wrapcheck // the SDK names the request
+		}
+		edit.BasedOn = plan.UpdatedAt
+	}
+	return edit, nil
 }
 
 func input(cmd *cobra.Command, file, name string) (io.ReadCloser, string, error) {

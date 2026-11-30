@@ -77,7 +77,10 @@ type Profiles interface {
 type Server struct {
 	Store  api.Service
 	Assets api.Assets
-	Info   Info
+	// Edits saves reviewers' layout edits; the edit routes answer 404
+	// without it.
+	Edits api.Edits
+	Info  Info
 	// Wake tells the workers a plan has been queued.
 	Wake      func()
 	Log       *slog.Logger
