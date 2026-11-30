@@ -13,6 +13,10 @@
   <!-- Handwriting face for the Sketch skin's labels; other skins use system fonts. -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&display=swap">
   <link rel="stylesheet" href="styles.css">
+  <!-- The brand's themes and favicon, from the server. A static site has
+       neither route; both 404 and the page keeps its own look. -->
+  <link rel="stylesheet" href="/api/v1/branding/theme.css">
+  <link rel="icon" href="/api/v1/branding/favicon">
   <!-- Pinned to 7.9.0, the long-standing release, with SRI. Loaded as the UMD
        global so the pure modules stay importable from Node without a bundler. -->
   <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"

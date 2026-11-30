@@ -287,6 +287,20 @@ are collapsed until needed.
 - Use Tab and Enter/Space for room and desk selection, arrow keys for workspace
   tabs, and Escape to close Import without clearing the model selection.
 
+## Theme and brand
+
+The ◐ button in the masthead picks the page's theme: **Auto** follows the
+system's light or dark mode, or a named theme fixes one. The pick is kept per
+browser. Themes set `data-theme-mode` and `data-theme-name` on `<html>`, and the
+page's colours, font and corner radius are the CSS variables listed in
+`js/brand/tokens.js`. `js/brand/boot.js` applies the pick before the first
+paint.
+
+Served by `spaceweave serve`, the page loads the brand: `/api/v1/branding/theme.css`
+after `styles.css`, the favicon, and the name, tagline and logos
+(`js/brand/identity.js`). A brand's themes replace Light and Dark in the
+picker. A static server has none of these, and the page keeps its own look.
+
 ## Styles
 
 The **Appearance** picker reskins the same geometry. A skin is a block of CSS custom

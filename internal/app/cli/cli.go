@@ -293,14 +293,19 @@ func serveCmd(app App, f *flags) *cobra.Command {
 					err,
 				)
 			}
-			// Floorplans takes the store once it keeps plans there; until
-			// then serve opens it to prove it at start-up and report it.
-			_, storage, err := application.OpenBlobStore(cmd.Context(), d.c.Blob)
+			// The brand's logos are kept in the store; Floorplans takes it
+			// too once it keeps plans there. Opening it here proves it at
+			// start-up.
+			blobs, storage, err := application.OpenBlobStore(cmd.Context(), d.c.Blob)
 			if err != nil {
 				return err //nolint:wrapcheck // names the backend and where it looked
 			}
 			d.log.Info("blob store", "backend", storage.Backend,
 				"location", storage.Location, "signed_urls", storage.SignedURLs)
+			brand, err := application.OpenBranding(cmd.Context(), d.c, blobs)
+			if err != nil {
+				return err //nolint:wrapcheck // names the logo or the problem with the brand
+			}
 			productToken, _ := app.Getenv("SPACEWEAVE_API_TOKEN")
 			operatorToken, _ := app.Getenv("SPACEWEAVE_OPERATOR_TOKEN")
 			if productToken != "" && productToken == operatorToken {
@@ -333,14 +338,16 @@ func serveCmd(app App, f *flags) *cobra.Command {
 				Log:      d.log,
 				Info:     info(d.c, storage),
 				Profiles: d.module.Profiles(),
+				Branding: brand,
 			}
 			operator := &operations.Server{
-				Plans:   d.module.Plans(),
-				Version: buildinfo.Version(),
-				Tracer:  d.c.Tracer,
-				Workers: d.c.Workers,
-				Token:   operatorToken,
-				Storage: operatorStorage(storage),
+				Plans:    d.module.Plans(),
+				Version:  buildinfo.Version(),
+				Tracer:   d.c.Tracer,
+				Workers:  d.c.Workers,
+				Token:    operatorToken,
+				Storage:  operatorStorage(storage),
+				Branding: brand,
 			}
 			hs := &http.Server{
 				Handler: application.Router(

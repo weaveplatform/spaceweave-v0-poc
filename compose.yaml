@@ -11,6 +11,10 @@ services:
       - inbox:/app/floorplans/inbox
       - generated:/app/web/floorplan-iso/generated
       - blobs:/app/data/blobs
+      # A brand: mount its logo files and a spaceweave.yaml with a branding:
+      # section (spaceweave.example.yaml shows one).
+      # - ./branding:/app/branding:ro
+      # - ./spaceweave.yaml:/app/spaceweave.yaml:ro
     init: true
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/api/v1/info', {headers: process.env.SPACEWEAVE_API_TOKEN ? {Authorization: 'Bearer ' + process.env.SPACEWEAVE_API_TOKEN} : {}}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]

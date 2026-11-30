@@ -3,6 +3,7 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -47,13 +48,23 @@ func TestCommittedContracts(t *testing.T) {
 						operation.Responses.Status(400) == nil {
 						t.Fatalf("missing problem responses: %s", path)
 					}
-					if tc.name == "operator" && method != "GET" {
-						t.Fatalf("initial operator contract must be read-only: %s", path)
+					// The operator API reads diagnostics and changes only
+					// installation settings (the brand), never floorplans.
+					if tc.name == "operator" && method != "GET" && !strings.HasPrefix(path, "/branding") {
+						t.Fatalf("operator writes are installation settings only: %s %s", method, path)
 					}
 				}
 			}
-			if tc.name == "operator" && (len(seen) != 1 || !seen["getRuntime"]) {
-				t.Fatal("operator API contains business operations")
+			operatorOps := []string{
+				"getRuntime", "getOperatorBranding", "saveBranding", "resetBranding", "putBrandingLogo", "removeBrandingLogo",
+			}
+			if tc.name == "operator" && len(seen) != len(operatorOps) {
+				t.Fatalf("operator API has operations beyond diagnostics and settings: %v", seen)
+			}
+			for _, op := range operatorOps {
+				if tc.name == "operator" && !seen[op] {
+					t.Fatalf("operator API lacks %s", op)
+				}
 			}
 		})
 	}

@@ -134,6 +134,18 @@ func newFixture(t *testing.T) *fixture {
 			}),
 		)
 	}
+	brand := `{"name":"Acme","logos":{},"source":"config","editable":true,"version":"v-current"}`
+	router.Get(sdk.APIPrefix+"/branding", func(w http.ResponseWriter, _ *http.Request) { jsonResponse(w, brand) })
+	for _, m := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
+		router.Method(m, sdk.OperatorPrefix+"/branding", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			jsonResponse(w, brand)
+		}))
+	}
+	for _, m := range []string{http.MethodPut, http.MethodDelete} {
+		router.Method(m, sdk.OperatorPrefix+"/branding/logos/{kind}", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			jsonResponse(w, brand)
+		}))
+	}
 	router.Get(sdk.OperatorPrefix+"/runtime", func(w http.ResponseWriter, _ *http.Request) {
 		jsonResponse(w, `{"workers":2,"tracer":"auto"}`)
 	})

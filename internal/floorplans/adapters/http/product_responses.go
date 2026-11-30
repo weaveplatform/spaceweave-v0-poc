@@ -77,3 +77,19 @@ func (p productResponse) VisitDiscardFloorplanEditResponse(w http.ResponseWriter
 func (p productResponse) VisitDeleteFloorplanResponse(w http.ResponseWriter) error {
 	return p.write(w)
 }
+
+func (p productResponse) VisitGetBrandingResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}
+
+func (p productResponse) VisitGetBrandingThemeResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}
+
+func (p productResponse) VisitGetBrandingFaviconResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}
+
+func (p productResponse) VisitGetBrandingAssetResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}

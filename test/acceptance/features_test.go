@@ -39,6 +39,8 @@ type featureWorld struct {
 	duplicate bool
 	cliCode   int
 	cliError  string
+	// lastVersion is the brand version the last save was based on.
+	lastVersion string
 }
 
 func TestAcceptanceFeatures(t *testing.T) {
@@ -199,6 +201,7 @@ func TestAcceptanceFeatures(t *testing.T) {
 			sc.Step(`^the floorplan is still a draft with a saved edit$`, func() error { return world.savedEdit() })
 			sc.Step(`^the remote CLI publishes the saved edit$`, func() error { return world.publishSaved() })
 			sc.Step(`^the model has the tree and the traced model does not$`, func() error { return world.publishedTree() })
+			brandingSteps(sc, func() *featureWorld { return world })
 		},
 		Options: &godog.Options{
 			Format: "pretty", Paths: []string{"features"}, Strict: true,

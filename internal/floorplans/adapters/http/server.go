@@ -22,6 +22,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	_ "golang.org/x/image/webp"
 
+	brandapi "github.com/weaveplatform/spaceweave/internal/branding/api"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/autotrace/profile"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/convert"
@@ -88,6 +89,9 @@ type Server struct {
 	// Profiles are the client layer profiles the page reads and saves; the
 	// profile routes are off without them.
 	Profiles Profiles
+	// Branding is the brand the page shows; the branding routes answer 404
+	// without it, and the page keeps Spaceweave's own look.
+	Branding brandapi.Service
 }
 
 // Handler routes requests.
