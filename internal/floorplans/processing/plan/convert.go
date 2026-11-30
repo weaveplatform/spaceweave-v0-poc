@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
 )
 
 // ErrNoCalibration is returned when a trace has no usable scale.
@@ -191,8 +192,10 @@ func Convert(t *Trace, meta Meta) (*Plan, error) {
 			Patch{ID: f.ID, Name: f.Name, Floor: f.Floor, Polygon: s.poly(f.Polygon)},
 		)
 	}
-	for _, it := range t.Furniture {
-		p.Furniture = append(p.Furniture, convertItem(s, it))
+	for i, it := range t.Furniture {
+		item := convertItem(s, it)
+		item["id"] = ItemID(i)
+		p.Furniture = append(p.Furniture, item)
 	}
 	return p, nil
 }
@@ -248,6 +251,12 @@ func dominant(a, b [2]float64) int {
 	}
 	return 1
 }
+
+// ItemID is the id of the i-th (0-based) traced furniture item: f-1, f-2…
+// It is fixed by trace order, so a plan saved without ids (from before ids
+// existed) gets the same ids when the page numbers its items the same way,
+// and a layout edit can name the items it moved or deleted.
+func ItemID(i int) string { return "f-" + strconv.Itoa(i+1) }
 
 func convertItem(s scale, it Item) map[string]any {
 	spec := Types[it.Type]

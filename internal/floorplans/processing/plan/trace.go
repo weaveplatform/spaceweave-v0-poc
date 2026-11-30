@@ -174,8 +174,21 @@ var Types = map[string]Spec{
 	"tub":        {Oriented: "facing"},
 	"stool":      {},
 	"plant":      {Defaults: map[string]float64{"r": 0.3}},
-	"toilet":     {Oriented: "facing"},
-	"basin":      {Oriented: "facing"},
+	// A tree is a large potted plant: trunk and canopy, r its canopy radius.
+	"tree": {Defaults: map[string]float64{"r": 0.6}},
+	// A locker is one full-height steel column; a bank of lockers is several.
+	"locker": {
+		Defaults: map[string]float64{"w": 0.4, "d": 0.5, "h": 1.8},
+		Oriented: "rot",
+	},
+	// A table is a rectangular table on four legs; a desk is a workstation.
+	"table": {
+		Required: []string{"w", "d"},
+		Defaults: map[string]float64{"h": 0.74},
+		Oriented: "rot",
+	},
+	"toilet": {Oriented: "facing"},
+	"basin":  {Oriented: "facing"},
 	"block": {
 		Required: []string{"w", "d", "h", "mat"},
 		Defaults: map[string]float64{"z0": 0},

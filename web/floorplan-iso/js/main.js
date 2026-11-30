@@ -1,4 +1,5 @@
 import { PRESETS } from './projection.js';
+import { withItemIds } from './geometry.js';
 import { PLANS, DEFAULT_PLAN, LISTED, READY, loadCatalog } from './plans/index.js';
 import { busy } from './pipeline.js';
 import { initWorkbench } from './workbench.js';
@@ -332,7 +333,7 @@ async function loadPlan(id) {
   document.querySelector('#stage').setAttribute('aria-busy', 'true');
   let plan;
   try {
-    plan = await entry.load();
+    plan = withItemIds(await entry.load());
   } catch (err) {
     console.error(err);
     if (ticket !== loading) return;

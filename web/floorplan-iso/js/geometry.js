@@ -402,6 +402,17 @@ export function balustradePrisms(voids, H) {
 // ---------------------------------------------------------------- furniture
 
 const DESK_HEIGHT = 0.75;
+const TABLE_HEIGHT = 0.74;
+
+// withItemIds gives every furniture item without an id the one the server
+// gives the same item, f-<n> in plan order (plan.ItemID in Go). Plans traced
+// before items had ids, and the built-in examples, then name their items the
+// way a layout edit expects. The plan is returned with a new furniture array;
+// items that already have an id keep it.
+export function withItemIds(plan) {
+  if (!Array.isArray(plan.furniture) || plan.furniture.every((item) => item.id)) return plan;
+  return { ...plan, furniture: plan.furniture.map((item, i) => (item.id ? item : { ...item, id: `f-${i + 1}` })) };
+}
 
 // How the furniture is shaped, as opposed to coloured. Skins set this: corner
 // rounds the soft rectangles (seats, desk tops), facets multiplies the sides of
@@ -429,6 +440,41 @@ export function furniturePrisms(item, style = BLOCKY) {
         prism(rectPoly(x - c * legOff, y - s * legOff, 0.04, item.d - 0.1, rot), 0, h - 0.04, { mat: 'metal' }),
         prism(rectPoly(x + c * legOff, y + s * legOff, 0.04, item.d - 0.1, rot), 0, h - 0.04, { mat: 'metal' }),
         prism(soft(x, y, item.w, item.d, rot), h - 0.04, h, { mat: 'wood' }),
+      ];
+    }
+    case 'table': {
+      // Four legs and a top: a desk without the workstation's frame.
+      const rot = item.rot ?? 0;
+      const h = item.h ?? TABLE_HEIGHT;
+      const c = Math.cos(rot * DEG);
+      const s = Math.sin(rot * DEG);
+      const lx = item.w / 2 - 0.06;
+      const ly = item.d / 2 - 0.06;
+      const legs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) =>
+        prism(rectPoly(x + c * lx * i - s * ly * j, y + s * lx * i + c * ly * j, 0.05, 0.05, rot), 0, h - 0.04, { mat: 'metal' }));
+      return [...legs, prism(soft(x, y, item.w, item.d, rot), h - 0.04, h, { mat: 'wood' })];
+    }
+    case 'locker': {
+      // A full-height steel column with a slightly inset top, so a bank of
+      // lockers reads as separate doors.
+      const rot = item.rot ?? 0;
+      const h = item.h ?? 1.8;
+      return [
+        prism(rectPoly(x, y, item.w ?? 0.4, item.d ?? 0.5, rot), 0, h - 0.02, { mat: 'metal' }),
+        prism(rectPoly(x, y, (item.w ?? 0.4) - 0.03, (item.d ?? 0.5) - 0.03, rot), h - 0.02, h, { mat: 'steel' }),
+      ];
+    }
+    case 'tree': {
+      // A planter, a trunk and a canopy of three tiers, r the canopy radius.
+      const r = item.r ?? 0.6;
+      const pot = 0.45;
+      const trunk = pot + 0.9;
+      return [
+        prism(ngonPoly(x, y, r * 0.5, n(10)), 0, pot, { mat: 'pot' }),
+        prism(ngonPoly(x, y, 0.06, 6), pot, trunk, { mat: 'wood' }),
+        prism(ngonPoly(x, y, r * 0.85, n(10), 10), trunk, trunk + r * 0.7, { mat: 'plant' }),
+        prism(ngonPoly(x, y, r, n(11), 30), trunk + r * 0.7, trunk + r * 1.5, { mat: 'plant' }),
+        prism(ngonPoly(x, y, r * 0.55, n(9), 5), trunk + r * 1.5, trunk + r * 2.1, { mat: 'plantLight' }),
       ];
     }
     case 'counter':
