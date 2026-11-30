@@ -67,6 +67,11 @@ linters:
 
   # 3) Per-linter configuration
   settings:
+    # The project's standard line length; keep it equal to golines.max-len
+    # below, or the formatter wraps lines to a different width than lll
+    # enforces.
+    lll:
+      line-length: 180
     nakedret:
       max-func-lines: 40
 
@@ -135,10 +140,12 @@ formatters:
     - gofumpt     # strict Go formatting (superset of gofmt)
     - goimports   # fixes imports (add/remove/sort)
     - gci         # groups & sorts import blocks
-    - golines     # wraps long lines to a max length (e.g. 120 chars)
+    - golines     # wraps long lines to max-len
 
   # Per‐formatter settings (optional—only if you need to tweak defaults)
   settings:
+    golines:
+      max-len: 180   # must equal linters.settings.lll.line-length
     gci:
       # customize your import sections order: standard, external, project
       sections:
