@@ -489,20 +489,59 @@ func TestUnitServe(t *testing.T) {
 	}()
 	base := servedURL(t, e.stderr, exited)
 
+	// Nobody has set up yet: the code is in a file only the server's user
+	// can read, and the log names the file, never the code.
+	codeFile := filepath.Join(e.dir, "generated", ".setup-code")
+	st, err := os.Stat(codeFile)
+	if err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("setup code file: %v %v", st, err)
+	}
+	code, _ := os.ReadFile(codeFile)
+	if !strings.Contains(e.stderr.String(), "file="+codeFile) || strings.Contains(e.stderr.String(), strings.TrimSpace(string(code))) {
+		t.Fatalf("log: %s", e.stderr)
+	}
 	res, err := http.Get(base + "/")
 	if err != nil {
 		t.Fatal(err)
 	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("index before sign-in: %d", res.StatusCode)
+	}
+	setup, _ := json.Marshal(map[string]string{
+		"code": strings.TrimSpace(string(code)), "name": "Ada", "email": "ada@example.test", "password": "correct horse battery",
+	})
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/v1/setup", bytes.NewReader(setup))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(server.RequestHeader, "1")
+	res, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusCreated || len(res.Cookies()) != 1 {
+		b, _ := io.ReadAll(res.Body)
+		t.Fatalf("setup: %d %s", res.StatusCode, b)
+	}
+	session := res.Cookies()[0]
+	get := func(path string) *http.Response {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
+		req.AddCookie(session)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+
+	res = get("/")
 	page, _ := io.ReadAll(res.Body)
 	_ = res.Body.Close()
 	if !strings.Contains(string(page), "plans") {
 		t.Fatalf("index: %s", page)
 	}
 	// The configured profile is the one the page saves layer roles into.
-	res, err = http.Get(base + "/api/info")
-	if err != nil {
-		t.Fatal(err)
-	}
+	res = get("/api/info")
 	info, _ := io.ReadAll(res.Body)
 	_ = res.Body.Close()
 	if !strings.Contains(string(info), `"profile":"acme","profiles":true`) ||
@@ -518,9 +557,10 @@ func TestUnitServe(t *testing.T) {
 	fw, _ := mw.CreateFormFile("image", "Box.png")
 	_, _ = fw.Write(data)
 	_ = mw.Close()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/plans", &body)
+	req, _ = http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/plans", &body)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	req.Header.Set(server.RequestHeader, "1")
+	req.AddCookie(session)
 	res, err = http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)

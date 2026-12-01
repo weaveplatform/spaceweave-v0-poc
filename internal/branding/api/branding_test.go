@@ -9,7 +9,7 @@ import (
 )
 
 func TestUnitInvalidError(t *testing.T) {
-	err := fmt.Errorf("save: %w", &InvalidError{Problems: []string{"name: too long", "theme 1: needs a title"}})
+	err := fmt.Errorf("save: %w", &InvalidError{Kind: ErrInvalid, Problems: []string{"name: too long", "theme 1: needs a title"}})
 	var inv *InvalidError
 	if !errors.Is(err, ErrInvalid) || !errors.As(err, &inv) || len(inv.Problems) != 2 {
 		t.Fatalf("%v", err)

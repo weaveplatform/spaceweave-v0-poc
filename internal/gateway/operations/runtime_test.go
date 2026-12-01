@@ -12,7 +12,7 @@ import (
 
 	"github.com/weaveplatform/spaceweave/api"
 	domain "github.com/weaveplatform/spaceweave/internal/floorplans/api"
-	operator "github.com/weaveplatform/spaceweave/internal/transport/gen/operator"
+	operator "github.com/weaveplatform/spaceweave/internal/platform/gen/operator"
 )
 
 type reader struct {
@@ -41,14 +41,13 @@ func TestUnitRuntimeSurface(t *testing.T) {
 		Version: "test",
 		Tracer:  "auto",
 		Workers: 2,
-		Token:   "operator-secret",
 		Storage: operator.Storage{Backend: operator.S3, Location: &location, SignedUrls: true},
 	}
 	for _, tc := range []struct {
 		name, token string
 		want        int
 	}{
-		{"missing", "", 401}, {"product cannot operate", "product-secret", 401}, {"operator", "operator-secret", 200},
+		{"operator", "operator-secret", 200},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/operator/v1/runtime", nil)
@@ -95,11 +94,5 @@ func TestUnitRuntimeSurface(t *testing.T) {
 	s.Handler().ServeHTTP(w, req)
 	if w.Code != 503 || strings.Contains(w.Body.String(), "private") {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
-	}
-	s.Token = ""
-	w = httptest.NewRecorder()
-	s.Handler().ServeHTTP(w, req)
-	if w.Code != 503 {
-		t.Fatal(w.Code)
 	}
 }

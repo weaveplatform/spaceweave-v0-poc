@@ -3,7 +3,7 @@ generate:
   embedded-spec: true
   models: true
   strict-server: true
-output: internal/transport/gen/api/server.gen.go
+output: internal/platform/gen/api/server.gen.go
 output-options:
   skip-prune: true
 package: api

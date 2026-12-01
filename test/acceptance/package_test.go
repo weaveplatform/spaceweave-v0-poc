@@ -40,7 +40,7 @@ func (v *serving) attach(t *testing.T, id, name, role string, data []byte) (int,
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	req.Header.Set(server.RequestHeader, "1")
-	res, err := http.DefaultClient.Do(req)
+	res, err := http.DefaultClient.Do(authorized(req, v.token))
 	if err != nil {
 		t.Fatal(err)
 	}

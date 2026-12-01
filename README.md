@@ -422,11 +422,11 @@ server, watcher, conversion and tracing commands. For a running local instance:
 go run ./cmd/spaceweavectl --endpoint http://127.0.0.1:8000 floorplans list --all
 ```
 
-The default browser workbench needs no product token. Server credentials are
-read only from `SPACEWEAVE_API_TOKEN` and `SPACEWEAVE_OPERATOR_TOKEN`; the remote
-client uses `SPACEWEAVECTL_ENDPOINT`, `SPACEWEAVECTL_TOKEN` and
-`SPACEWEAVECTL_OPERATOR_TOKEN`. Operator access always requires its independent
-configured credential. This does not implement staff/Entra authentication.
+People sign in; a new server is claimed with the one-time setup code it writes
+to `<output>/.setup-code`. Tools send a personal or application token:
+`spaceweavectl login` saves one, or set `SPACEWEAVECTL_TOKEN`. What each may do
+comes from their roles. See [Sign-in, roles and tokens](docs/identity.md),
+which also covers recovery and keeping identity in its own database.
 See [REST APIs and clients](docs/rest-apis.md) for endpoint tables, credential
 scope, compatibility and current storage/retry limitations.
 
@@ -478,7 +478,7 @@ spaceweavectl places list                     # every place, with versions
 
 The same can be done in the browser at **`/admin.html`**: a tree of the
 organisation's sites, buildings and floors beside a form for the one selected.
-It asks for the operator token once and keeps it in that tab only. On a floor it
+It needs the `places.manage` capability. On a floor it
 lists the plans put on it, assigns plans already imported, and imports a new one
 straight onto the floor.
 
@@ -592,7 +592,9 @@ starts from a current snapshot and updates again within minutes of creation.
 | `cmd/<binary>/` | Entry points: thin cobra shims over `internal/`; excluded from the coverage gate |
 | `internal/app/` | CLI, strict deployment configuration and HTTP assembly |
 | `internal/floorplans/` | Floorplans module: published API, lifecycle rules, processing and local adapters |
+| `internal/identity/` | Identity module: people, roles, sessions, tokens and the access policy's middleware |
 | `internal/gateway/portal/` | Static website hosting, host restrictions and cache policy |
+| `internal/kernel/` | Value types every module shares: error kinds, the principal, slugs |
 | `internal/platform/buildinfo/` | Version stamped in by `make build` |
 | `internal/layout/` | Import rules enforcing the selected module organisation |
 | `api/` | Product/operator OpenAPI fragments, bundles and generation configuration |

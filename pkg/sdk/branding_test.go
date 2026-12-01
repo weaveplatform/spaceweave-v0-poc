@@ -43,7 +43,7 @@ func TestUnitBranding(t *testing.T) {
 		reply(w, r)
 	})
 	router.Delete("/operator/v1/branding/logos/{kind}", reply)
-	c := clientFor(t, router, WithOperatorToken("op"))
+	c := clientFor(t, router, WithToken("op"))
 	ctx := t.Context()
 	if b, err := c.GetBranding(ctx); err != nil || *b.Name != "Acme" {
 		t.Fatalf("%+v %v", b, err)

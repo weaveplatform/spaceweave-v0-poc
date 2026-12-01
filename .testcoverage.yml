@@ -11,7 +11,7 @@ exclude:
     # Binary entry points: thin shims over internal/.
     - ^cmd/
     # Generated transport is checked by contract/generation and HTTP acceptance tests.
-    - ^internal/transport/gen/
+    - ^internal/platform/gen/
     - ^pkg/client/
     # Thin generator executable entrypoints; their logic lives in tested devtools.
     - ^tools/

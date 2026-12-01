@@ -5,9 +5,9 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
-	"strings"
+
+	"github.com/weaveplatform/spaceweave/internal/kernel"
 )
 
 // Mode is whether a theme is light or dark.
@@ -112,23 +112,16 @@ type Editor interface {
 
 // Errors.
 var (
-	ErrNotFound    = errors.New("branding: not found")
-	ErrStale       = errors.New("branding: the brand has changed since")
-	ErrNotEditable = errors.New("branding: branding is set by the configuration and cannot be changed here")
-	ErrInvalid     = errors.New("branding: invalid brand")
+	ErrNotFound    = kernel.Mark(kernel.ErrNotFound, "branding: not found")
+	ErrStale       = kernel.Mark(kernel.ErrStale, "branding: the brand has changed since")
+	ErrNotEditable = kernel.Mark(kernel.ErrForbidden, "branding: branding is set by the configuration and cannot be changed here")
+	ErrInvalid     = kernel.Mark(kernel.ErrInvalid, "branding: invalid brand")
 	ErrTooLarge    = errors.New("branding: logo too large")
 )
 
 // InvalidError lists every problem with a brand or a logo, so a form can show
-// them all at once.
-type InvalidError struct{ Problems []string }
-
-func (e *InvalidError) Error() string {
-	return fmt.Sprintf("%v: %s", ErrInvalid, strings.Join(e.Problems, "; "))
-}
-
-// Is makes errors.Is(err, ErrInvalid) true.
-func (e *InvalidError) Is(target error) bool { return target == ErrInvalid }
+// them all at once. Its Kind is ErrInvalid.
+type InvalidError = kernel.Invalid
 
 // View is Settings as the product and operator APIs send it (the Branding
 // schema): the brand, with each logo as a link the page can load.

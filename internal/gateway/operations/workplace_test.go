@@ -44,8 +44,8 @@ func newPlaceServer(t *testing.T) *placeServer {
 		t.Fatal(err)
 	}
 	return &placeServer{t: t, doc: doc, s: &Server{
-		Token: "operator-secret", Workplace: w,
-		Plans: planList{{ID: "draft-plan", Status: plans.Draft}, {ID: "approved-plan", Status: plans.Approved}},
+		Workplace: w,
+		Plans:     planList{{ID: "draft-plan", Status: plans.Draft}, {ID: "approved-plan", Status: plans.Approved}},
 	}}
 }
 
@@ -185,14 +185,6 @@ func TestUnitOperatorPlaceRefusals(t *testing.T) {
 			t.Errorf("%s: %d %s", name, code, text)
 		}
 	}
-	// Product credentials are not operator credentials.
-	req := httptest.NewRequest(http.MethodPost, "/operator/v1/sites", strings.NewReader(`{"name":"X","timezone":"UTC"}`))
-	req.Header.Set("Authorization", "Bearer product-secret")
-	w := httptest.NewRecorder()
-	p.s.Handler().ServeHTTP(w, req)
-	if w.Code != http.StatusUnauthorized {
-		t.Fatalf("%d", w.Code)
-	}
 }
 
 func TestUnitOperatorPlacesUnavailable(t *testing.T) {
@@ -256,7 +248,7 @@ func TestUnitPlaceFailureLimitsProblems(t *testing.T) {
 	for i := range problems {
 		problems[i] = fmt.Sprint("p", i)
 	}
-	err := placeFailure(&wp.InvalidError{Problems: problems})
+	err := placeFailure(&wp.InvalidError{Kind: wp.ErrInvalid, Problems: problems})
 	if !strings.HasSuffix(err.Error(), "; and 3 more") {
 		t.Fatal(err)
 	}

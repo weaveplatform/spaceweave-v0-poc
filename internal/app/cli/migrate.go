@@ -22,8 +22,10 @@ func migrateCmd(app App, f *flags) *cobra.Command {
 		Use:   "migrate",
 		Short: "Bring the database's tables up to date",
 		Long: "The database is database.url, or SPACEWEAVE_DATABASE_URL; by default a SQLite file, " +
-			".spaceweave.db, in the output folder. serve applies what is missing when it starts, so " +
-			"migrate is for applying it beforehand, or seeing where a database stands.",
+			".spaceweave.db, in the output folder. People, sessions and tokens are kept in " +
+			"database.identityUrl (SPACEWEAVE_IDENTITY_DATABASE_URL) instead when it is set. serve " +
+			"applies what is missing when it starts, so migrate is for applying it beforehand, or " +
+			"seeing where a database stands.",
 	}
 	up := &cobra.Command{
 		Use:   "up",
@@ -34,12 +36,14 @@ func migrateCmd(app App, f *flags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			db, err := application.OpenDatabase(cmd.Context(), c, app.schemas(), f.logger(app))
+			dbs, err := application.OpenDatabases(cmd.Context(), c, app.schemas(), f.logger(app))
 			if err != nil {
 				return err //nolint:wrapcheck // names the database and the migration
 			}
-			_, _ = fmt.Fprintln(app.Stdout, "up to date:", db)
-			return db.Close() //nolint:wrapcheck // the pool's own error
+			for _, m := range app.schemas() {
+				_, _ = fmt.Fprintf(app.Stdout, "up to date: %s in %s\n", m.Module, dbs.For(m.Module))
+			}
+			return dbs.Close() //nolint:wrapcheck // the pools' own errors
 		},
 	}
 	status := &cobra.Command{
@@ -51,14 +55,15 @@ func migrateCmd(app App, f *flags) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			db, err := sqldb.Open(cmd.Context(), c.DatabaseURL())
+			dbs, err := application.ConnectDatabases(cmd.Context(), c, app.schemas())
 			if err != nil {
-				return fmt.Errorf("database: %w", err)
+				return err //nolint:wrapcheck // names the module and the database
 			}
-			defer func() { _ = db.Close() }()
+			defer func() { _ = dbs.Close() }()
 			w := tabwriter.NewWriter(app.Stdout, 0, 4, 2, ' ', 0)
 			_, _ = fmt.Fprintln(w, "MODULE\tVERSION\tNAME\tAPPLIED")
 			for _, m := range app.schemas() {
+				db := dbs.For(m.Module)
 				st, err := db.Status(cmd.Context(), m)
 				if err != nil {
 					return fmt.Errorf("database %s: %w", db, err)

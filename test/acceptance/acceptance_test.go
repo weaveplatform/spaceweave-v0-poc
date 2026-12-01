@@ -186,12 +186,11 @@ func newSiteWith(t *testing.T, tracer string) *site {
 		t.Fatal(err)
 	}
 	for _, entry := range os.Environ() {
-		if !strings.HasPrefix(entry, "SPACEWEAVE_API_TOKEN=") &&
-			!strings.HasPrefix(entry, "SPACEWEAVE_OPERATOR_TOKEN=") {
+		if !strings.HasPrefix(entry, "SPACEWEAVE_") {
 			s.env = append(s.env, entry)
 		}
 	}
-	s.env = append(s.env, "GOCOVERDIR="+coverDir)
+	s.env = append(s.env, "GOCOVERDIR="+coverDir, "SPACEWEAVE_SETUP_CODE="+setupCode)
 	return s
 }
 
@@ -581,9 +580,11 @@ func TestAccServeUploadAndReview(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+	token := claim(t, base)
 	get := func(path string) (int, string) {
 		t.Helper()
-		res, err := http.Get(base + path) //nolint:noctx // test
+		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, base+path, nil)
+		res, err := http.DefaultClient.Do(authorized(req, token))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -598,7 +599,7 @@ func TestAccServeUploadAndReview(t *testing.T) {
 		if header {
 			req.Header.Set(server.RequestHeader, "1")
 		}
-		res, err := http.DefaultClient.Do(req)
+		res, err := http.DefaultClient.Do(authorized(req, token))
 		if err != nil {
 			t.Fatal(err)
 		}

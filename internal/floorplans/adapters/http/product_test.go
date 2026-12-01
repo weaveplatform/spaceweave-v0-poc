@@ -19,7 +19,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/adapters/localimport/catalog"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/autotrace/profile"
-	transport "github.com/weaveplatform/spaceweave/internal/transport/gen/api"
+	transport "github.com/weaveplatform/spaceweave/internal/platform/gen/api"
 )
 
 func productFixture(t *testing.T) *fixture {

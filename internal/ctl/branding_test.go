@@ -32,7 +32,7 @@ func TestUnitBranding(t *testing.T) {
 	if code, stdout, stderr := f.run(t, "", "branding", "get"); code != 0 || !strings.Contains(stdout, `"name": "Acme"`) {
 		t.Fatalf("get: %d %s %s", code, stdout, stderr)
 	}
-	if r := sent("GET", sdk.APIPrefix+"/branding"); r.token != "Bearer product-token" {
+	if r := sent("GET", sdk.APIPrefix+"/branding"); r.token != "Bearer swp_token" {
 		t.Errorf("get used %q", r.token)
 	}
 
@@ -41,7 +41,7 @@ func TestUnitBranding(t *testing.T) {
 	if code, _, stderr := f.run(t, "", "branding", "set", write("brand.json", reply)); code != 0 {
 		t.Fatal(stderr)
 	}
-	if r := sent("PUT", op); r.body != `{"basedOn":"v-file","brand":{"name":"Acme 2"}}` || r.token != "Bearer operator-token" {
+	if r := sent("PUT", op); r.body != `{"basedOn":"v-file","brand":{"name":"Acme 2"}}` || r.token != "Bearer swp_token" {
 		t.Fatalf("set: %+v", r)
 	}
 	// A plain brand from stdin: the current version, fetched first.

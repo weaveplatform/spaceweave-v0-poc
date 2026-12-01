@@ -5,11 +5,15 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       SPACEWEAVE_TRACER: auto
-      SPACEWEAVE_API_TOKEN: ${SPACEWEAVE_API_TOKEN:-}
-      SPACEWEAVE_OPERATOR_TOKEN: ${SPACEWEAVE_OPERATOR_TOKEN:-}
+      # Presets the first administrator's setup code; empty writes a fresh
+      # one to the generated volume (docker compose exec spaceweave cat
+      # web/floorplan-iso/generated/.setup-code).
+      SPACEWEAVE_SETUP_CODE: ${SPACEWEAVE_SETUP_CODE:-}
       # Empty keeps the SQLite file in the generated volume. With the postgres
       # profile, set postgres://spaceweave:spaceweave@postgres/spaceweave?sslmode=disable
       SPACEWEAVE_DATABASE_URL: ${SPACEWEAVE_DATABASE_URL:-}
+      # Empty keeps people, sessions and tokens in the same database.
+      SPACEWEAVE_IDENTITY_DATABASE_URL: ${SPACEWEAVE_IDENTITY_DATABASE_URL:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -24,7 +28,7 @@ services:
       # - ./spaceweave.yaml:/app/spaceweave.yaml:ro
     init: true
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/api/v1/info', {headers: process.env.SPACEWEAVE_API_TOKEN ? {Authorization: 'Bearer ' + process.env.SPACEWEAVE_API_TOKEN} : {}}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 10s
       timeout: 5s
       start_period: 10s

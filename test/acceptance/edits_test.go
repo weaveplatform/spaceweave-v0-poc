@@ -65,7 +65,7 @@ func (w *featureWorld) editLayout(action string, inside bool, basedOn string) er
 	if basedOn != "" {
 		args = append(args, "--based-on", basedOn)
 	}
-	_, w.cliError, w.cliCode = control(w.t, w.server.base, featureProductToken, featureOperatorToken, args...)
+	_, w.cliError, w.cliCode = control(w.t, w.server.base, w.token("administrator"), args...)
 	return nil
 }
 

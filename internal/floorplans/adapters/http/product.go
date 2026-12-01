@@ -18,7 +18,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/autotrace/profile"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/convert"
-	transport "github.com/weaveplatform/spaceweave/internal/transport/gen/api"
+	transport "github.com/weaveplatform/spaceweave/internal/platform/gen/api"
 )
 
 const productPrefix = "/api/v1"
@@ -90,7 +90,7 @@ func productProblem(status int, detail string) productResponse {
 		http.StatusConflict: "state-conflict", http.StatusRequestEntityTooLarge: "request-too-large",
 		http.StatusUnsupportedMediaType: "unsupported-media-type", http.StatusUnprocessableEntity: "invalid-input",
 		http.StatusInternalServerError: "internal-error", http.StatusServiceUnavailable: "temporarily-unavailable",
-		http.StatusMethodNotAllowed: "method-not-allowed",
+		http.StatusMethodNotAllowed: "method-not-allowed", http.StatusTooManyRequests: "too-many-requests",
 	}[status]
 	return productResponse{
 		status:      status,

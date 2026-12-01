@@ -6,11 +6,11 @@ package api
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/weaveplatform/spaceweave/internal/kernel"
 )
 
 // OrganisationID is the one organisation's id. Every site names its
@@ -205,32 +205,17 @@ type Editor interface {
 
 // Errors.
 var (
-	ErrNotFound = errors.New("workplace: not found")
-	ErrStale    = errors.New("workplace: changed since it was read")
-	ErrInUse    = errors.New("workplace: in use")
-	ErrAssigned = errors.New("workplace: plan is on another floor")
-	ErrInvalid  = errors.New("workplace: invalid")
+	ErrNotFound = kernel.Mark(kernel.ErrNotFound, "workplace: not found")
+	ErrStale    = kernel.Mark(kernel.ErrStale, "workplace: changed since it was read")
+	ErrInUse    = kernel.Mark(kernel.ErrConflict, "workplace: in use")
+	ErrAssigned = kernel.Mark(kernel.ErrConflict, "workplace: plan is on another floor")
+	ErrInvalid  = kernel.Mark(kernel.ErrInvalid, "workplace: invalid")
 )
 
 // ConflictError says why a change was refused, in words a form can show.
-// It is ErrInUse or ErrAssigned to errors.Is.
-type ConflictError struct {
-	Kind   error
-	Detail string
-}
-
-func (e *ConflictError) Error() string { return fmt.Sprintf("%v: %s", e.Kind, e.Detail) }
-
-// Is matches the kind of conflict.
-func (e *ConflictError) Is(target error) bool { return target == e.Kind }
+// Its Kind is ErrInUse or ErrAssigned.
+type ConflictError = kernel.Conflict
 
 // InvalidError lists every problem with an input, so a form can show them
-// all at once.
-type InvalidError struct{ Problems []string }
-
-func (e *InvalidError) Error() string {
-	return fmt.Sprintf("%v: %s", ErrInvalid, strings.Join(e.Problems, "; "))
-}
-
-// Is makes errors.Is(err, ErrInvalid) true.
-func (e *InvalidError) Is(target error) bool { return target == ErrInvalid }
+// all at once. Its Kind is ErrInvalid.
+type InvalidError = kernel.Invalid

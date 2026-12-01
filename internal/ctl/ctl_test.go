@@ -187,9 +187,8 @@ func (f *fixture) run(t *testing.T, stdin string, args ...string) (int, string, 
 		Stdin: strings.NewReader(stdin), Stdout: &stdout, Stderr: &stderr,
 		Getenv: func(key string) (string, bool) {
 			values := map[string]string{
-				"SPACEWEAVECTL_ENDPOINT":       f.endpoint,
-				"SPACEWEAVECTL_TOKEN":          "product-token",
-				"SPACEWEAVECTL_OPERATOR_TOKEN": "operator-token",
+				"SPACEWEAVECTL_ENDPOINT": f.endpoint,
+				"SPACEWEAVECTL_TOKEN":    "swp_token",
 			}
 			value, ok := values[key]
 			return value, ok
@@ -316,7 +315,7 @@ func TestUnitRemoteCommandsUsePublicAPIs(t *testing.T) {
 			}
 			seen := <-f.requests
 			if seen.path != sdk.APIPrefix+tc.path || seen.method != tc.method ||
-				seen.token != "Bearer product-token" {
+				seen.token != "Bearer swp_token" {
 				t.Fatalf("request=%+v", seen)
 			}
 			if tc.method != "GET" && seen.guard != "1" {
@@ -353,7 +352,7 @@ func TestUnitListAllAndOperatorCredential(t *testing.T) {
 		t.Fatalf("code=%d stdout=%s stderr=%s", code, out, stderr)
 	}
 	seen := <-f.requests
-	if seen.token != "Bearer operator-token" || seen.path != sdk.OperatorPrefix+"/runtime" {
+	if seen.token != "Bearer swp_token" || seen.path != sdk.OperatorPrefix+"/runtime" {
 		t.Fatalf("operator request=%+v", seen)
 	}
 }

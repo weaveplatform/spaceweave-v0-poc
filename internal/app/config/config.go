@@ -165,7 +165,8 @@ var Env = withBlobEnv(map[string]string{
 	"SPACEWEAVE_PROFILE": "profile",
 	// A secret when it holds a password, so it has no flag: a flag shows in
 	// the process list.
-	"SPACEWEAVE_DATABASE_URL": "database.url",
+	"SPACEWEAVE_DATABASE_URL":          "database.url",
+	"SPACEWEAVE_IDENTITY_DATABASE_URL": "database.identityUrl",
 })
 
 func withBlobEnv(env map[string]string) map[string]string {
@@ -175,15 +176,16 @@ func withBlobEnv(env map[string]string) map[string]string {
 
 func (c *Config) applyEnv(getenv func(string) (string, bool)) error {
 	strs := map[string]*string{
-		"SPACEWEAVE_INBOX":        &c.Inbox,
-		"SPACEWEAVE_OUTPUT":       &c.Output,
-		"SPACEWEAVE_NODE":         &c.Node,
-		"SPACEWEAVE_MODEL":        &c.Model,
-		"SPACEWEAVE_EFFORT":       &c.Effort,
-		"SPACEWEAVE_TRACER":       &c.Tracer,
-		"SPACEWEAVE_ADDR":         &c.Serve.Addr,
-		"SPACEWEAVE_PROFILE":      &c.Profile,
-		"SPACEWEAVE_DATABASE_URL": &c.Database.URL,
+		"SPACEWEAVE_INBOX":                 &c.Inbox,
+		"SPACEWEAVE_OUTPUT":                &c.Output,
+		"SPACEWEAVE_NODE":                  &c.Node,
+		"SPACEWEAVE_MODEL":                 &c.Model,
+		"SPACEWEAVE_EFFORT":                &c.Effort,
+		"SPACEWEAVE_TRACER":                &c.Tracer,
+		"SPACEWEAVE_ADDR":                  &c.Serve.Addr,
+		"SPACEWEAVE_PROFILE":               &c.Profile,
+		"SPACEWEAVE_DATABASE_URL":          &c.Database.URL,
+		"SPACEWEAVE_IDENTITY_DATABASE_URL": &c.Database.IdentityURL,
 	}
 	for k, p := range strs {
 		if v, ok := getenv(k); ok {

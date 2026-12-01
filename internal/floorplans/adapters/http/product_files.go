@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
-	transport "github.com/weaveplatform/spaceweave/internal/transport/gen/api"
+	transport "github.com/weaveplatform/spaceweave/internal/platform/gen/api"
 )
 
 func (p productServer) receive(
