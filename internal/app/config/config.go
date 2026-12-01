@@ -60,6 +60,8 @@ type Config struct {
 	// Organisation names the organisation that owns the sites, until an
 	// operator renames it (organisation.go).
 	Organisation Organisation `yaml:"organisation"`
+	// Database keeps users, sessions and other durable records (database.go).
+	Database Database `yaml:"database"`
 }
 
 // Serve configures `spaceweave serve`.
@@ -137,6 +139,11 @@ func Load(path string, required bool, getenv func(string) (string, bool)) (Confi
 		if err := dec.Decode(&c); err != nil && !errors.Is(err, io.EOF) {
 			return c, fmt.Errorf("%w: %s: %w", ErrInvalid, path, err)
 		}
+		var problems []string
+		c.Database.checkFile(func(f string, a ...any) { problems = append(problems, fmt.Sprintf(f, a...)) })
+		if len(problems) > 0 {
+			return c, fmt.Errorf("%w: %s: %s", ErrInvalid, path, strings.Join(problems, "\n"))
+		}
 	}
 	if err := c.applyEnv(getenv); err != nil {
 		return c, err
@@ -156,6 +163,9 @@ var Env = withBlobEnv(map[string]string{
 	"SPACEWEAVE_MAX_USD": "limits.maxUsd",
 	"SPACEWEAVE_ADDR":    "serve.addr",
 	"SPACEWEAVE_PROFILE": "profile",
+	// A secret when it holds a password, so it has no flag: a flag shows in
+	// the process list.
+	"SPACEWEAVE_DATABASE_URL": "database.url",
 })
 
 func withBlobEnv(env map[string]string) map[string]string {
@@ -165,14 +175,15 @@ func withBlobEnv(env map[string]string) map[string]string {
 
 func (c *Config) applyEnv(getenv func(string) (string, bool)) error {
 	strs := map[string]*string{
-		"SPACEWEAVE_INBOX":   &c.Inbox,
-		"SPACEWEAVE_OUTPUT":  &c.Output,
-		"SPACEWEAVE_NODE":    &c.Node,
-		"SPACEWEAVE_MODEL":   &c.Model,
-		"SPACEWEAVE_EFFORT":  &c.Effort,
-		"SPACEWEAVE_TRACER":  &c.Tracer,
-		"SPACEWEAVE_ADDR":    &c.Serve.Addr,
-		"SPACEWEAVE_PROFILE": &c.Profile,
+		"SPACEWEAVE_INBOX":        &c.Inbox,
+		"SPACEWEAVE_OUTPUT":       &c.Output,
+		"SPACEWEAVE_NODE":         &c.Node,
+		"SPACEWEAVE_MODEL":        &c.Model,
+		"SPACEWEAVE_EFFORT":       &c.Effort,
+		"SPACEWEAVE_TRACER":       &c.Tracer,
+		"SPACEWEAVE_ADDR":         &c.Serve.Addr,
+		"SPACEWEAVE_PROFILE":      &c.Profile,
+		"SPACEWEAVE_DATABASE_URL": &c.Database.URL,
 	}
 	for k, p := range strs {
 		if v, ok := getenv(k); ok {
@@ -234,6 +245,7 @@ func (c Config) Validate() error {
 	c.Blob.validate(bad)
 	c.Branding.validate(bad)
 	c.Organisation.validate(bad)
+	c.Database.validate(bad)
 	if len(problems) > 0 {
 		return fmt.Errorf("%w: %s", ErrInvalid, strings.Join(problems, "\n"))
 	}

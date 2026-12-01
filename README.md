@@ -507,6 +507,15 @@ instead, set the `SPACEWEAVE_BLOB_*` variables described in
 `spaceweave.example.yaml`. The server checks at start-up that it can write and
 read the store, and `GET /api/v1/info` and `GET /operator/v1/runtime` report
 which store it is using.
+
+Durable records (and soon users and sessions) are kept in a database. By
+default it is a SQLite file, `.spaceweave.db`, in the generated folder, which
+needs nothing installed but serves a single server. To use PostgreSQL, run
+`docker compose --profile postgres up --build -d` with
+`SPACEWEAVE_DATABASE_URL=postgres://spaceweave:spaceweave@postgres/spaceweave?sslmode=disable`,
+or point `SPACEWEAVE_DATABASE_URL` at your own server. `serve` brings the
+tables up to date when it starts; `spaceweave migrate up` does it beforehand,
+and `spaceweave migrate status` shows where a database stands.
 Use `docker compose logs -f` to view logs and `docker compose down` to stop;
 stopping preserves the volumes. The image includes Node 22 for plan validation.
 The viewer loads D3 from jsDelivr, so the browser

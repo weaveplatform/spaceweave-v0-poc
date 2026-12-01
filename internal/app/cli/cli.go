@@ -32,6 +32,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/vector"
 	"github.com/weaveplatform/spaceweave/internal/gateway/operations"
 	"github.com/weaveplatform/spaceweave/internal/platform/buildinfo"
+	"github.com/weaveplatform/spaceweave/internal/platform/sqldb"
 	operator "github.com/weaveplatform/spaceweave/internal/transport/gen/operator"
 )
 
@@ -51,6 +52,8 @@ type App struct {
 	ClientOptions []option.RequestOption
 	// Validator, when set, replaces the node validator.
 	Validator plan.Validator
+	// Schemas, when set, replaces the modules' migrations.
+	Schemas []sqldb.Migrations
 }
 
 type flags struct {
@@ -126,6 +129,7 @@ func New(app App) *cobra.Command {
 		traceCmd(app, f),
 		convertCmd(app),
 		plansCmd(app, f),
+		migrateCmd(app, f),
 	)
 	return root
 }
@@ -310,6 +314,12 @@ func serveCmd(app App, f *flags) *cobra.Command {
 			if err != nil {
 				return err //nolint:wrapcheck // names the problem with the organisation
 			}
+			db, err := application.OpenDatabase(cmd.Context(), d.c, app.schemas(), d.log)
+			if err != nil {
+				return err //nolint:wrapcheck // names the database and the migration
+			}
+			defer func() { _ = db.Close() }()
+			d.log.Info("database", "at", db.String())
 			productToken, _ := app.Getenv("SPACEWEAVE_API_TOKEN")
 			operatorToken, _ := app.Getenv("SPACEWEAVE_OPERATOR_TOKEN")
 			if productToken != "" && productToken == operatorToken {

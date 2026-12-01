@@ -35,7 +35,7 @@ type PostgresEndpoint struct {
 
 // Postgres starts a PostgreSQL server for t alone and removes it when t
 // ends, or skips t where Docker cannot run Linux containers.
-// internal/platform/sql/sqltest's PostgresDSN shares one server across a test
+// internal/platform/sqldb/sqldbtest's Postgres shares one server across a test
 // binary instead; this one is for a caller that must prove it leaves no
 // container behind.
 func Postgres(t *testing.T) PostgresEndpoint {

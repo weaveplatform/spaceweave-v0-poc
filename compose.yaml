@@ -7,6 +7,13 @@ services:
       SPACEWEAVE_TRACER: auto
       SPACEWEAVE_API_TOKEN: ${SPACEWEAVE_API_TOKEN:-}
       SPACEWEAVE_OPERATOR_TOKEN: ${SPACEWEAVE_OPERATOR_TOKEN:-}
+      # Empty keeps the SQLite file in the generated volume. With the postgres
+      # profile, set postgres://spaceweave:spaceweave@postgres/spaceweave?sslmode=disable
+      SPACEWEAVE_DATABASE_URL: ${SPACEWEAVE_DATABASE_URL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
     volumes:
       - inbox:/app/floorplans/inbox
       - generated:/app/web/floorplan-iso/generated
@@ -23,7 +30,27 @@ services:
       start_period: 10s
       retries: 3
 
+  # docker compose --profile postgres up: a PostgreSQL server for the
+  # database instead of the SQLite file. The password is for this local
+  # server only.
+  postgres:
+    profiles: [postgres]
+    # The digest pkg/containertest pins, so tests and this run the same server.
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment:
+      POSTGRES_USER: spaceweave
+      POSTGRES_PASSWORD: ${SPACEWEAVE_POSTGRES_PASSWORD:-spaceweave}
+      POSTGRES_DB: spaceweave
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "spaceweave", "-d", "spaceweave"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 volumes:
+  postgres:
   inbox:
   generated:
   blobs:

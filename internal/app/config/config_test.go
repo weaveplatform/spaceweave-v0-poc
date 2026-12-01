@@ -166,7 +166,7 @@ func TestUnitValidate(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if len(Env) != 10+22 { // 22 blob variables, checked in TestUnitBlobEnvironment
+	if len(Env) != 11+22 { // 22 blob variables, checked in TestUnitBlobEnvironment
 		t.Fatal("Env documents every variable applyEnv reads")
 	}
 }
@@ -177,5 +177,41 @@ func TestUnitExampleFileIsTheDefaults(t *testing.T) {
 	c, err := Load(filepath.Join("..", "..", "..", "spaceweave.example.yaml"), true, env(nil))
 	if err != nil || !reflect.DeepEqual(c, Default()) {
 		t.Fatalf("spaceweave.example.yaml: %+v %v", c, err)
+	}
+}
+
+func TestUnitDatabase(t *testing.T) {
+	c := Default()
+	if got := c.DatabaseURL(); got != "sqlite:"+filepath.Join(c.Output, ".spaceweave.db") {
+		t.Fatalf("default database %q", got)
+	}
+	dir := t.TempDir()
+	write := func(body string) string {
+		p := filepath.Join(dir, "c.yaml")
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+
+	c, err := Load(write("database:\n  url: postgres://sw@db/sw\n"), true, env(nil))
+	if err != nil || c.DatabaseURL() != "postgres://sw@db/sw" {
+		t.Fatalf("file url: %q %v", c.DatabaseURL(), err)
+	}
+	_, err = Load(write("database:\n  url: postgres://sw:hunter2@db/sw\n"), true, env(nil))
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "must not hold a password") {
+		t.Fatalf("password in the file: %v", err)
+	}
+	c, err = Load(filepath.Join(dir, "none.yaml"), false,
+		env(map[string]string{"SPACEWEAVE_DATABASE_URL": "postgres://sw:hunter2@db/sw"}))
+	if err != nil || c.DatabaseURL() != "postgres://sw:hunter2@db/sw" {
+		t.Fatalf("environment url: %q %v", c.DatabaseURL(), err)
+	}
+	for _, bad := range []string{"mysql://db/sw", "sqlite:", "db.sqlite"} {
+		c := Default()
+		c.Database.URL = bad
+		if err := c.Validate(); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%q: %v", bad, err)
+		}
 	}
 }

@@ -122,3 +122,10 @@ branding:
 organisation:
   # name: Acme Ltd                              # default: branding.name, else Spaceweave
   # region: eu-west                             # where its data is kept
+
+# Where users, sessions and other durable records are kept. PostgreSQL
+# (postgres://…) can be shared by several servers; SQLite (sqlite:PATH) needs
+# nothing installed but serves one. Never write a password here: set the
+# whole URL in SPACEWEAVE_DATABASE_URL, or use PGPASSWORD or ~/.pgpass.
+database:
+  # url: postgres://spaceweave@db.internal/spaceweave   # default: sqlite:<output>/.spaceweave.db
