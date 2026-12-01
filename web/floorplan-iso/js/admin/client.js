@@ -47,7 +47,7 @@ export function createAdminClient(fetchImpl = globalThis.fetch, { onSignedOut } 
     }),
     unassignPlan: (floorId, basedOn, planId) => call(`floors/${seg(floorId)}/plans/${seg(planId)}`, { method: 'DELETE', basedOn }),
 
-    // Access: people, roles, application tokens and the sign-in settings.
+    // Access: people, roles, application tokens, single sign-on and the sign-in settings.
     users: ({ q, status, start, count } = {}) => call('users', { query: { q, status, start, count } }),
     inviteUser: (input) => call('users', { method: 'POST', body: input }),
     updateUser: (id, basedOn, input) => call(`users/${seg(id)}`, { method: 'PATCH', basedOn, body: input }),
@@ -62,5 +62,12 @@ export function createAdminClient(fetchImpl = globalThis.fetch, { onSignedOut } 
     accessSettings: () => call('access-settings'),
     updateAccessSettings: (basedOn, input) => call('access-settings', { method: 'PUT', basedOn, body: input }),
     audit: (limit = 100) => call('audit', { query: { limit } }),
+
+    // Single sign-on providers.
+    providers: () => call('identity-providers'),
+    createProvider: (input) => call('identity-providers', { method: 'POST', body: input }),
+    updateProvider: (id, basedOn, input) => call(`identity-providers/${seg(id)}`, { method: 'PUT', basedOn, body: input }),
+    deleteProvider: (id, basedOn) => call(`identity-providers/${seg(id)}`, { method: 'DELETE', basedOn }),
+    checkProvider: (id) => call(`identity-providers/${seg(id)}/check`, { method: 'POST' }),
   };
 }

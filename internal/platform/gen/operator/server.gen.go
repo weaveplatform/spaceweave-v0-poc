@@ -134,6 +134,21 @@ func (e CapabilityInfoId) Valid() bool {
 	}
 }
 
+// Defines values for ProviderKind.
+const (
+	Oidc ProviderKind = "oidc"
+)
+
+// Valid indicates whether the value is a known member of the ProviderKind enum.
+func (e ProviderKind) Valid() bool {
+	switch e {
+	case Oidc:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RoleCapabilities.
 const (
 	RoleCapabilitiesBrandingManage RoleCapabilities = "branding.manage"
@@ -389,7 +404,10 @@ func (e ListUsersParamsStatus) Valid() bool {
 // AccessSettings defines model for AccessSettings.
 type AccessSettings struct {
 	// AnonymousViewing People who haven't signed in may see approved floor plans and places.
-	AnonymousViewing   bool `json:"anonymousViewing"`
+	AnonymousViewing bool `json:"anonymousViewing"`
+
+	// LocalSignIn People may sign in with a password. When false, only administrators may, so the server can always be got back into.
+	LocalSignIn        bool `json:"localSignIn"`
 	SessionIdleMinutes int  `json:"sessionIdleMinutes"`
 	SessionMaxHours    int  `json:"sessionMaxHours"`
 
@@ -399,9 +417,12 @@ type AccessSettings struct {
 
 // AccessSettingsInput A session ends when unused for the idle time, or the most hours after sign-in.
 type AccessSettingsInput struct {
-	AnonymousViewing   bool `json:"anonymousViewing"`
-	SessionIdleMinutes int  `json:"sessionIdleMinutes"`
-	SessionMaxHours    int  `json:"sessionMaxHours"`
+	AnonymousViewing bool `json:"anonymousViewing"`
+
+	// LocalSignIn Left out, unchanged. Turning it off needs an enabled single sign-on provider.
+	LocalSignIn        *bool `json:"localSignIn,omitempty"`
+	SessionIdleMinutes int   `json:"sessionIdleMinutes"`
+	SessionMaxHours    int   `json:"sessionMaxHours"`
 }
 
 // ApplicationTokenRequest defines model for ApplicationTokenRequest.
@@ -587,6 +608,13 @@ type FloorPlanRef struct {
 	Id         string    `json:"id"`
 }
 
+// GroupRole defines model for GroupRole.
+type GroupRole struct {
+	// Group As the groups claim carries it: for Microsoft Entra ID, the group's object id.
+	Group string `json:"group"`
+	Role  string `json:"role"`
+}
+
 // InvitedUser defines model for InvitedUser.
 type InvitedUser struct {
 	// Invitation A one-time code the person enters on /accept.html (or follows as /accept.html#code=<code>).
@@ -644,6 +672,110 @@ type Problem struct {
 	Status   int     `json:"status"`
 	Title    string  `json:"title"`
 	Type     string  `json:"type"`
+}
+
+// Provider A single sign-on provider. People sign in through it at /auth/sign-in/<id>; register <this server>/auth/oidc/callback with it as the redirect URI.
+type Provider struct {
+	// Claims The ID token claims to read; left out, email (then preferred_username), name and groups.
+	Claims ProviderClaims `json:"claims"`
+
+	// ClientId The application (client) ID the provider gave this server.
+	ClientId string `json:"clientId"`
+
+	// CreateUsers Make an account for someone the provider vouches for who has none yet.
+	CreateUsers bool      `json:"createUsers"`
+	CreatedAt   time.Time `json:"createdAt"`
+
+	// DefaultRoles Roles everyone signing in through the provider holds.
+	DefaultRoles []string `json:"defaultRoles"`
+
+	// Domains When set, the only email domains that may sign in.
+	Domains []string `json:"domains"`
+
+	// Enabled Shown on the sign-in page and usable.
+	Enabled bool `json:"enabled"`
+
+	// GroupRoles Roles given by group, worked out again at every sign-in.
+	GroupRoles []GroupRole `json:"groupRoles"`
+	Id         string      `json:"id"`
+
+	// Issuer The issuer URL, HTTPS; for Microsoft Entra ID, https://login.microsoftonline.com/<tenant-id>/v2.0.
+	Issuer string       `json:"issuer"`
+	Kind   ProviderKind `json:"kind"`
+
+	// LinkByEmail Sign someone in to the account that already has their email address. Only for a provider that owns the addresses it asserts, such as your own tenant.
+	LinkByEmail bool `json:"linkByEmail"`
+
+	// Name What the sign-in button says: Sign in with <name>.
+	Name string `json:"name"`
+
+	// Scopes Left out, openid profile email; openid is always asked for.
+	Scopes []string `json:"scopes"`
+
+	// SecretSet A client secret is stored; it is never shown again.
+	SecretSet bool `json:"secretSet"`
+	Version   int  `json:"version"`
+}
+
+// ProviderKind defines model for Provider.Kind.
+type ProviderKind string
+
+// ProviderCheck What reading the provider's discovery document found.
+type ProviderCheck struct {
+	Issuer   string   `json:"issuer"`
+	Ok       bool     `json:"ok"`
+	Problems []string `json:"problems"`
+}
+
+// ProviderClaims The ID token claims to read; left out, email (then preferred_username), name and groups.
+type ProviderClaims struct {
+	Email  *string `json:"email,omitempty"`
+	Groups *string `json:"groups,omitempty"`
+	Name   *string `json:"name,omitempty"`
+}
+
+// ProviderInput defines model for ProviderInput.
+type ProviderInput struct {
+	// Claims The ID token claims to read; left out, email (then preferred_username), name and groups.
+	Claims *ProviderClaims `json:"claims,omitempty"`
+
+	// ClientId The application (client) ID the provider gave this server.
+	ClientId string `json:"clientId"`
+
+	// ClientSecret Left out, the stored secret is kept; empty removes it, for a public client that uses PKCE alone.
+	ClientSecret *string `json:"clientSecret,omitempty"`
+
+	// CreateUsers Make an account for someone the provider vouches for who has none yet.
+	CreateUsers *bool `json:"createUsers,omitempty"`
+
+	// DefaultRoles Roles everyone signing in through the provider holds.
+	DefaultRoles *[]string `json:"defaultRoles,omitempty"`
+
+	// Domains When set, the only email domains that may sign in.
+	Domains *[]string `json:"domains,omitempty"`
+
+	// Enabled Shown on the sign-in page and usable.
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// GroupRoles Roles given by group, worked out again at every sign-in.
+	GroupRoles *[]GroupRole `json:"groupRoles,omitempty"`
+
+	// Issuer The issuer URL, HTTPS; for Microsoft Entra ID, https://login.microsoftonline.com/<tenant-id>/v2.0.
+	Issuer string `json:"issuer"`
+
+	// LinkByEmail Sign someone in to the account that already has their email address. Only for a provider that owns the addresses it asserts, such as your own tenant.
+	LinkByEmail *bool `json:"linkByEmail,omitempty"`
+
+	// Name What the sign-in button says: Sign in with <name>.
+	Name string `json:"name"`
+
+	// Scopes Left out, openid profile email; openid is always asked for.
+	Scopes *[]string `json:"scopes,omitempty"`
+}
+
+// ProviderList defines model for ProviderList.
+type ProviderList struct {
+	Providers []Provider `json:"providers"`
 }
 
 // Role defines model for Role.
@@ -873,6 +1005,18 @@ type AssignFloorPlanParams struct {
 	Current *bool `form:"current,omitempty" json:"current,omitempty"`
 }
 
+// DeleteIdentityProviderParams defines parameters for DeleteIdentityProvider.
+type DeleteIdentityProviderParams struct {
+	// BasedOn The version the change was made against; 409 if it has changed since.
+	BasedOn int `form:"basedOn" json:"basedOn"`
+}
+
+// UpdateIdentityProviderParams defines parameters for UpdateIdentityProvider.
+type UpdateIdentityProviderParams struct {
+	// BasedOn The version the change was made against; 409 if it has changed since.
+	BasedOn int `form:"basedOn" json:"basedOn"`
+}
+
 // UpdateOrganisationParams defines parameters for UpdateOrganisation.
 type UpdateOrganisationParams struct {
 	// BasedOn The version the change was made against; 409 if the record has changed since.
@@ -938,6 +1082,12 @@ type CreateFloorJSONRequestBody = FloorInput
 
 // UpdateFloorJSONRequestBody defines body for UpdateFloor for application/json ContentType.
 type UpdateFloorJSONRequestBody = FloorInput
+
+// CreateIdentityProviderJSONRequestBody defines body for CreateIdentityProvider for application/json ContentType.
+type CreateIdentityProviderJSONRequestBody = ProviderInput
+
+// UpdateIdentityProviderJSONRequestBody defines body for UpdateIdentityProvider for application/json ContentType.
+type UpdateIdentityProviderJSONRequestBody = ProviderInput
 
 // UpdateOrganisationJSONRequestBody defines body for UpdateOrganisation for application/json ContentType.
 type UpdateOrganisationJSONRequestBody = OrganisationInput
@@ -1019,6 +1169,24 @@ type ServerInterface interface {
 
 	// (PUT /floors/{floorId}/plans/{planId})
 	AssignFloorPlan(w http.ResponseWriter, r *http.Request, floorId string, planId string, params AssignFloorPlanParams)
+
+	// (GET /identity-providers)
+	ListIdentityProviders(w http.ResponseWriter, r *http.Request)
+
+	// (POST /identity-providers)
+	CreateIdentityProvider(w http.ResponseWriter, r *http.Request)
+
+	// (DELETE /identity-providers/{providerId})
+	DeleteIdentityProvider(w http.ResponseWriter, r *http.Request, providerId string, params DeleteIdentityProviderParams)
+
+	// (GET /identity-providers/{providerId})
+	GetIdentityProvider(w http.ResponseWriter, r *http.Request, providerId string)
+
+	// (PUT /identity-providers/{providerId})
+	UpdateIdentityProvider(w http.ResponseWriter, r *http.Request, providerId string, params UpdateIdentityProviderParams)
+
+	// (POST /identity-providers/{providerId}/check)
+	CheckIdentityProvider(w http.ResponseWriter, r *http.Request, providerId string)
 
 	// (PUT /organisation)
 	UpdateOrganisation(w http.ResponseWriter, r *http.Request, params UpdateOrganisationParams)
@@ -1160,6 +1328,36 @@ func (_ Unimplemented) UnassignFloorPlan(w http.ResponseWriter, r *http.Request,
 
 // (PUT /floors/{floorId}/plans/{planId})
 func (_ Unimplemented) AssignFloorPlan(w http.ResponseWriter, r *http.Request, floorId string, planId string, params AssignFloorPlanParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /identity-providers)
+func (_ Unimplemented) ListIdentityProviders(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /identity-providers)
+func (_ Unimplemented) CreateIdentityProvider(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /identity-providers/{providerId})
+func (_ Unimplemented) DeleteIdentityProvider(w http.ResponseWriter, r *http.Request, providerId string, params DeleteIdentityProviderParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /identity-providers/{providerId})
+func (_ Unimplemented) GetIdentityProvider(w http.ResponseWriter, r *http.Request, providerId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /identity-providers/{providerId})
+func (_ Unimplemented) UpdateIdentityProvider(w http.ResponseWriter, r *http.Request, providerId string, params UpdateIdentityProviderParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /identity-providers/{providerId}/check)
+func (_ Unimplemented) CheckIdentityProvider(w http.ResponseWriter, r *http.Request, providerId string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1821,6 +2019,170 @@ func (siw *ServerInterfaceWrapper) AssignFloorPlan(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListIdentityProviders operation middleware
+func (siw *ServerInterfaceWrapper) ListIdentityProviders(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIdentityProviders(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateIdentityProvider operation middleware
+func (siw *ServerInterfaceWrapper) CreateIdentityProvider(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateIdentityProvider(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteIdentityProvider operation middleware
+func (siw *ServerInterfaceWrapper) DeleteIdentityProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "providerId" -------------
+	var providerId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "providerId", chi.URLParam(r, "providerId"), &providerId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "providerId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteIdentityProviderParams
+
+	// ------------- Required query parameter "basedOn" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "basedOn", r.URL.Query(), &params.BasedOn, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "basedOn"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "basedOn", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteIdentityProvider(w, r, providerId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIdentityProvider operation middleware
+func (siw *ServerInterfaceWrapper) GetIdentityProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "providerId" -------------
+	var providerId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "providerId", chi.URLParam(r, "providerId"), &providerId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "providerId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIdentityProvider(w, r, providerId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateIdentityProvider operation middleware
+func (siw *ServerInterfaceWrapper) UpdateIdentityProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "providerId" -------------
+	var providerId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "providerId", chi.URLParam(r, "providerId"), &providerId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "providerId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateIdentityProviderParams
+
+	// ------------- Required query parameter "basedOn" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "basedOn", r.URL.Query(), &params.BasedOn, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "basedOn"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "basedOn", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateIdentityProvider(w, r, providerId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckIdentityProvider operation middleware
+func (siw *ServerInterfaceWrapper) CheckIdentityProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "providerId" -------------
+	var providerId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "providerId", chi.URLParam(r, "providerId"), &providerId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "providerId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckIdentityProvider(w, r, providerId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UpdateOrganisation operation middleware
 func (siw *ServerInterfaceWrapper) UpdateOrganisation(w http.ResponseWriter, r *http.Request) {
 
@@ -2464,6 +2826,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/floors/{floorId}/plans/{planId}", wrapper.AssignFloorPlan)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/identity-providers", wrapper.ListIdentityProviders)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/identity-providers", wrapper.CreateIdentityProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/identity-providers/{providerId}", wrapper.DeleteIdentityProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/identity-providers/{providerId}", wrapper.GetIdentityProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/identity-providers/{providerId}", wrapper.UpdateIdentityProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/identity-providers/{providerId}/check", wrapper.CheckIdentityProvider)
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/organisation", wrapper.UpdateOrganisation)
@@ -5426,6 +5806,974 @@ func (response AssignFloorPlan503ApplicationProblemPlusJSONResponse) VisitAssign
 	return err
 }
 
+type ListIdentityProvidersRequestObject struct {
+}
+
+type ListIdentityProvidersResponseObject interface {
+	VisitListIdentityProvidersResponse(w http.ResponseWriter) error
+}
+
+type ListIdentityProviders200JSONResponse ProviderList
+
+func (response ListIdentityProviders200JSONResponse) VisitListIdentityProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIdentityProviders400ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIdentityProviders400ApplicationProblemPlusJSONResponse) VisitListIdentityProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIdentityProviders401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIdentityProviders401ApplicationProblemPlusJSONResponse) VisitListIdentityProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIdentityProviders403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIdentityProviders403ApplicationProblemPlusJSONResponse) VisitListIdentityProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIdentityProviders404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIdentityProviders404ApplicationProblemPlusJSONResponse) VisitListIdentityProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIdentityProviders409ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIdentityProviders409ApplicationProblemPlusJSONResponse) VisitListIdentityProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIdentityProviders413ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIdentityProviders413ApplicationProblemPlusJSONResponse) VisitListIdentityProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIdentityProviders415ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIdentityProviders415ApplicationProblemPlusJSONResponse) VisitListIdentityProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIdentityProviders422ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIdentityProviders422ApplicationProblemPlusJSONResponse) VisitListIdentityProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIdentityProviders500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIdentityProviders500ApplicationProblemPlusJSONResponse) VisitListIdentityProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIdentityProviders503ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIdentityProviders503ApplicationProblemPlusJSONResponse) VisitListIdentityProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIdentityProviderRequestObject struct {
+	Body *CreateIdentityProviderJSONRequestBody
+}
+
+type CreateIdentityProviderResponseObject interface {
+	VisitCreateIdentityProviderResponse(w http.ResponseWriter) error
+}
+
+type CreateIdentityProvider201JSONResponse Provider
+
+func (response CreateIdentityProvider201JSONResponse) VisitCreateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIdentityProvider400ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIdentityProvider400ApplicationProblemPlusJSONResponse) VisitCreateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIdentityProvider401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIdentityProvider401ApplicationProblemPlusJSONResponse) VisitCreateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIdentityProvider403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIdentityProvider403ApplicationProblemPlusJSONResponse) VisitCreateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIdentityProvider404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIdentityProvider404ApplicationProblemPlusJSONResponse) VisitCreateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIdentityProvider409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIdentityProvider409ApplicationProblemPlusJSONResponse) VisitCreateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIdentityProvider413ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIdentityProvider413ApplicationProblemPlusJSONResponse) VisitCreateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIdentityProvider415ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIdentityProvider415ApplicationProblemPlusJSONResponse) VisitCreateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIdentityProvider422ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIdentityProvider422ApplicationProblemPlusJSONResponse) VisitCreateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIdentityProvider500ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIdentityProvider500ApplicationProblemPlusJSONResponse) VisitCreateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIdentityProvider503ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateIdentityProvider503ApplicationProblemPlusJSONResponse) VisitCreateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIdentityProviderRequestObject struct {
+	ProviderId string `json:"providerId"`
+	Params     DeleteIdentityProviderParams
+}
+
+type DeleteIdentityProviderResponseObject interface {
+	VisitDeleteIdentityProviderResponse(w http.ResponseWriter) error
+}
+
+type DeleteIdentityProvider204Response struct {
+}
+
+func (response DeleteIdentityProvider204Response) VisitDeleteIdentityProviderResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteIdentityProvider400ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIdentityProvider400ApplicationProblemPlusJSONResponse) VisitDeleteIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIdentityProvider401ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIdentityProvider401ApplicationProblemPlusJSONResponse) VisitDeleteIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIdentityProvider403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIdentityProvider403ApplicationProblemPlusJSONResponse) VisitDeleteIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIdentityProvider404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIdentityProvider404ApplicationProblemPlusJSONResponse) VisitDeleteIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIdentityProvider409ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIdentityProvider409ApplicationProblemPlusJSONResponse) VisitDeleteIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIdentityProvider413ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIdentityProvider413ApplicationProblemPlusJSONResponse) VisitDeleteIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIdentityProvider415ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIdentityProvider415ApplicationProblemPlusJSONResponse) VisitDeleteIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIdentityProvider422ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIdentityProvider422ApplicationProblemPlusJSONResponse) VisitDeleteIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIdentityProvider500ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIdentityProvider500ApplicationProblemPlusJSONResponse) VisitDeleteIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteIdentityProvider503ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteIdentityProvider503ApplicationProblemPlusJSONResponse) VisitDeleteIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIdentityProviderRequestObject struct {
+	ProviderId string `json:"providerId"`
+}
+
+type GetIdentityProviderResponseObject interface {
+	VisitGetIdentityProviderResponse(w http.ResponseWriter) error
+}
+
+type GetIdentityProvider200JSONResponse Provider
+
+func (response GetIdentityProvider200JSONResponse) VisitGetIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIdentityProvider400ApplicationProblemPlusJSONResponse Problem
+
+func (response GetIdentityProvider400ApplicationProblemPlusJSONResponse) VisitGetIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIdentityProvider401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetIdentityProvider401ApplicationProblemPlusJSONResponse) VisitGetIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIdentityProvider403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetIdentityProvider403ApplicationProblemPlusJSONResponse) VisitGetIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIdentityProvider404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetIdentityProvider404ApplicationProblemPlusJSONResponse) VisitGetIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIdentityProvider409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetIdentityProvider409ApplicationProblemPlusJSONResponse) VisitGetIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIdentityProvider413ApplicationProblemPlusJSONResponse Problem
+
+func (response GetIdentityProvider413ApplicationProblemPlusJSONResponse) VisitGetIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIdentityProvider415ApplicationProblemPlusJSONResponse Problem
+
+func (response GetIdentityProvider415ApplicationProblemPlusJSONResponse) VisitGetIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIdentityProvider422ApplicationProblemPlusJSONResponse Problem
+
+func (response GetIdentityProvider422ApplicationProblemPlusJSONResponse) VisitGetIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIdentityProvider500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetIdentityProvider500ApplicationProblemPlusJSONResponse) VisitGetIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIdentityProvider503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetIdentityProvider503ApplicationProblemPlusJSONResponse) VisitGetIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIdentityProviderRequestObject struct {
+	ProviderId string `json:"providerId"`
+	Params     UpdateIdentityProviderParams
+	Body       *UpdateIdentityProviderJSONRequestBody
+}
+
+type UpdateIdentityProviderResponseObject interface {
+	VisitUpdateIdentityProviderResponse(w http.ResponseWriter) error
+}
+
+type UpdateIdentityProvider200JSONResponse Provider
+
+func (response UpdateIdentityProvider200JSONResponse) VisitUpdateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIdentityProvider400ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIdentityProvider400ApplicationProblemPlusJSONResponse) VisitUpdateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIdentityProvider401ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIdentityProvider401ApplicationProblemPlusJSONResponse) VisitUpdateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIdentityProvider403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIdentityProvider403ApplicationProblemPlusJSONResponse) VisitUpdateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIdentityProvider404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIdentityProvider404ApplicationProblemPlusJSONResponse) VisitUpdateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIdentityProvider409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIdentityProvider409ApplicationProblemPlusJSONResponse) VisitUpdateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIdentityProvider413ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIdentityProvider413ApplicationProblemPlusJSONResponse) VisitUpdateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIdentityProvider415ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIdentityProvider415ApplicationProblemPlusJSONResponse) VisitUpdateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIdentityProvider422ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIdentityProvider422ApplicationProblemPlusJSONResponse) VisitUpdateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIdentityProvider500ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIdentityProvider500ApplicationProblemPlusJSONResponse) VisitUpdateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIdentityProvider503ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateIdentityProvider503ApplicationProblemPlusJSONResponse) VisitUpdateIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckIdentityProviderRequestObject struct {
+	ProviderId string `json:"providerId"`
+}
+
+type CheckIdentityProviderResponseObject interface {
+	VisitCheckIdentityProviderResponse(w http.ResponseWriter) error
+}
+
+type CheckIdentityProvider200JSONResponse ProviderCheck
+
+func (response CheckIdentityProvider200JSONResponse) VisitCheckIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckIdentityProvider400ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckIdentityProvider400ApplicationProblemPlusJSONResponse) VisitCheckIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckIdentityProvider401ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckIdentityProvider401ApplicationProblemPlusJSONResponse) VisitCheckIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckIdentityProvider403ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckIdentityProvider403ApplicationProblemPlusJSONResponse) VisitCheckIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckIdentityProvider404ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckIdentityProvider404ApplicationProblemPlusJSONResponse) VisitCheckIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckIdentityProvider409ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckIdentityProvider409ApplicationProblemPlusJSONResponse) VisitCheckIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckIdentityProvider413ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckIdentityProvider413ApplicationProblemPlusJSONResponse) VisitCheckIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckIdentityProvider415ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckIdentityProvider415ApplicationProblemPlusJSONResponse) VisitCheckIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckIdentityProvider422ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckIdentityProvider422ApplicationProblemPlusJSONResponse) VisitCheckIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckIdentityProvider500ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckIdentityProvider500ApplicationProblemPlusJSONResponse) VisitCheckIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckIdentityProvider503ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckIdentityProvider503ApplicationProblemPlusJSONResponse) VisitCheckIdentityProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateOrganisationRequestObject struct {
 	Params UpdateOrganisationParams
 	Body   *UpdateOrganisationJSONRequestBody
@@ -8070,6 +9418,24 @@ type StrictServerInterface interface {
 	// (PUT /floors/{floorId}/plans/{planId})
 	AssignFloorPlan(ctx context.Context, request AssignFloorPlanRequestObject) (AssignFloorPlanResponseObject, error)
 
+	// (GET /identity-providers)
+	ListIdentityProviders(ctx context.Context, request ListIdentityProvidersRequestObject) (ListIdentityProvidersResponseObject, error)
+
+	// (POST /identity-providers)
+	CreateIdentityProvider(ctx context.Context, request CreateIdentityProviderRequestObject) (CreateIdentityProviderResponseObject, error)
+
+	// (DELETE /identity-providers/{providerId})
+	DeleteIdentityProvider(ctx context.Context, request DeleteIdentityProviderRequestObject) (DeleteIdentityProviderResponseObject, error)
+
+	// (GET /identity-providers/{providerId})
+	GetIdentityProvider(ctx context.Context, request GetIdentityProviderRequestObject) (GetIdentityProviderResponseObject, error)
+
+	// (PUT /identity-providers/{providerId})
+	UpdateIdentityProvider(ctx context.Context, request UpdateIdentityProviderRequestObject) (UpdateIdentityProviderResponseObject, error)
+
+	// (POST /identity-providers/{providerId}/check)
+	CheckIdentityProvider(ctx context.Context, request CheckIdentityProviderRequestObject) (CheckIdentityProviderResponseObject, error)
+
 	// (PUT /organisation)
 	UpdateOrganisation(ctx context.Context, request UpdateOrganisationRequestObject) (UpdateOrganisationResponseObject, error)
 
@@ -8668,6 +10034,174 @@ func (sh *strictHandler) AssignFloorPlan(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// ListIdentityProviders operation middleware
+func (sh *strictHandler) ListIdentityProviders(w http.ResponseWriter, r *http.Request) {
+	var request ListIdentityProvidersRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListIdentityProviders(ctx, request.(ListIdentityProvidersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIdentityProviders")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIdentityProvidersResponseObject); ok {
+		if err := validResponse.VisitListIdentityProvidersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateIdentityProvider operation middleware
+func (sh *strictHandler) CreateIdentityProvider(w http.ResponseWriter, r *http.Request) {
+	var request CreateIdentityProviderRequestObject
+
+	var body CreateIdentityProviderJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateIdentityProvider(ctx, request.(CreateIdentityProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateIdentityProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateIdentityProviderResponseObject); ok {
+		if err := validResponse.VisitCreateIdentityProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteIdentityProvider operation middleware
+func (sh *strictHandler) DeleteIdentityProvider(w http.ResponseWriter, r *http.Request, providerId string, params DeleteIdentityProviderParams) {
+	var request DeleteIdentityProviderRequestObject
+
+	request.ProviderId = providerId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteIdentityProvider(ctx, request.(DeleteIdentityProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteIdentityProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteIdentityProviderResponseObject); ok {
+		if err := validResponse.VisitDeleteIdentityProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIdentityProvider operation middleware
+func (sh *strictHandler) GetIdentityProvider(w http.ResponseWriter, r *http.Request, providerId string) {
+	var request GetIdentityProviderRequestObject
+
+	request.ProviderId = providerId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetIdentityProvider(ctx, request.(GetIdentityProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIdentityProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIdentityProviderResponseObject); ok {
+		if err := validResponse.VisitGetIdentityProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateIdentityProvider operation middleware
+func (sh *strictHandler) UpdateIdentityProvider(w http.ResponseWriter, r *http.Request, providerId string, params UpdateIdentityProviderParams) {
+	var request UpdateIdentityProviderRequestObject
+
+	request.ProviderId = providerId
+	request.Params = params
+
+	var body UpdateIdentityProviderJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateIdentityProvider(ctx, request.(UpdateIdentityProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateIdentityProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateIdentityProviderResponseObject); ok {
+		if err := validResponse.VisitUpdateIdentityProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckIdentityProvider operation middleware
+func (sh *strictHandler) CheckIdentityProvider(w http.ResponseWriter, r *http.Request, providerId string) {
+	var request CheckIdentityProviderRequestObject
+
+	request.ProviderId = providerId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CheckIdentityProvider(ctx, request.(CheckIdentityProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckIdentityProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckIdentityProviderResponseObject); ok {
+		if err := validResponse.VisitCheckIdentityProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // UpdateOrganisation operation middleware
 func (sh *strictHandler) UpdateOrganisation(w http.ResponseWriter, r *http.Request, params UpdateOrganisationParams) {
 	var request UpdateOrganisationRequestObject
@@ -9138,118 +10672,141 @@ func (sh *strictHandler) ResetUserPassword(w http.ResponseWriter, r *http.Reques
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"aYUypRbJWXJU3fN1ND1OPr3/9L8DAA==",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

@@ -16,8 +16,10 @@ import (
 // Identity's authentication and the access policy.
 type Surfaces struct {
 	Product, Operator http.Handler
-	Identity          idapi.Authenticator
-	Log               *slog.Logger
+	// SSO is the browser's way through single sign-on, under /auth/.
+	SSO      http.Handler
+	Identity idapi.Authenticator
+	Log      *slog.Logger
 }
 
 // Router assembles module routes, local compatibility routes and portal assets.
@@ -38,6 +40,9 @@ func Router(
 	if surfaces.Product != nil {
 		r.Handle("/api/v1", guard(surfaces.Product))
 		r.Handle("/api/v1/*", guard(surfaces.Product))
+	}
+	if surfaces.SSO != nil {
+		r.Handle("/auth/*", guard(surfaces.SSO))
 	}
 	if surfaces.Operator != nil {
 		r.Handle("/operator/v1", guard(surfaces.Operator))

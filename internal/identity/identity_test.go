@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/spaceweave/internal/identity"
+	"github.com/weaveplatform/spaceweave/internal/identity/adapters/oidc"
 	"github.com/weaveplatform/spaceweave/internal/identity/adapters/password"
 	"github.com/weaveplatform/spaceweave/internal/identity/api"
 	"github.com/weaveplatform/spaceweave/internal/identity/core"
@@ -47,7 +48,9 @@ func newKit(t *testing.T, url string) *kit {
 		t.Fatal(err)
 	}
 	k := &kit{st: store.New(db), now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
-	k.m, err = identity.New(identity.Deps{Store: k.st, Hasher: password.New(password.Cheap), Now: k.clock})
+	k.m, err = identity.New(identity.Deps{
+		Store: k.st, Hasher: password.New(password.Cheap), OIDC: oidc.New(oidc.Options{}), Now: k.clock,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +102,8 @@ func TestAccPostgres(t *testing.T) {
 		// Each case gets clean tables: the database is shared by the run.
 		k := newKit(t, url)
 		for _, table := range []string{"identity_audit", "identity_codes", "identity_tokens", "identity_sessions",
-			"identity_role_assignments", "identity_roles", "identity_settings", "identity_users"} {
+			"identity_role_assignments", "identity_roles", "identity_settings", "identity_sso_attempts",
+			"identity_links", "identity_providers", "identity_users"} {
 			if _, err := sqldbOpen(t, url).Exec(t.Context(), "DELETE FROM "+table); err != nil {
 				t.Fatal(err)
 			}
@@ -128,6 +132,12 @@ func suite(t *testing.T, open func(*testing.T) *kit) {
 		"roles":            testRoles,
 		"tokens":           testTokens,
 		"settings":         testSettings,
+		"sso sign-in":      testSSOSignIn,
+		"sso accounts":     testSSOAccounts,
+		"sso roles":        testSSORoles,
+		"sso refusals":     testSSORefusals,
+		"sso providers":    testSSOProviders,
+		"password off":     testPasswordSignInOff,
 		"recovery":         testRecovery,
 		"audit and expiry": testAuditAndExpiry,
 	} {
@@ -789,6 +799,24 @@ func TestUnitClosedDatabase(t *testing.T) {
 		"Unmine":  func() error { return m.RevokeMyToken(admin, "x") },
 		"Audit":   func() error { _, err := m.Audit(admin, 1); return err },
 		"Expire":  func() error { return m.Expire(ctx) },
+		"Options": func() error { _, err := m.SignInOptions(ctx); return err },
+		"Start":   func() error { _, err := m.StartSSO(ctx, "entra", "http://localhost/cb", "/"); return err },
+		"Finish": func() error {
+			_, _, err := m.FinishSSO(ctx, api.SSOReturn{Secret: "swo_x", State: "s", Code: "c"})
+			return err
+		},
+		"Providers": func() error { _, err := m.Providers(admin); return err },
+		"Provider":  func() error { _, err := m.Provider(admin, "entra"); return err },
+		"AddIdP": func() error {
+			_, err := m.CreateProvider(admin, api.ProviderInput{Name: "E", Issuer: "https://idp.example.com", ClientID: "c"})
+			return err
+		},
+		"EditIdP": func() error {
+			_, err := m.UpdateProvider(admin, "entra", 1, api.ProviderInput{Name: "E", Issuer: "https://idp.example.com", ClientID: "c"})
+			return err
+		},
+		"DropIdP":  func() error { return m.DeleteProvider(admin, "entra", 1) },
+		"CheckIdP": func() error { _, err := m.CheckProvider(admin, "entra"); return err },
 	} {
 		if err := call(); err == nil {
 			t.Errorf("%s on a closed database", name)

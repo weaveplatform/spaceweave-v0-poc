@@ -100,3 +100,32 @@ const sentence = (s) => {
   const t = s.trim();
   return t[0].toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.');
 };
+
+/** Why a single sign-on was refused, as the server's ?error= names it. */
+export const SSO_ERRORS = {
+  unavailable: "That way of signing in isn't available. Choose another, or ask an administrator.",
+  expired: 'The sign-in took too long, or was already used. Try again.',
+  denied: "Your organisation's sign-in didn't let you in. Try again, or ask an administrator.",
+  failed: "Your organisation's answer couldn't be checked. Try again; if it keeps happening, an administrator can see why in the audit log.",
+  'no-email': "Your organisation's sign-in didn't share a usable email address. Ask an administrator.",
+  domain: "Your email address isn't one this server lets sign in.",
+  'no-account': "There's no account for you here yet. Ask an administrator to invite you.",
+  taken: 'An account already has your email address, and it signs in another way. Ask an administrator.',
+  disabled: 'Your account is disabled. Ask an administrator.',
+};
+
+/** What to say for the sign-in page's ?error=, or "" for none. */
+export function ssoMessage(search) {
+  const code = new URLSearchParams(search).get('error');
+  if (!code) return '';
+  return SSO_ERRORS[code] ?? SSO_ERRORS.failed;
+}
+
+/**
+ * Where a provider's button goes: its start address, with where to come
+ * back to. The server checks next again; this keeps the page's own rule.
+ */
+export function startHref(startUrl, search, hash = '') {
+  const next = safeNext(search, hash);
+  return next === './' ? startUrl : `${startUrl}?next=${encodeURIComponent(next)}`;
+}

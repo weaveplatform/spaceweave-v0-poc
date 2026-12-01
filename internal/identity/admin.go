@@ -370,6 +370,16 @@ func (m *Module) DeleteRole(ctx context.Context, id string, basedOn int) error {
 		return err
 	}
 	return m.st.Tx(ctx, func(ctx context.Context) error { //nolint:wrapcheck // from the transaction's steps
+		using, err := m.providersUsing(ctx, id)
+		if err != nil {
+			return err
+		}
+		if len(using) > 0 {
+			return &api.ConflictError{
+				Kind:   api.ErrConflict,
+				Detail: "single sign-on gives this role (" + strings.Join(using, ", ") + "); change that first",
+			}
+		}
 		if err := m.st.DeleteRole(ctx, id, basedOn); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
@@ -395,13 +405,26 @@ func (m *Module) UpdateSettings(ctx context.Context, basedOn int, in api.Setting
 		return api.Settings{}, err
 	}
 	err = m.st.Tx(ctx, func(ctx context.Context) error {
+		if !in.LocalSignIn {
+			opts, err := m.SignInOptions(ctx)
+			if err != nil {
+				return err
+			}
+			if len(opts.Providers) == 0 {
+				return &api.ConflictError{
+					Kind:   api.ErrConflict,
+					Detail: "turn on a single sign-on provider before turning password sign-in off",
+				}
+			}
+		}
 		v, err := m.st.SaveSettings(ctx, in, basedOn)
 		if err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
 		in.Version = v
 		return m.audit(ctx, p.Actor(), "settings.update", "settings",
-			fmt.Sprintf("anonymous viewing %v; sessions %s idle, %s in all", in.AnonymousViewing, in.SessionIdle, in.SessionMax))
+			fmt.Sprintf("anonymous viewing %v; password sign-in %v; sessions %s idle, %s in all",
+				in.AnonymousViewing, in.LocalSignIn, in.SessionIdle, in.SessionMax))
 	})
 	return in, err //nolint:wrapcheck // from the transaction's steps
 }

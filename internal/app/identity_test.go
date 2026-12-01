@@ -19,6 +19,8 @@ import (
 	server "github.com/weaveplatform/spaceweave/internal/floorplans/adapters/http"
 	"github.com/weaveplatform/spaceweave/internal/gateway/operations"
 	"github.com/weaveplatform/spaceweave/internal/identity"
+	idhttp "github.com/weaveplatform/spaceweave/internal/identity/adapters/http"
+	"github.com/weaveplatform/spaceweave/internal/identity/adapters/oidc"
 	"github.com/weaveplatform/spaceweave/internal/identity/adapters/password"
 	idapi "github.com/weaveplatform/spaceweave/internal/identity/api"
 	idstore "github.com/weaveplatform/spaceweave/internal/identity/store"
@@ -45,7 +47,9 @@ func newRig(t *testing.T) *rig {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = dbs.Close() })
-	people, err := identity.New(identity.Deps{Store: idstore.New(dbs.For("identity")), Hasher: password.New(password.Cheap)})
+	people, err := identity.New(identity.Deps{
+		Store: idstore.New(dbs.For("identity")), Hasher: password.New(password.Cheap), OIDC: oidc.New(oidc.Options{}),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,6 +58,7 @@ func newRig(t *testing.T) *rig {
 	operator := &operations.Server{Identity: people}
 	return &rig{t: t, people: people, conf: c, router: Router(dir, generated, nil, product.Handler(), Surfaces{
 		Product: product.ProductHandler(), Operator: operator.Handler(), Identity: people,
+		SSO: idhttp.SSO(people, slog.New(slog.DiscardHandler)),
 	})}
 }
 

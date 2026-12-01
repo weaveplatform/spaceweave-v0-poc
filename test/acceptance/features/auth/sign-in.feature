@@ -41,13 +41,14 @@ Feature: Signing in
     Then the response has HTTP status 200
 
     Examples:
-      | path              |
-      | /healthz          |
-      | /login.html       |
-      | /setup.html       |
-      | /accept.html      |
-      | /js/auth/main.js  |
-      | /admin.css        |
+      | path                     |
+      | /healthz                 |
+      | /api/v1/sign-in-options  |
+      | /login.html              |
+      | /setup.html              |
+      | /accept.html             |
+      | /js/auth/main.js         |
+      | /admin.css               |
 
   Scenario: A browser that isn't signed in is sent to sign in
     Given a running SpaceWeave server
@@ -63,6 +64,8 @@ Feature: Signing in
     When an "editor" client sends guarded JSON '{}' to "/api/v1/floorplans/missing/reject"
     Then the response is a 404 problem "not-found"
     When an "editor" client sends "GET" to "/operator/v1/users"
+    Then the response is a 403 problem "forbidden"
+    When an "editor" client sends "GET" to "/operator/v1/identity-providers"
     Then the response is a 403 problem "forbidden"
 
   Scenario: A signed-in browser's change must come from the site's own page

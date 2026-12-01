@@ -1,4 +1,4 @@
-# Identity: signing in, the first administrator, people, roles, tokens and sign-in settings. Limits must match internal/identity/core.
+# Identity: signing in, the first administrator, people, roles, tokens, single sign-on and sign-in settings. Limits must match internal/identity/core.
 paths:
   /users:
     get:
@@ -1123,6 +1123,483 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Temporarily unavailable
+  /identity-providers:
+    get:
+      operationId: listIdentityProviders
+      description: "Single sign-on providers, by name. Needs identity.manage."
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ProviderList"
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+    post:
+      operationId: createIdentityProvider
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ProviderInput"
+      description: "Adds an OpenID Connect provider, such as Microsoft Entra ID. Needs identity.manage."
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Provider"
+          description: Created
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+  "/identity-providers/{providerId}":
+    get:
+      operationId: getIdentityProvider
+      parameters:
+        - in: path
+          name: providerId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      description: One provider. Needs identity.manage.
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Provider"
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+    put:
+      operationId: updateIdentityProvider
+      parameters:
+        - in: path
+          name: providerId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - in: query
+          name: basedOn
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+          description: "The version the change was made against; 409 if it has changed since."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ProviderInput"
+      description: Changes a provider. 409 when turning off the only way people can sign in. Needs identity.manage.
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Provider"
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+    delete:
+      operationId: deleteIdentityProvider
+      parameters:
+        - in: path
+          name: providerId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - in: query
+          name: basedOn
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+          description: "The version the change was made against; 409 if it has changed since."
+      description: Removes a provider. People who signed in through it keep their accounts. Needs identity.manage.
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+  "/identity-providers/{providerId}/check":
+    post:
+      operationId: checkIdentityProvider
+      parameters:
+        - in: path
+          name: providerId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      description: "Reads the provider's discovery document, to find a wrong issuer before anyone signs in. Needs identity.manage."
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ProviderCheck"
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
   /audit:
     get:
       operationId: getAudit
@@ -1134,7 +1611,7 @@ paths:
             type: integer
             minimum: 1
             maximum: 500
-      description: "The latest changes to people, roles, tokens and settings, newest first. Needs identity.manage."
+      description: "The latest changes to people, roles, tokens, providers and settings, and single sign-on refusals, newest first. Needs identity.manage."
       responses:
         "200":
           content:
@@ -1436,6 +1913,7 @@ components:
         - anonymousViewing
         - sessionIdleMinutes
         - sessionMaxHours
+        - localSignIn
         - version
       properties:
         anonymousViewing:
@@ -1449,6 +1927,9 @@ components:
           type: integer
           minimum: 1
           maximum: 2160
+        localSignIn:
+          type: boolean
+          description: "People may sign in with a password. When false, only administrators may, so the server can always be got back into."
         version:
           type: integer
           minimum: 0
@@ -1471,6 +1952,9 @@ components:
           type: integer
           minimum: 1
           maximum: 2160
+        localSignIn:
+          type: boolean
+          description: "Left out, unchanged. Turning it off needs an enabled single sign-on provider."
       description: "A session ends when unused for the idle time, or the most hours after sign-in."
     Token:
       type: object
@@ -1610,3 +2094,220 @@ components:
           type: array
           items:
             "$ref": "#/components/schemas/AuditEntry"
+    Provider:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - kind
+        - name
+        - issuer
+        - clientId
+        - scopes
+        - claims
+        - domains
+        - createUsers
+        - linkByEmail
+        - defaultRoles
+        - groupRoles
+        - enabled
+        - secretSet
+        - createdAt
+        - version
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 64
+        kind:
+          type: string
+          enum:
+            - oidc
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: "What the sign-in button says: Sign in with <name>."
+        issuer:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: "The issuer URL, HTTPS; for Microsoft Entra ID, https://login.microsoftonline.com/<tenant-id>/v2.0."
+        clientId:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: "The application (client) ID the provider gave this server."
+        scopes:
+          type: array
+          items:
+            type: string
+            maxLength: 100
+          maxItems: 20
+          description: "Left out, openid profile email; openid is always asked for."
+        claims:
+          "$ref": "#/components/schemas/ProviderClaims"
+        domains:
+          type: array
+          items:
+            type: string
+            maxLength: 253
+          maxItems: 50
+          description: "When set, the only email domains that may sign in."
+        createUsers:
+          type: boolean
+          description: Make an account for someone the provider vouches for who has none yet.
+        linkByEmail:
+          type: boolean
+          description: "Sign someone in to the account that already has their email address. Only for a provider that owns the addresses it asserts, such as your own tenant."
+        defaultRoles:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+          maxItems: 20
+          description: Roles everyone signing in through the provider holds.
+        groupRoles:
+          type: array
+          items:
+            "$ref": "#/components/schemas/GroupRole"
+          maxItems: 200
+          description: "Roles given by group, worked out again at every sign-in."
+        enabled:
+          type: boolean
+          description: Shown on the sign-in page and usable.
+        secretSet:
+          type: boolean
+          description: "A client secret is stored; it is never shown again."
+        createdAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          minimum: 1
+      description: "A single sign-on provider. People sign in through it at /auth/sign-in/<id>; register <this server>/auth/oidc/callback with it as the redirect URI."
+    ProviderInput:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - issuer
+        - clientId
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: "What the sign-in button says: Sign in with <name>."
+        issuer:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: "The issuer URL, HTTPS; for Microsoft Entra ID, https://login.microsoftonline.com/<tenant-id>/v2.0."
+        clientId:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: "The application (client) ID the provider gave this server."
+        scopes:
+          type: array
+          items:
+            type: string
+            maxLength: 100
+          maxItems: 20
+          description: "Left out, openid profile email; openid is always asked for."
+        claims:
+          "$ref": "#/components/schemas/ProviderClaims"
+        domains:
+          type: array
+          items:
+            type: string
+            maxLength: 253
+          maxItems: 50
+          description: "When set, the only email domains that may sign in."
+        createUsers:
+          type: boolean
+          description: Make an account for someone the provider vouches for who has none yet.
+        linkByEmail:
+          type: boolean
+          description: "Sign someone in to the account that already has their email address. Only for a provider that owns the addresses it asserts, such as your own tenant."
+        defaultRoles:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+          maxItems: 20
+          description: Roles everyone signing in through the provider holds.
+        groupRoles:
+          type: array
+          items:
+            "$ref": "#/components/schemas/GroupRole"
+          maxItems: 200
+          description: "Roles given by group, worked out again at every sign-in."
+        enabled:
+          type: boolean
+          description: Shown on the sign-in page and usable.
+        clientSecret:
+          type: string
+          maxLength: 1000
+          description: "Left out, the stored secret is kept; empty removes it, for a public client that uses PKCE alone."
+    ProviderList:
+      type: object
+      additionalProperties: false
+      required:
+        - providers
+      properties:
+        providers:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Provider"
+    ProviderClaims:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        email:
+          type: string
+          maxLength: 100
+        name:
+          type: string
+          maxLength: 100
+        groups:
+          type: string
+          maxLength: 100
+      description: "The ID token claims to read; left out, email (then preferred_username), name and groups."
+    GroupRole:
+      type: object
+      additionalProperties: false
+      required:
+        - group
+        - role
+      properties:
+        group:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: "As the groups claim carries it: for Microsoft Entra ID, the group's object id."
+        role:
+          type: string
+          minLength: 1
+          maxLength: 64
+    ProviderCheck:
+      type: object
+      additionalProperties: false
+      required:
+        - ok
+        - issuer
+        - problems
+      properties:
+        ok:
+          type: boolean
+        issuer:
+          type: string
+        problems:
+          type: array
+          items:
+            type: string
+      description: "What reading the provider's discovery document found."

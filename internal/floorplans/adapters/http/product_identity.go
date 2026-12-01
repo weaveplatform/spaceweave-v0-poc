@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -35,6 +36,8 @@ func (p productServer) identityFailure(err error) productResponse {
 		return productProblem(http.StatusUnprocessableEntity, strings.Join(invalid.Problems, "; "))
 	case errors.As(err, &conflict):
 		return productProblem(http.StatusConflict, conflict.Detail)
+	case errors.Is(err, idapi.ErrLocalOff):
+		return productProblem(http.StatusForbidden, "Password sign-in is turned off here. Use single sign-on instead.")
 	case errors.Is(err, idapi.ErrUnauthenticated):
 		return productProblem(http.StatusUnauthorized, "Sign in first.")
 	case errors.Is(err, idapi.ErrForbidden):
@@ -71,6 +74,28 @@ func signedIn(ctx context.Context, status int, s idapi.Session, roles []string) 
 	r := productJSON(status, meOf(s.Principal, roles))
 	r.headers = map[string]string{"Set-Cookie": idapi.SessionCookie(ctx, s)}
 	return r
+}
+
+// GetSignInOptions lists the ways the sign-in page offers.
+func (p productServer) GetSignInOptions(
+	ctx context.Context,
+	_ transport.GetSignInOptionsRequestObject,
+) (transport.GetSignInOptionsResponseObject, error) {
+	id, problem := p.identity()
+	if problem != nil {
+		return *problem, nil
+	}
+	opts, err := id.SignInOptions(ctx)
+	if err != nil {
+		return p.identityFailure(err), nil
+	}
+	out := transport.SignInOptions{LocalSignIn: opts.LocalSignIn, Providers: []transport.SignInProvider{}}
+	for _, b := range opts.Providers {
+		out.Providers = append(out.Providers, transport.SignInProvider{
+			Id: b.ID, Name: b.Name, StartUrl: idapi.SSOStartPath + url.PathEscape(b.ID),
+		})
+	}
+	return productJSON(http.StatusOK, out), nil
 }
 
 // GetSetup says whether the first administrator is still to be made.

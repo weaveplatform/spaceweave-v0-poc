@@ -6,7 +6,7 @@ import { createApi } from '../api.js';
 import { applyIdentity, identityView, loadBrand } from '../brand/identity.js';
 import { createAdminClient } from '../admin/client.js';
 import {
-  safeNext, checkSignIn, checkSetup, checkAccept, explainAuth, strength, STRENGTH,
+  safeNext, checkSignIn, checkSetup, checkAccept, explainAuth, strength, STRENGTH, ssoMessage, startHref,
 } from './model.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -82,10 +82,42 @@ async function login() {
     location.replace(safeNext(location.search, location.hash));
     return;
   }
+  const refused = ssoMessage(location.search);
+  if (refused) {
+    $('#sso-error').textContent = refused;
+    $('#sso-error').hidden = false;
+  }
+  await offerProviders(form);
   submit(form, checkSignIn, async (v) => {
     await api.signIn(v.email.trim(), v.password);
     location.assign(safeNext(location.search, location.hash));
   }, 'sign-in');
+}
+
+// A button for each single sign-on provider. With password sign-in off,
+// the password form is only for administrators, so it waits behind a link.
+async function offerProviders(form) {
+  const opts = await api.signInOptions().catch(() => null);
+  if (!opts?.providers.length) return;
+  $('.auth-sso-buttons').replaceChildren(...opts.providers.map((p) => {
+    const a = document.createElement('a');
+    a.className = 'adm-btn adm-btn-primary adm-btn-block';
+    a.href = startHref(p.startUrl, location.search, location.hash);
+    a.textContent = `Sign in with ${p.name}`;
+    return a;
+  }));
+  $('#sso').hidden = false;
+  if (opts.localSignIn) return;
+  $('.auth-or').hidden = true;
+  form.hidden = true;
+  const link = $('#password-link');
+  link.hidden = false;
+  link.querySelector('a').addEventListener('click', (e) => {
+    e.preventDefault();
+    link.hidden = true;
+    form.hidden = false;
+    $('input[name=email]', form).focus();
+  });
 }
 
 async function setUp() {

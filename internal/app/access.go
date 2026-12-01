@@ -42,7 +42,8 @@ func access(r *http.Request, path string) idhttp.Rule {
 		return anyone
 	case strings.HasPrefix(path, "/operator/"):
 		return operatorAccess(strings.TrimPrefix(path, "/operator/v1"))
-	case path == "/api/v1/setup", path == "/api/v1/session", path == "/api/v1/invitations/accept":
+	case path == "/api/v1/setup", path == "/api/v1/session", path == "/api/v1/invitations/accept",
+		path == "/api/v1/sign-in-options", strings.HasPrefix(path, "/auth/"):
 		return anyone
 	case strings.HasPrefix(path, "/api/v1/branding") && !write:
 		return anyone // the sign-in page wears the brand

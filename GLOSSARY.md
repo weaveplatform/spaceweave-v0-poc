@@ -56,6 +56,19 @@ _Avoid_: API key, service account
 The one-time code a new installation is claimed with to create its first
 administrator.
 
+**Identity provider**:
+An organisation's sign-in service, such as Microsoft Entra ID, that vouches
+for people through single sign-on.
+_Avoid_: IdP (in user-facing text), SSO connection
+
+**Linked account**:
+A person here tied to an identity provider's subject, the provider's
+never-reused identifier for them, rather than to their email address.
+
+**Group mapping**:
+A rule that gives everyone in one of the identity provider's groups a role,
+worked out again at each sign-in.
+
 **Organisation-wide administrative capability**:
 Explicit authority to manage settings affecting the whole organisation, such as
 global policies, identity mappings and integrations, beyond office administration.

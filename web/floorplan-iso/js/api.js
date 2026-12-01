@@ -41,6 +41,7 @@ export function createApi(fetchImpl = globalThis.fetch, { onSignedOut } = {}) {
   }
   return {
     setupState: () => call('setup'),
+    signInOptions: () => call('sign-in-options'),
     setUp: (input) => call('setup', json(input)),
     signIn: (email, password) => call('session', json({ email, password })),
     signOut: () => call('session', { method: 'DELETE' }),

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,6 +73,13 @@ func parseCaps(s string) []api.Capability {
 		out = append(out, api.Capability(f))
 	}
 	return out
+}
+
+func flag(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func affected(res sql.Result) (int64, error) {
@@ -279,12 +287,72 @@ func (s *Store) SetRoles(ctx context.Context, userID string, roles []string) err
 		}
 		for _, r := range roles {
 			if _, err := s.db.Exec(ctx, "INSERT INTO identity_role_assignments "+
-				"(principal_type, principal_id, role_id, scope) VALUES ('user', ?, ?, 'org')", userID, r); err != nil {
+				"(principal_type, principal_id, role_id, scope, origin) VALUES ('user', ?, ?, 'org', ?)",
+				userID, r, originDirect); err != nil {
 				return wrap("set roles", err)
 			}
 		}
 		return nil
 	})
+}
+
+// SyncRoles makes a person's provider-given roles exactly roles: those
+// no longer given go, unless an administrator gave them too, and new ones
+// are added. It reports whether anything changed.
+func (s *Store) SyncRoles(ctx context.Context, userID string, roles []string) (bool, error) {
+	changed := false
+	err := s.Tx(ctx, func(ctx context.Context) error {
+		held, err := s.assignments(ctx, userID)
+		if err != nil {
+			return err
+		}
+		for role, origin := range held {
+			if origin == originIdP && !slices.Contains(roles, role) {
+				if _, err := s.db.Exec(ctx, "DELETE FROM identity_role_assignments WHERE principal_type = 'user' "+
+					"AND principal_id = ? AND role_id = ?", userID, role); err != nil {
+					return wrap("sync roles", err)
+				}
+				changed = true
+			}
+		}
+		for _, role := range roles {
+			if _, ok := held[role]; ok {
+				continue
+			}
+			if _, err := s.db.Exec(ctx, "INSERT INTO identity_role_assignments "+
+				"(principal_type, principal_id, role_id, scope, origin) VALUES ('user', ?, ?, 'org', ?)",
+				userID, role, originIdP); err != nil {
+				return wrap("sync roles", err)
+			}
+			changed = true
+		}
+		return nil
+	})
+	return changed, err
+}
+
+// Role origins: given by an administrator, or by a provider's groups.
+const (
+	originDirect = "direct"
+	originIdP    = "idp"
+)
+
+func (s *Store) assignments(ctx context.Context, userID string) (map[string]string, error) {
+	rows, err := s.db.Query(ctx, "SELECT role_id, origin FROM identity_role_assignments "+
+		"WHERE principal_type = 'user' AND principal_id = ?", userID)
+	if err != nil {
+		return nil, wrap("read roles", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]string{}
+	for rows.Next() {
+		var role, origin string
+		if err := rows.Scan(&role, &origin); err != nil {
+			return nil, wrap("read roles", err)
+		}
+		out[role] = origin
+	}
+	return out, wrap("read roles", rows.Err())
 }
 
 // HoldersOf counts the active people holding a role.
@@ -552,15 +620,15 @@ func (s *Store) TakeCode(ctx context.Context, digest string) (CodeRecord, error)
 func (s *Store) Settings(ctx context.Context) (api.Settings, bool, error) {
 	var (
 		out           api.Settings
-		anon          int
+		anon, local   int
 		idle, longest int64
 	)
-	err := s.db.QueryRow(ctx, "SELECT anonymous_viewing, session_idle_ms, session_max_ms, version "+
-		"FROM identity_settings WHERE id = 1").Scan(&anon, &idle, &longest, &out.Version)
+	err := s.db.QueryRow(ctx, "SELECT anonymous_viewing, session_idle_ms, session_max_ms, local_sign_in, version "+
+		"FROM identity_settings WHERE id = 1").Scan(&anon, &idle, &longest, &local, &out.Version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, false, nil
 	}
-	out.AnonymousViewing = anon == 1
+	out.AnonymousViewing, out.LocalSignIn = anon == 1, local == 1
 	out.SessionIdle, out.SessionMax = time.Duration(idle)*time.Millisecond, time.Duration(longest)*time.Millisecond
 	return out, err == nil, wrap("read settings", err)
 }
@@ -568,21 +636,19 @@ func (s *Store) Settings(ctx context.Context) (api.Settings, bool, error) {
 // SaveSettings writes the settings if they are still at basedOn (0 for
 // none saved yet) and returns the new version.
 func (s *Store) SaveSettings(ctx context.Context, in api.Settings, basedOn int) (int, error) {
-	anon := 0
-	if in.AnonymousViewing {
-		anon = 1
-	}
+	anon, local := flag(in.AnonymousViewing), flag(in.LocalSignIn)
 	idle, longest := in.SessionIdle.Milliseconds(), in.SessionMax.Milliseconds()
 	if basedOn == 0 {
 		_, err := s.db.Exec(ctx, "INSERT INTO identity_settings (id, anonymous_viewing, session_idle_ms, "+
-			"session_max_ms, version) VALUES (1, ?, ?, ?, 1)", anon, idle, longest)
+			"session_max_ms, local_sign_in, version) VALUES (1, ?, ?, ?, ?, 1)", anon, idle, longest, local)
 		if errors.Is(err, sqldb.ErrConflict) {
 			return 0, api.ErrStale
 		}
 		return 1, wrap("save settings", err)
 	}
 	res, err := s.db.Exec(ctx, "UPDATE identity_settings SET anonymous_viewing = ?, session_idle_ms = ?, "+
-		"session_max_ms = ?, version = version + 1 WHERE id = 1 AND version = ?", anon, idle, longest, basedOn)
+		"session_max_ms = ?, local_sign_in = ?, version = version + 1 WHERE id = 1 AND version = ?",
+		anon, idle, longest, local, basedOn)
 	return basedOn + 1, s.versioned(res, err, "save settings")
 }
 
@@ -627,6 +693,7 @@ func (s *Store) Expire(ctx context.Context, now time.Time, set api.Settings) err
 		},
 		{"DELETE FROM identity_tokens WHERE expires_at IS NOT NULL AND expires_at < ?", []any{ms(now)}},
 		{"DELETE FROM identity_codes WHERE expires_at IS NOT NULL AND expires_at < ?", []any{ms(now)}},
+		{"DELETE FROM identity_sso_attempts WHERE created_at < ?", []any{ms(now.Add(-time.Hour))}},
 	} {
 		if _, err := s.db.Exec(ctx, q.sql, q.args...); err != nil {
 			return wrap("expire", err)

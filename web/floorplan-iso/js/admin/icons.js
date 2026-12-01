@@ -30,6 +30,7 @@ const PATHS = {
   key: 'M14.5 13a5 5 0 1 0-4.8-3.6L3 16.1V21h4.9v-2.5h2.5V16h2.4l1.2-1.2c.2 0 .3.1.5.1zM16.5 7.5h.01',
   history: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 3',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  signIn: 'M14 4h5v16h-5M10 8l4 4-4 4M14 12H3',
 };
 
 const SVG = 'http://www.w3.org/2000/svg';
