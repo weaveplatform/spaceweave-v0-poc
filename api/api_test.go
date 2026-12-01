@@ -69,6 +69,8 @@ func TestUnitCommittedContracts(t *testing.T) {
 				"listRoles", "createRole", "updateRole", "deleteRole",
 				"getAccessSettings", "updateAccessSettings",
 				"listApplicationTokens", "createApplicationToken", "revokeApplicationToken", "getAudit",
+				"listIdentityProviders", "createIdentityProvider", "getIdentityProvider", "updateIdentityProvider",
+				"deleteIdentityProvider", "checkIdentityProvider",
 			}
 			if tc.name == "operator" && len(seen) != len(operatorOps) {
 				t.Fatalf("operator API has operations beyond diagnostics and administration: %v", seen)
@@ -85,7 +87,7 @@ func TestUnitCommittedContracts(t *testing.T) {
 // operatorWrites are the path prefixes operator writes may use.
 var operatorWrites = []string{
 	"/branding", "/organisation", "/sites", "/buildings", "/floors",
-	"/users", "/roles", "/access-settings", "/application-tokens",
+	"/users", "/roles", "/access-settings", "/application-tokens", "/identity-providers",
 }
 
 func TestUnitProductMutationHeaderIsPartOfContract(t *testing.T) {

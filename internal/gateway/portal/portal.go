@@ -35,6 +35,8 @@ func Handler(
 	r.Handle("/api", api)
 	r.Handle("/api/*", api)
 	r.Handle("/operator/*", api)
+	// Single sign-on's browser redirects.
+	r.Handle("/auth/*", api)
 	generatedFiles := http.StripPrefix("/generated", files(generated))
 	siteFiles := files(site)
 	if len(options) > 0 && options[0].FileMiddleware != nil {

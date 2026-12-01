@@ -425,8 +425,10 @@ go run ./cmd/spaceweavectl --endpoint http://127.0.0.1:8000 floorplans list --al
 People sign in; a new server is claimed with the one-time setup code it writes
 to `<output>/.setup-code`. Tools send a personal or application token:
 `spaceweavectl login` saves one, or set `SPACEWEAVECTL_TOKEN`. What each may do
-comes from their roles. See [Sign-in, roles and tokens](docs/identity.md),
-which also covers recovery and keeping identity in its own database.
+comes from their roles. People can also sign in with Microsoft Entra ID or
+another OpenID Connect provider, with roles that follow their groups. See
+[Sign-in, roles and tokens](docs/identity.md), which also covers single
+sign-on, recovery and keeping identity in its own database.
 See [REST APIs and clients](docs/rest-apis.md) for endpoint tables, credential
 scope, compatibility and current storage/retry limitations.
 
@@ -592,7 +594,7 @@ starts from a current snapshot and updates again within minutes of creation.
 | `cmd/<binary>/` | Entry points: thin cobra shims over `internal/`; excluded from the coverage gate |
 | `internal/app/` | CLI, strict deployment configuration and HTTP assembly |
 | `internal/floorplans/` | Floorplans module: published API, lifecycle rules, processing and local adapters |
-| `internal/identity/` | Identity module: people, roles, sessions, tokens and the access policy's middleware |
+| `internal/identity/` | Identity module: people, roles, sessions, tokens, single sign-on and the access policy's middleware |
 | `internal/gateway/portal/` | Static website hosting, host restrictions and cache policy |
 | `internal/kernel/` | Value types every module shares: error kinds, the principal, slugs |
 | `internal/platform/buildinfo/` | Version stamped in by `make build` |

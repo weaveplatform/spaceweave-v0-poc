@@ -289,7 +289,7 @@ export function initials(name = '') {
 export function sectionsFor(me) {
   const out = [];
   if (can(me, 'places.manage')) out.push('overview', 'places', 'plans', 'organisation');
-  if (can(me, 'identity.manage')) out.push('users', 'roles', 'api-tokens', 'sign-in', 'audit');
+  if (can(me, 'identity.manage')) out.push('users', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit');
   if (can(me, 'tokens.own')) out.push('tokens');
   return out;
 }
@@ -361,4 +361,94 @@ export const USER_TONES = { active: 'ok', invited: 'warn', disabled: 'bad' };
 export function roleNames(ids, roles) {
   const byId = new Map(roles.map((r) => [r.id, r]));
   return ids.map((id) => byId.get(id)?.name ?? id);
+}
+
+// ---- single sign-on providers. The limits match internal/identity/core.
+
+export const MAX_PROVIDER_NAME = 60;
+export const MAX_ISSUER = 300;
+export const MAX_CLIENT_ID = 200;
+export const MAX_CLIENT_SECRET = 1000;
+export const MAX_GROUP = 200;
+/** Where a provider sends people back; register it with the provider. */
+export const CALLBACK_PATH = '/auth/oidc/callback';
+export const ENTRA_ISSUER = 'https://login.microsoftonline.com/<tenant-id>/v2.0';
+
+/** A list typed as text: commas, semicolons or spaces between, repeats dropped. */
+export const splitList = (text) => [...new Set(String(text ?? '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean))];
+
+const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/i;
+
+/** What is wrong with an issuer URL, or "". HTTPS, or plain HTTP on this machine. */
+export function issuerProblem(issuer) {
+  const v = (issuer ?? '').trim();
+  if (!v) return 'enter the issuer URL';
+  if (v.includes('<') || v.includes('>')) return 'put your tenant ID in the issuer URL';
+  let u;
+  try {
+    u = new URL(v);
+  } catch {
+    return `the issuer must be a URL, such as ${ENTRA_ISSUER}`;
+  }
+  if (u.search || u.hash) return 'the issuer URL must not have a query or fragment';
+  if (u.protocol === 'https:' || (u.protocol === 'http:' && LOOPBACK.test(u.hostname))) return '';
+  return 'the issuer URL must start with https://';
+}
+
+/**
+ * checkProvider lists what is wrong with the provider form. groups and
+ * groupRoles are the mapping rows' values, in order; others are the
+ * other providers, whose names it must not take.
+ */
+export function checkProvider(v, others = []) {
+  const out = [...checkText('a name', v.name, MAX_PROVIDER_NAME)];
+  const name = (v.name ?? '').trim().toLowerCase();
+  if (name && others.some((p) => p.name.toLowerCase() === name)) out.push(`a provider is already called ${v.name.trim()}`);
+  const issuer = issuerProblem(v.issuer);
+  if (issuer) out.push(issuer);
+  else if (v.issuer.trim().length > MAX_ISSUER) out.push(`the issuer URL must be at most ${MAX_ISSUER} characters`);
+  const client = (v.clientId ?? '').trim();
+  if (!client) out.push('enter the client ID');
+  else if (client.length > MAX_CLIENT_ID || /\s/.test(client)) out.push(`the client ID must be one word of at most ${MAX_CLIENT_ID} characters`);
+  if ((v.clientSecret ?? '').length > MAX_CLIENT_SECRET) out.push(`the client secret must be at most ${MAX_CLIENT_SECRET} characters`);
+  for (const d of splitList(v.domains)) {
+    if (!/^@?[^\s@]+\.[^\s@]+$/.test(d)) out.push(`${d} is not an email domain, such as example.com`);
+  }
+  (v.groups ?? []).forEach((g, i) => {
+    const group = g.trim();
+    const role = v.groupRoles?.[i] ?? '';
+    if (!group && !role) return; // an empty row is ignored
+    if (!group) out.push('name the group for each mapping, or remove the row');
+    else if (group.length > MAX_GROUP) out.push(`a group must be at most ${MAX_GROUP} characters`);
+    if (!role) out.push(`choose the role group ${group || 'rows'} gives`);
+  });
+  return out;
+}
+
+/**
+ * providerInput is the form's values as the API takes them. A blank
+ * secret is left out, which keeps the stored one.
+ */
+export function providerInput(v) {
+  const on = (x) => x === 'on' || x === true;
+  const groupRoles = (v.groups ?? []).map((g, i) => ({ group: g.trim(), role: v.groupRoles?.[i] ?? '' }))
+    .filter((m) => m.group && m.role);
+  const claims = Object.fromEntries([['email', v.emailClaim], ['name', v.nameClaim], ['groups', v.groupsClaim]]
+    .map(([k, c]) => [k, (c ?? '').trim()]).filter(([, c]) => c));
+  const scopes = splitList(v.scopes);
+  return {
+    name: v.name.trim(), issuer: v.issuer.trim().replace(/\/$/, ''), clientId: v.clientId.trim(),
+    ...(v.clientSecret ? { clientSecret: v.clientSecret } : {}),
+    enabled: on(v.enabled), createUsers: on(v.createUsers), linkByEmail: on(v.linkByEmail),
+    domains: splitList(v.domains).map((d) => d.replace(/^@/, '').toLowerCase()),
+    defaultRoles: v.defaultRoles ?? [], groupRoles,
+    ...(scopes.length ? { scopes } : {}),
+    ...(Object.keys(claims).length ? { claims } : {}),
+  };
+}
+
+/** A provider's badge: on the sign-in page, or off. */
+export function providerState(p) {
+  if (!p.enabled) return { label: 'Off', tone: 'hollow' };
+  return { label: 'On', tone: 'ok' };
 }

@@ -78,6 +78,9 @@ type Source string
 // Sources.
 const (
 	SourceLocal Source = "local"
+	// SourceOIDC is a person created when they first signed in through an
+	// OpenID Connect provider.
+	SourceOIDC Source = "oidc"
 )
 
 // User is a person who can sign in.
@@ -196,7 +199,11 @@ type Settings struct {
 	// SessionMax ends any session this long after sign-in.
 	SessionIdle time.Duration `json:"-"`
 	SessionMax  time.Duration `json:"-"`
-	Version     int           `json:"version"`
+	// LocalSignIn lets people sign in with a password. Turned off, only
+	// administrators may, so whoever runs the server can always get back
+	// in when single sign-on breaks.
+	LocalSignIn bool `json:"localSignIn"`
+	Version     int  `json:"version"`
 }
 
 // Code is a one-time code and when it stops working: an invitation, a
@@ -244,6 +251,147 @@ type AuditEntry struct {
 	Detail string    `json:"detail,omitempty"`
 }
 
+// ProviderKind is the protocol a single sign-on provider speaks.
+type ProviderKind string
+
+// Provider kinds.
+const (
+	ProviderOIDC ProviderKind = "oidc"
+)
+
+// Claims names the ID token claims a provider's details are read from.
+// Empty names take the defaults: email, name and groups.
+type Claims struct {
+	Email  string `json:"email,omitempty"`
+	Name   string `json:"name,omitempty"`
+	Groups string `json:"groups,omitempty"`
+}
+
+// GroupRole grants a role to everyone in one of the provider's groups.
+// Group is what the groups claim carries: for Microsoft Entra ID, the
+// group's object id.
+type GroupRole struct {
+	Group string `json:"group"`
+	Role  string `json:"role"`
+}
+
+// Provider is a single sign-on provider people can sign in through.
+type Provider struct {
+	ID   string       `json:"id"`
+	Kind ProviderKind `json:"kind"`
+	// Name is what the sign-in button says: "Sign in with <Name>".
+	Name     string `json:"name"`
+	Issuer   string `json:"issuer"`
+	ClientID string `json:"clientId"`
+	// SecretSet says whether a client secret is stored; the secret itself
+	// is never shown again.
+	SecretSet bool     `json:"secretSet"`
+	Scopes    []string `json:"scopes"`
+	Claims    Claims   `json:"claims"`
+	// Domains, when set, are the only email domains that may sign in.
+	Domains []string `json:"domains"`
+	// CreateUsers makes an account for someone the provider vouches for
+	// who has none yet; otherwise only people already here may sign in.
+	CreateUsers bool `json:"createUsers"`
+	// LinkByEmail lets someone sign in to the account that already has
+	// their email address. Only for a provider that owns the addresses it
+	// asserts, such as an organisation's own tenant: anyone who can make
+	// an account there with someone's address could otherwise become them.
+	LinkByEmail bool `json:"linkByEmail"`
+	// DefaultRoles are held by everyone who signs in through the
+	// provider; GroupRoles add roles by group. Both are worked out again
+	// at every sign-in.
+	DefaultRoles []string    `json:"defaultRoles"`
+	GroupRoles   []GroupRole `json:"groupRoles"`
+	Enabled      bool        `json:"enabled"`
+	CreatedAt    time.Time   `json:"createdAt"`
+	Version      int         `json:"version"`
+}
+
+// ProviderInput is what an administrator sets on a provider. A nil
+// ClientSecret keeps the stored one; "" removes it, for a public client.
+type ProviderInput struct {
+	Name         string      `json:"name"`
+	Issuer       string      `json:"issuer"`
+	ClientID     string      `json:"clientId"`
+	ClientSecret *string     `json:"clientSecret,omitempty"`
+	Scopes       []string    `json:"scopes,omitempty"`
+	Claims       Claims      `json:"claims"`
+	Domains      []string    `json:"domains,omitempty"`
+	CreateUsers  bool        `json:"createUsers"`
+	LinkByEmail  bool        `json:"linkByEmail"`
+	DefaultRoles []string    `json:"defaultRoles,omitempty"`
+	GroupRoles   []GroupRole `json:"groupRoles,omitempty"`
+	Enabled      bool        `json:"enabled"`
+}
+
+// ProviderCheck is what reading a provider's discovery document found.
+type ProviderCheck struct {
+	OK       bool     `json:"ok"`
+	Issuer   string   `json:"issuer"`
+	Problems []string `json:"problems"`
+}
+
+// SignInOptions are the ways the sign-in page offers.
+type SignInOptions struct {
+	LocalSignIn bool             `json:"localSignIn"`
+	Providers   []ProviderButton `json:"providers"`
+}
+
+// ProviderButton is an enabled provider as the sign-in page shows it.
+type ProviderButton struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// The browser's single sign-on addresses: it starts at SSOStartPath plus
+// the provider's id, and the provider sends it back to CallbackPath, which
+// is the redirect URI to register with the provider.
+const (
+	SSOStartPath = "/auth/sign-in/"
+	CallbackPath = "/auth/oidc/callback"
+)
+
+// SSOStart is a single sign-on begun: the browser goes to RedirectTo,
+// carrying Secret in a short-lived cookie until it comes back.
+type SSOStart struct {
+	RedirectTo string
+	Secret     string
+	ExpiresAt  time.Time
+}
+
+// SSOReturn is the browser back from the provider: the cookie's secret
+// and the callback's query.
+type SSOReturn struct {
+	Secret, State, Code string
+	// Error is the provider's error parameter, when it refused.
+	Error string
+}
+
+// SSOError is why a single sign-on was refused. Reason is a short code
+// the sign-in page explains; the detail goes only to the log and audit.
+type SSOError struct {
+	Reason string
+	Detail string
+}
+
+func (e *SSOError) Error() string {
+	return "identity: single sign-on refused: " + e.Reason + ": " + e.Detail
+}
+
+// Reasons a single sign-on is refused.
+const (
+	SSOUnavailable = "unavailable" // no such provider, or it is turned off
+	SSOExpired     = "expired"     // the attempt is unknown, used or too old
+	SSODenied      = "denied"      // the provider said no
+	SSOFailed      = "failed"      // the provider's answer didn't check out
+	SSONoEmail     = "no-email"    // the provider gave no usable email address
+	SSODomain      = "domain"      // the email's domain may not sign in
+	SSONoAccount   = "no-account"  // nobody here, and the provider doesn't create people
+	SSOTaken       = "taken"       // the email belongs to an account the provider may not sign in to
+	SSODisabled    = "disabled"    // the account is disabled
+)
+
 // Authenticator works out who a request is from.
 type Authenticator interface {
 	// Session is the principal a session cookie's secret belongs to, and
@@ -275,6 +423,15 @@ type Service interface {
 	Accept(ctx context.Context, in AcceptInput) (Session, error)
 	// Me is the signed-in person or application, with their roles.
 	Me(ctx context.Context) (Principal, []string, error)
+	// SignInOptions are the ways the sign-in page offers.
+	SignInOptions(ctx context.Context) (SignInOptions, error)
+	// StartSSO begins signing in through a provider; redirectURI is the
+	// callback the provider sends the browser back to, and next where to
+	// go once signed in.
+	StartSSO(ctx context.Context, providerID, redirectURI, next string) (SSOStart, error)
+	// FinishSSO checks the provider's answer and signs the person in,
+	// returning where to go next. Refusals are *SSOError.
+	FinishSSO(ctx context.Context, in SSOReturn) (Session, string, error)
 	// Personal tokens of the signed-in person.
 	MyTokens(ctx context.Context) ([]Token, error)
 	CreateMyToken(ctx context.Context, in TokenInput) (Issued, error)
@@ -305,6 +462,16 @@ type Admin interface {
 	CreateApplicationToken(ctx context.Context, in TokenInput) (Issued, error)
 	RevokeApplicationToken(ctx context.Context, id string) error
 
+	Providers(ctx context.Context) ([]Provider, error)
+	Provider(ctx context.Context, id string) (Provider, error)
+	CreateProvider(ctx context.Context, in ProviderInput) (Provider, error)
+	UpdateProvider(ctx context.Context, id string, basedOn int, in ProviderInput) (Provider, error)
+	// DeleteProvider removes a provider and the links people had to it;
+	// the people keep their accounts.
+	DeleteProvider(ctx context.Context, id string, basedOn int) error
+	// CheckProvider reads the provider's discovery document.
+	CheckProvider(ctx context.Context, id string) (ProviderCheck, error)
+
 	Audit(ctx context.Context, limit int) ([]AuditEntry, error)
 }
 
@@ -320,6 +487,8 @@ var (
 	ErrStale    = kernel.Mark(kernel.ErrStale, "identity: changed since it was read")
 	ErrConflict = kernel.Mark(kernel.ErrConflict, "identity: conflict")
 	ErrInvalid  = kernel.Mark(kernel.ErrInvalid, "identity: invalid")
+	// ErrLocalOff: password sign-in is turned off for this person.
+	ErrLocalOff = kernel.Mark(kernel.ErrForbidden, "identity: password sign-in is turned off")
 	// ErrSetupDone: the installation already has its first administrator.
 	// It is not found: the setup routes are gone once someone has set up.
 	ErrSetupDone = kernel.Mark(kernel.ErrNotFound, "identity: already set up")

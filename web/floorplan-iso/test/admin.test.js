@@ -217,6 +217,7 @@ test('the site wizard checks each step on its own', () => {
 import {
   can, initials, sectionsFor, homeFor, checkInvite, checkRole, checkToken, tokenInput, checkSettings,
   tokenState, roleNames, MAX_TOKEN_DAYS,
+  splitList, issuerProblem, checkProvider, providerInput, providerState, ENTRA_ISSUER,
 } from '../js/admin/model.js';
 
 const ADMIN = { capabilities: ['plans.view', 'places.manage', 'identity.manage', 'tokens.own'] };
@@ -224,8 +225,8 @@ const ADMIN = { capabilities: ['plans.view', 'places.manage', 'identity.manage',
 test('sections follow the capabilities', () => {
   assert.equal(can(ADMIN, 'identity.manage'), true);
   assert.equal(can(null, 'identity.manage'), false);
-  assert.deepEqual(sectionsFor(ADMIN), ['overview', 'places', 'plans', 'organisation', 'users', 'roles', 'api-tokens', 'sign-in', 'audit', 'tokens']);
-  assert.deepEqual(sectionsFor({ capabilities: ['identity.manage'] }), ['users', 'roles', 'api-tokens', 'sign-in', 'audit']);
+  assert.deepEqual(sectionsFor(ADMIN), ['overview', 'places', 'plans', 'organisation', 'users', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit', 'tokens']);
+  assert.deepEqual(sectionsFor({ capabilities: ['identity.manage'] }), ['users', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit']);
   assert.equal(homeFor(ADMIN), 'overview');
   assert.equal(homeFor({ capabilities: ['identity.manage'] }), 'users');
   assert.equal(homeFor({ capabilities: ['plans.view', 'tokens.own'] }), 'tokens');
@@ -305,5 +306,65 @@ test('the admin client reaches the access routes and reports a 401', async () =>
     'GET /operator/v1/access-settings',
     'PUT /operator/v1/access-settings?basedOn=4 {"anonymousViewing":true,"sessionIdleMinutes":60,"sessionMaxHours":24}',
     'GET /operator/v1/audit?limit=100',
+  ]);
+});
+
+test('the provider form', () => {
+  assert.deepEqual(splitList(' a.com, b.org;a.com  c.net '), ['a.com', 'b.org', 'c.net']);
+  assert.deepEqual(splitList(undefined), []);
+  assert.equal(issuerProblem('https://login.microsoftonline.com/abc/v2.0'), '');
+  assert.equal(issuerProblem('http://127.0.0.1:5556'), '');
+  assert.equal(issuerProblem('http://localhost/dex'), '');
+  assert.equal(issuerProblem(''), 'enter the issuer URL');
+  assert.equal(issuerProblem(ENTRA_ISSUER), 'put your tenant ID in the issuer URL');
+  assert.match(issuerProblem('not a url'), /must be a URL/);
+  assert.match(issuerProblem('https://idp.example.com/?x=1'), /query/);
+  assert.match(issuerProblem('http://idp.example.com'), /https/);
+
+  const good = { name: 'Microsoft', issuer: 'https://login.example.com/t/v2.0', clientId: 'abc', clientSecret: 's', domains: 'example.com', groups: ['g1', ''], groupRoles: ['editor', ''] };
+  assert.deepEqual(checkProvider(good, [{ name: 'Okta' }]), []);
+  assert.deepEqual(checkProvider({ ...good, name: 'okta ' }, [{ name: 'Okta' }]), ['a provider is already called okta']);
+  assert.deepEqual(checkProvider({ name: '', issuer: '', clientId: '' }), ['enter a name', 'enter the issuer URL', 'enter the client ID']);
+  assert.deepEqual(checkProvider({ ...good, clientId: 'a b', clientSecret: 'x'.repeat(1001) }),
+    ['the client ID must be one word of at most 200 characters', 'the client secret must be at most 1000 characters']);
+  assert.deepEqual(checkProvider({ ...good, issuer: `https://x.io/${'a'.repeat(300)}` }), ['the issuer URL must be at most 300 characters']);
+  assert.deepEqual(checkProvider({ ...good, domains: 'nodot, @ok.org' }), ['nodot is not an email domain, such as example.com']);
+  assert.deepEqual(checkProvider({ ...good, groups: ['', 'g2', 'x'.repeat(201)], groupRoles: ['viewer', '', 'viewer'] }),
+    ['name the group for each mapping, or remove the row', 'choose the role group g2 gives', 'a group must be at most 200 characters']);
+
+  assert.deepEqual(providerInput({
+    name: ' Microsoft ', issuer: 'https://login.example.com/t/v2.0/', clientId: ' abc ', clientSecret: '',
+    enabled: 'on', linkByEmail: 'on', domains: '@Example.com, other.org', defaultRoles: ['viewer'],
+    groups: [' g1 ', '', 'g3'], groupRoles: ['editor', '', ''], scopes: 'openid  email', emailClaim: ' upn ', nameClaim: '', groupsClaim: '',
+  }), {
+    name: 'Microsoft', issuer: 'https://login.example.com/t/v2.0', clientId: 'abc', enabled: true, createUsers: false, linkByEmail: true,
+    domains: ['example.com', 'other.org'], defaultRoles: ['viewer'], groupRoles: [{ group: 'g1', role: 'editor' }],
+    scopes: ['openid', 'email'], claims: { email: 'upn' },
+  });
+  // A typed secret is sent; a blank one keeps what is stored.
+  assert.equal(providerInput({ ...good, clientSecret: 'new' }).clientSecret, 'new');
+  assert.equal('clientSecret' in providerInput({ ...good, clientSecret: '' }), false);
+  assert.deepEqual(providerState({ enabled: true }), { label: 'On', tone: 'ok' });
+  assert.deepEqual(providerState({ enabled: false }), { label: 'Off', tone: 'hollow' });
+});
+
+test('the admin client reaches the provider routes', async () => {
+  const sent = [];
+  const fetch = async (url, init) => {
+    sent.push(`${init.method} ${url}${init.body ? ` ${init.body}` : ''}`);
+    return init.method === 'DELETE' ? new Response(null, { status: 204 }) : new Response('{}', { status: 200 });
+  };
+  const c = createAdminClient(fetch);
+  await c.providers();
+  await c.createProvider({ name: 'M' });
+  await c.updateProvider('entra', 2, { name: 'M' });
+  assert.equal(await c.deleteProvider('entra', 3), null);
+  await c.checkProvider('entra');
+  assert.deepEqual(sent, [
+    'GET /operator/v1/identity-providers',
+    'POST /operator/v1/identity-providers {"name":"M"}',
+    'PUT /operator/v1/identity-providers/entra?basedOn=2 {"name":"M"}',
+    'DELETE /operator/v1/identity-providers/entra?basedOn=3',
+    'POST /operator/v1/identity-providers/entra/check',
   ]);
 });

@@ -31,6 +31,9 @@ type Hasher interface {
 type Deps struct {
 	Store  *store.Store
 	Hasher Hasher
+	// OIDC reaches OpenID Connect providers; without it nobody can sign
+	// in through one.
+	OIDC OIDC
 	// Now and Random default to the clock and crypto/rand.
 	Now    func() time.Time
 	Random io.Reader
@@ -41,6 +44,7 @@ type Deps struct {
 type Module struct {
 	st     *store.Store
 	hasher Hasher
+	oidc   OIDC
 	now    func() time.Time
 	random io.Reader
 	log    *slog.Logger
@@ -59,7 +63,7 @@ func New(d Deps) (*Module, error) {
 	if d.Store == nil || d.Hasher == nil {
 		return nil, ErrDeps
 	}
-	m := &Module{st: d.Store, hasher: d.Hasher, now: d.Now, random: d.Random, log: d.Log}
+	m := &Module{st: d.Store, hasher: d.Hasher, oidc: d.OIDC, now: d.Now, random: d.Random, log: d.Log}
 	if m.now == nil {
 		m.now = time.Now
 	}
@@ -376,7 +380,21 @@ func (m *Module) SignIn(ctx context.Context, in api.Credentials) (api.Session, e
 	if u.Status != api.StatusActive {
 		return api.Session{}, api.ErrUnauthenticated
 	}
+	if err := m.passwordsAllowed(ctx, u); err != nil {
+		return api.Session{}, err
+	}
 	return m.newSession(ctx, u)
+}
+
+// passwordsAllowed refuses a password for anyone but an administrator
+// when password sign-in is off. It is checked only once the password is
+// right, so it tells nobody else that the account exists.
+func (m *Module) passwordsAllowed(ctx context.Context, u store.UserRecord) error {
+	set, err := m.settings(ctx)
+	if err != nil || set.LocalSignIn || slices.Contains(u.Roles, api.RoleAdministrator) {
+		return err
+	}
+	return api.ErrLocalOff
 }
 
 // SignOut ends a session.
@@ -414,6 +432,10 @@ func (m *Module) Accept(ctx context.Context, in api.AcceptInput) (api.Session, e
 			return wrong
 		}
 		if err := invalid(core.CheckPassword(in.Password, u.Email)); err != nil {
+			return err
+		}
+		// Refused before the code is used up, which the transaction undoes.
+		if err := m.passwordsAllowed(ctx, u); err != nil {
 			return err
 		}
 		basedOn := u.Version

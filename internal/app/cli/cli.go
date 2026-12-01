@@ -31,6 +31,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/plan"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/vector"
 	"github.com/weaveplatform/spaceweave/internal/gateway/operations"
+	idhttp "github.com/weaveplatform/spaceweave/internal/identity/adapters/http"
 	"github.com/weaveplatform/spaceweave/internal/platform/buildinfo"
 	operator "github.com/weaveplatform/spaceweave/internal/platform/gen/operator"
 	"github.com/weaveplatform/spaceweave/internal/platform/sqldb"
@@ -388,6 +389,7 @@ func serveCmd(app App, f *flags) *cobra.Command {
 					application.Surfaces{
 						Product:  srv.ProductHandler(),
 						Operator: operator.Handler(),
+						SSO:      idhttp.SSO(people, d.log),
 						Identity: people,
 						Log:      d.log,
 					},

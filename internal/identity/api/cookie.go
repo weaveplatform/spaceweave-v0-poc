@@ -13,6 +13,10 @@ import (
 const (
 	CookieName       = "spaceweave_session"
 	SecureCookieName = "__Host-" + CookieName
+	// SSOCookieName carries a single sign-on attempt's secret while the
+	// browser is at the provider.
+	SSOCookieName       = "spaceweave_sso"
+	SecureSSOCookieName = "__Host-" + SSOCookieName
 )
 
 type secureKey struct{}
@@ -51,12 +55,40 @@ func ClearedCookie(ctx context.Context) string {
 	return c.String()
 }
 
-func cookie(ctx context.Context) *http.Cookie {
-	c := &http.Cookie{Name: CookieName, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode}
+func cookie(ctx context.Context) *http.Cookie { return named(ctx, CookieName) }
+
+func named(ctx context.Context, name string) *http.Cookie {
+	c := &http.Cookie{Name: name, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode}
 	if secure(ctx) {
-		c.Name, c.Secure = SecureCookieName, true
+		c.Name, c.Secure = "__Host-"+name, true
 	}
 	return c
+}
+
+// SSOCookie is the Set-Cookie value that keeps a single sign-on attempt
+// while the browser is at the provider. SameSite=Lax still sends it when
+// the provider sends the browser back, which is a top-level GET.
+func SSOCookie(ctx context.Context, s SSOStart) string {
+	c := named(ctx, SSOCookieName) //nolint:gosec // as SessionCookie
+	c.Value, c.Expires = s.Secret, s.ExpiresAt
+	return c.String()
+}
+
+// ClearedSSOCookie is the Set-Cookie value that ends an attempt's cookie.
+func ClearedSSOCookie(ctx context.Context) string {
+	c := named(ctx, SSOCookieName) //nolint:gosec // as SessionCookie
+	c.MaxAge, c.Expires = -1, time.Unix(0, 0)
+	return c.String()
+}
+
+// SSOSecret is the attempt cookie r carries, under either name.
+func SSOSecret(r *http.Request) string {
+	for _, name := range []string{SecureSSOCookieName, SSOCookieName} {
+		if c, err := r.Cookie(name); err == nil && c.Value != "" {
+			return c.Value
+		}
+	}
+	return ""
 }
 
 // SessionSecret is the session cookie r carries, under either name.

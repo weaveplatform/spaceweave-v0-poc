@@ -303,8 +303,9 @@ checks again on every request.
   plan** imports a file or uses a plan already imported.
 - **Floor plans** filters every plan by status and placement.
 - **Access** (`identity.manage`): **People** to invite, disable, reset and
-  give roles; **Roles**; **API tokens** for scripts; **Sign-in settings**
-  (anonymous viewing, session lifetimes); and the **Audit log**. **Your
+  give roles; **Roles**; **API tokens** for scripts; **Single sign-on**
+  providers, such as Microsoft Entra ID; **Sign-in settings** (password
+  sign-in, anonymous viewing, session lifetimes); and the **Audit log**. **Your
   tokens** (`tokens.own`) holds the signed-in person's own tokens. A new token
   or code is shown once, with a button to copy it.
 
@@ -319,6 +320,14 @@ chooses a password with an invitation or reset code; an invitation link
 carries the code in its fragment, which never reaches a server's logs.
 `js/auth/model.js` holds the checks (mirroring `internal/identity/core`) and
 is tested in Node.
+
+When single sign-on is set up, `login.html` shows a **Sign in with …** button
+for each provider (from `GET /api/v1/sign-in-options`), carrying `next` on to
+`/auth/sign-in/<provider>`. A refused sign-in comes back as `?error=<reason>`,
+which the page explains. With password sign-in off, the password form waits
+behind **Sign in with a password**, for administrators. The admin page's
+**Single sign-on** section adds and edits providers, shows the redirect URI to
+register, and checks a provider's issuer.
 
 The floor plans page shows the signed-in person's menu, with **Sign out**, and
 hides import, edit and review controls from someone without `plans.edit` or

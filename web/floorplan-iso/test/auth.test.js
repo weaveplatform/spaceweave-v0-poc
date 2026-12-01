@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 import {
   safeNext, signInUrl, normaliseCode, checkPassword, strength, checkSignIn, checkSetup, checkAccept, explainAuth,
+  ssoMessage, startHref, SSO_ERRORS,
 } from '../js/auth/model.js';
 import { ApiError, createApi } from '../js/api.js';
 
@@ -100,4 +101,28 @@ test('the floor plans page hides what a person cannot do', async () => {
   for (const id of ['import-open', 'approve', 'retrace', 'send-back', 'edit-layout', 'delete-plan']) {
     assert.match(html, new RegExp(`id="${id}"[^>]*data-needs="plans\\.(edit|review)"`), id);
   }
+});
+
+test('a refused single sign-on is explained', () => {
+  assert.equal(ssoMessage(''), '');
+  assert.equal(ssoMessage('?next=%2Fadmin.html'), '');
+  assert.equal(ssoMessage('?error=no-account'), SSO_ERRORS['no-account']);
+  // A reason this page doesn't know still says something.
+  assert.equal(ssoMessage('?error=something-new'), SSO_ERRORS.failed);
+  for (const reason of ['unavailable', 'expired', 'denied', 'failed', 'no-email', 'domain', 'no-account', 'taken', 'disabled']) {
+    assert.ok(SSO_ERRORS[reason], reason);
+  }
+});
+
+test('a provider button comes back to where sign-in was asked for', () => {
+  assert.equal(startHref('/auth/sign-in/entra', ''), '/auth/sign-in/entra');
+  assert.equal(startHref('/auth/sign-in/entra', '?next=%2Fadmin.html', '#roles'), '/auth/sign-in/entra?next=%2Fadmin.html%23roles');
+  assert.equal(startHref('/auth/sign-in/entra', '?next=https%3A%2F%2Fevil.test'), '/auth/sign-in/entra');
+});
+
+test('the client asks for the sign-in options', async () => {
+  const urls = [];
+  const api = createApi(async (url) => { urls.push(url); return new Response('{"localSignIn":true,"providers":[]}', { status: 200 }); });
+  assert.deepEqual(await api.signInOptions(), { localSignIn: true, providers: [] });
+  assert.match(urls[0], /\/api\/v1\/sign-in-options$/);
 });

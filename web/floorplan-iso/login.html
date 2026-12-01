@@ -17,8 +17,16 @@
   <main class="adm-unlock">
     <div class="adm-card adm-unlock-card">
       <div class="brand"><span class="mark" aria-hidden="true"></span><div><h1>Spaceweave</h1><p>Sign in</p></div></div>
+      <h2 class="auth-title">Sign in</h2>
+      <p id="sso-error" class="auth-error" role="alert" hidden></p>
+      <div id="sso" class="auth-sso" hidden>
+        <div class="auth-sso-buttons"></div>
+        <p class="auth-or"><span>or</span></p>
+      </div>
+      <p id="password-link" class="adm-muted auth-foot" hidden>Administrator?
+        <a href="#password">Sign in with a password</a></p>
       <form id="form" novalidate>
-        <div><h2>Sign in</h2><p class="adm-muted">Use the email address and password you were given.</p></div>
+        <p class="adm-muted">Use the email address and password you were given.</p>
         <label class="adm-field"><span>Email</span>
           <input type="email" name="email" autocomplete="username" required autofocus></label>
         <label class="adm-field"><span>Password</span>

@@ -133,3 +133,7 @@ func (p productResponse) VisitCreateMyTokenResponse(w http.ResponseWriter) error
 func (p productResponse) VisitRevokeMyTokenResponse(w http.ResponseWriter) error {
 	return p.write(w)
 }
+
+func (p productResponse) VisitGetSignInOptionsResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}

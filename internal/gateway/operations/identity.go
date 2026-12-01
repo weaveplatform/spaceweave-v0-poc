@@ -144,6 +144,7 @@ func settingsOf(in idapi.Settings) operator.AccessSettings {
 		AnonymousViewing:   in.AnonymousViewing,
 		SessionIdleMinutes: int(in.SessionIdle / time.Minute),
 		SessionMaxHours:    int(in.SessionMax / time.Hour),
+		LocalSignIn:        in.LocalSignIn,
 		Version:            in.Version,
 	}
 }
@@ -175,10 +176,21 @@ func (s *Server) UpdateAccessSettings(
 	if err := decodeStrict(ctx, &in); err != nil {
 		return nil, err
 	}
+	// Left out, password sign-in stays as it is, so a client that doesn't
+	// know the setting can't turn it on or off by accident.
+	local := in.LocalSignIn
+	if local == nil {
+		current, err := s.Identity.Settings(ctx)
+		if err != nil {
+			return nil, identityFailure(err)
+		}
+		local = &current.LocalSignIn
+	}
 	set, err := s.Identity.UpdateSettings(ctx, req.Params.BasedOn, idapi.Settings{
 		AnonymousViewing: in.AnonymousViewing,
 		SessionIdle:      time.Duration(in.SessionIdleMinutes) * time.Minute,
 		SessionMax:       time.Duration(in.SessionMaxHours) * time.Hour,
+		LocalSignIn:      *local,
 	})
 	if err != nil {
 		return nil, identityFailure(err)

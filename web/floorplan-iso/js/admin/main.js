@@ -23,6 +23,8 @@ import {
   checkOrganisation, checkSite, checkBuilding, checkFloor, siteInput, explain,
   can, initials, sectionsFor, homeFor, checkInvite, checkRole, checkToken, tokenInput, checkSettings,
   tokenState, USER_TONES, roleNames, MAX_EMAIL, MAX_ROLE_NAME, MAX_DESCRIPTION, MAX_TOKEN_NAME, MAX_TOKEN_DAYS,
+  checkProvider, providerInput, providerState, CALLBACK_PATH, ENTRA_ISSUER,
+  MAX_PROVIDER_NAME, MAX_ISSUER, MAX_CLIENT_ID, MAX_CLIENT_SECRET, MAX_GROUP,
 } from './model.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -203,6 +205,7 @@ async function loadSection() {
   if (id === 'users') await Promise.all([state.client.users({ q: a.query, status: a.status, count: 200 }).then((p) => { a.users = p; }), roles()]);
   else if (id === 'roles') await roles();
   else if (id === 'api-tokens') await Promise.all([state.client.applicationTokens().then((t) => { a.tokens = t.tokens; }), roles()]);
+  else if (id === 'sso') await Promise.all([state.client.providers().then((p) => { a.providers = p.providers; }), roles()]);
   else if (id === 'sign-in') a.settings = await state.client.accessSettings();
   else if (id === 'audit') {
     // The log names people by id; their names make it readable.
@@ -243,7 +246,7 @@ async function run(change, done) {
 // ---- routing
 
 const PLACE_PAGES = new Set(['overview', 'organisation', 'plans']);
-const ACCESS_PAGES = new Set(['users', 'roles', 'api-tokens', 'sign-in', 'audit', 'tokens']);
+const ACCESS_PAGES = new Set(['users', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit', 'tokens']);
 
 function readRoute() {
   const [id = '', tab = ''] = decodeURIComponent(location.hash.slice(1)).split('/');
@@ -283,7 +286,7 @@ window.addEventListener('hashchange', async () => {
 
 const ACCESS_VIEWS = {
   users: () => usersPage(), roles: () => rolesPage(), 'api-tokens': () => appTokensPage(),
-  'sign-in': () => signInPage(), audit: () => auditPage(), tokens: () => myTokensPage(),
+  sso: () => ssoPage(), 'sign-in': () => signInPage(), audit: () => auditPage(), tokens: () => myTokensPage(),
 };
 
 function render() {
@@ -355,6 +358,7 @@ function renderNav() {
     allowed.has('users') && item('users', 'People', 'users'),
     allowed.has('roles') && item('roles', 'Roles', 'shield'),
     allowed.has('api-tokens') && item('api-tokens', 'API tokens', 'key'),
+    allowed.has('sso') && item('sso', 'Single sign-on', 'signIn'),
     allowed.has('sign-in') && item('sign-in', 'Sign-in settings', 'lock'),
     allowed.has('audit') && item('audit', 'Audit log', 'history'),
     (allowed.has('organisation') || allowed.has('tokens')) && h('p', { class: 'adm-nav-label', text: 'Settings' }),
@@ -1066,10 +1070,10 @@ function capabilityChoices(name, checked = []) {
       h('span', {}, h('code', { text: c.id }), h('small', { text: c.description })))));
 }
 
-function roleChoices(checked = []) {
-  return h('fieldset', { class: 'adm-checks' }, h('legend', { text: 'Roles' }),
+function roleChoices(checked = [], { name = 'roles', legend = 'Roles' } = {}) {
+  return h('fieldset', { class: 'adm-checks' }, h('legend', { text: legend }),
     (state.access.roles?.roles ?? []).map((r) => h('label', { class: 'adm-check' },
-      h('input', { type: 'checkbox', name: 'roles', value: r.id, checked: checked.includes(r.id) ? true : null }),
+      h('input', { type: 'checkbox', name, value: r.id, checked: checked.includes(r.id) ? true : null }),
       h('span', {}, h('strong', { text: r.name, style: 'font-weight:500' }), r.description ? h('small', { text: r.description }) : null))));
 }
 
@@ -1294,16 +1298,167 @@ function myTokensPage() {
   };
 }
 
+// Single sign-on
+
+/** A read-only value with a button that copies it. */
+function copyRow(value, label) {
+  const shown = h('input', { type: 'text', readonly: true, value, class: 'adm-secret', 'aria-label': label, spellcheck: 'false' });
+  return h('div', { class: 'adm-secret-row' }, shown, btn('Copy', {
+    icon: 'copy', onclick: async () => {
+      try {
+        await navigator.clipboard.writeText(value);
+        toast(`${label} copied.`);
+      } catch {
+        shown.select();
+      }
+    },
+  }));
+}
+
+/** A provider as the API takes it back, with changes. */
+const asInput = (p, change = {}) => ({
+  name: p.name, issuer: p.issuer, clientId: p.clientId, scopes: p.scopes, claims: p.claims, domains: p.domains,
+  createUsers: p.createUsers, linkByEmail: p.linkByEmail, defaultRoles: p.defaultRoles, groupRoles: p.groupRoles,
+  enabled: p.enabled, ...change,
+});
+
+async function checkConnection(p) {
+  try {
+    const c = await state.client.checkProvider(p.id);
+    toast(c.ok ? `${p.name} answered, and its settings check out.` : `${p.name}: ${c.problems[0]}`, !c.ok);
+  } catch (err) {
+    toast(explain(err).message, true);
+  }
+}
+
+function ssoPage() {
+  const list = state.access.providers ?? [];
+  const roles = state.access.roles?.roles ?? [];
+  const add = btn('Add provider', { kind: 'primary', icon: 'plus', onclick: () => providerDialog() });
+  const yes = (b) => (b ? 'Yes' : 'No');
+  const cards = list.map((p) => {
+    const st = providerState(p);
+    return card({
+      title: p.name, icon: 'signIn',
+      actions: [badge(st.label, st.tone), moreMenu([
+        { label: 'Edit', icon: 'pencil', onclick: () => providerDialog(p) },
+        { label: 'Check connection', icon: 'check', onclick: () => checkConnection(p) },
+        {
+          label: p.enabled ? 'Turn off' : 'Turn on', icon: 'signIn',
+          onclick: () => run(() => state.client.updateProvider(p.id, p.version, asInput(p, { enabled: !p.enabled })),
+            `${p.name} is ${p.enabled ? 'off' : 'on'}.`),
+        },
+        {
+          label: 'Remove', icon: 'trash', danger: true,
+          onclick: () => confirmDialog(p.name, 'provider', () => run(() => state.client.deleteProvider(p.id, p.version), `${p.name} is removed.`),
+            null, 'People who signed in through it keep their accounts, but can\'t sign in this way again. This can\'t be undone.', 'Remove'),
+        },
+      ])],
+    }, h('dl', { class: 'adm-provider-meta' },
+      h('dt', { text: 'Issuer' }), h('dd', {}, h('code', { text: p.issuer })),
+      h('dt', { text: 'Client ID' }), h('dd', {}, h('code', { text: p.clientId })),
+      h('dt', { text: 'Client secret' }), h('dd', { text: p.secretSet ? 'Stored' : 'None (public client)' }),
+      h('dt', { text: 'New people' }), h('dd', { text: p.createUsers ? 'Get an account when they first sign in' : 'Must be invited first' }),
+      h('dt', { text: 'Match by email' }), h('dd', { text: yes(p.linkByEmail) }),
+      h('dt', { text: 'Email domains' }), h('dd', { text: p.domains.length ? p.domains.join(', ') : 'Any' }),
+      h('dt', { text: 'Everyone gets' }), h('dd', {}, p.defaultRoles.length ? chips(roleNames(p.defaultRoles, roles)) : 'No role'),
+      h('dt', { text: 'By group' }), h('dd', { text: p.groupRoles.length
+        ? p.groupRoles.map((g) => `${g.group} → ${roleNames([g.role], roles)[0]}`).join('; ') : 'None' })));
+  });
+  return {
+    title: 'Single sign-on', actions: list.length ? [add] : [],
+    body: [h('p', { class: 'adm-muted adm-lead', text: 'Let people sign in with their organisation account, such as Microsoft Entra ID, instead of a password here. Their roles can follow the groups they are in.' }),
+      card({ title: 'Redirect URI', icon: 'info' },
+        h('p', { class: 'adm-muted', style: 'margin:0', text: 'Register this as a Web redirect URI with your provider. In Microsoft Entra ID: App registrations, your app, Authentication, Add a platform, Web.' }),
+        copyRow(`${location.origin}${CALLBACK_PATH}`, 'Redirect URI')),
+      ...(cards.length ? cards : [card({}, empty({
+        icon: 'signIn', title: 'No single sign-on yet', bare: true, actions: [btn('Add provider', { kind: 'primary', icon: 'plus', onclick: () => providerDialog() })],
+        text: 'Add your organisation\'s OpenID Connect provider, such as Microsoft Entra ID, and people can sign in with their work account.',
+      }))])],
+  };
+}
+
+/** One group-to-role row of the provider form. */
+function mappingRow(group = '', role = '') {
+  const roles = state.access.roles?.roles ?? [];
+  const row = h('div', { class: 'adm-mapping' },
+    h('input', { name: 'groups', value: group, type: 'text', autocomplete: 'off', placeholder: 'Group object ID', 'aria-label': 'Group', maxlength: MAX_GROUP }),
+    h('select', { name: 'groupRoles', class: 'adm-select', 'aria-label': 'Role' },
+      h('option', { value: '', text: 'Choose a role' }),
+      roles.map((r) => h('option', { value: r.id, text: r.name, selected: r.id === role ? true : null }))),
+    h('button', { type: 'button', class: 'adm-icon-btn', 'aria-label': 'Remove mapping', onclick: () => row.remove() }, icon('close', { size: 16 })));
+  return row;
+}
+
+const checkbox = (name, on, label, hint) => h('label', { class: 'adm-check' },
+  h('input', { type: 'checkbox', name, checked: on ? true : null }),
+  h('span', {}, label, hint ? h('small', { class: 'hint', text: hint }) : null));
+
+function providerDialog(p) {
+  const others = (state.access.providers ?? []).filter((o) => o.id !== p?.id);
+  const rows = h('div', { class: 'adm-mappings' }, (p?.groupRoles ?? []).map((g) => mappingRow(g.group, g.role)));
+  const claims = p?.claims ?? {};
+  dialog({
+    title: p ? `Edit ${p.name}` : 'Add a provider', submit: p ? 'Save provider' : 'Add provider',
+    body: [
+      p ? null : h('p', { class: 'adm-muted', text: 'For Microsoft Entra ID, register an application for this server, then copy its details here.' }),
+      field('Name', input('name', p?.name ?? 'Microsoft', { required: true, maxlength: MAX_PROVIDER_NAME }), { hint: 'The button says "Sign in with" this name.' }),
+      field('Issuer URL', input('issuer', p?.issuer ?? '', { required: true, maxlength: MAX_ISSUER, placeholder: ENTRA_ISSUER, spellcheck: 'false' }),
+        { hint: 'For Microsoft Entra ID, put your Directory (tenant) ID in place of <tenant-id>.' }),
+      field('Client ID', input('clientId', p?.clientId ?? '', { required: true, maxlength: MAX_CLIENT_ID, spellcheck: 'false' }),
+        { hint: 'The Application (client) ID.' }),
+      field('Client secret', input('clientSecret', '', {
+        type: 'password', autocomplete: 'new-password', maxlength: MAX_CLIENT_SECRET,
+        placeholder: p?.secretSet ? 'Stored; leave blank to keep it' : '',
+      }), { optional: Boolean(p?.secretSet), hint: 'The secret\'s Value, from Certificates & secrets. It is never shown again.' }),
+      h('fieldset', { class: 'adm-checks' }, h('legend', { text: 'Who can sign in' }),
+        checkbox('enabled', p ? p.enabled : true, 'Show it on the sign-in page'),
+        checkbox('createUsers', p ? p.createUsers : true, 'Make an account for anyone it signs in',
+          'Otherwise only people already invited here can sign in. In Entra, you can limit who may use the app under Enterprise applications.'),
+        checkbox('linkByEmail', p?.linkByEmail, 'Sign people in to the account that already has their email address',
+          'Only for your own organisation\'s provider: anyone who can get an account there with someone\'s address could otherwise sign in as them.')),
+      field('Email domains', input('domains', (p?.domains ?? []).join(', '), { placeholder: 'example.com' }),
+        { optional: true, hint: 'Only these domains may sign in. Leave blank for any.' }),
+      roleChoices(p?.defaultRoles ?? ['viewer'], { name: 'defaultRoles', legend: 'Everyone who signs in gets' }),
+      h('fieldset', { class: 'adm-checks' }, h('legend', { text: 'Roles by group' }),
+        h('small', { class: 'hint', text: 'In Entra, add a groups claim (Token configuration, Add groups claim, Security groups) and use each group\'s Object ID. Roles are worked out again at every sign-in.' }),
+        rows, h('div', {}, btn('Add mapping', { small: true, icon: 'plus', onclick: () => rows.append(mappingRow()) }))),
+      h('details', {}, h('summary', { text: 'Advanced' }),
+        h('div', { class: 'adm-form' },
+          field('Scopes', input('scopes', (p?.scopes ?? []).join(' '), { placeholder: 'openid profile email' }), { optional: true }),
+          h('div', { class: 'adm-row' },
+            field('Email claim', input('emailClaim', claims.email ?? '', { placeholder: 'email' }), { optional: true }),
+            field('Name claim', input('nameClaim', claims.name ?? '', { placeholder: 'name' }), { optional: true })),
+          field('Groups claim', input('groupsClaim', claims.groups ?? '', { placeholder: 'groups' }), { optional: true }))),
+    ],
+    onSubmit: async (v, form) => {
+      const data = new FormData(form);
+      const values = { ...v, defaultRoles: data.getAll('defaultRoles'), groups: data.getAll('groups'), groupRoles: data.getAll('groupRoles') };
+      const found = checkProvider(values, others);
+      if (!p && !values.clientSecret) found.push('enter the client secret');
+      if (found.length) return found;
+      const body = providerInput(values);
+      const saved = await run(() => (p ? state.client.updateProvider(p.id, p.version, body) : state.client.createProvider(body)), `${body.name} is saved.`);
+      if (!saved) return false;
+      if (!p) setTimeout(() => checkConnection(saved), 0);
+      return [];
+    },
+  });
+}
+
 // Sign-in settings
 
 function signInPage() {
   const s = state.access.settings;
   if (!s) return { title: 'Sign-in settings', body: [] };
-  const anon = h('label', { class: 'adm-check' }, h('input', { type: 'checkbox', name: 'anonymousViewing', checked: s.anonymousViewing ? true : null }),
-    h('span', {}, 'Let anyone view floor plans without signing in', h('small', { class: 'hint', text: 'They can look, but not import, edit or review. Administration still needs sign-in.' })));
+  const anon = checkbox('anonymousViewing', s.anonymousViewing, 'Let anyone view floor plans without signing in',
+    'They can look, but not import, edit or review. Administration still needs sign-in.');
+  const local = checkbox('localSignIn', s.localSignIn, 'Let people sign in with a password',
+    'Turned off, only administrators can, so you can always get back in. Needs single sign-on to be on first.');
   return {
     title: 'Sign-in settings',
-    body: [h('div', { class: 'adm-narrow' }, editCard('Sessions and viewing', [
+    body: [h('div', { class: 'adm-narrow' }, editCard('Signing in', [
+      local,
       anon,
       h('div', { class: 'adm-row' },
         field('Sign out when idle for (minutes)', input('sessionIdleMinutes', s.sessionIdleMinutes, { type: 'number', min: 5, step: 1, required: true })),
@@ -1311,7 +1466,8 @@ function signInPage() {
     ], {
       check: checkSettings,
       send: (v) => state.client.updateAccessSettings(s.version, {
-        anonymousViewing: v.anonymousViewing === 'on', sessionIdleMinutes: Number(v.sessionIdleMinutes), sessionMaxHours: Number(v.sessionMaxHours),
+        anonymousViewing: v.anonymousViewing === 'on', localSignIn: v.localSignIn === 'on',
+        sessionIdleMinutes: Number(v.sessionIdleMinutes), sessionMaxHours: Number(v.sessionMaxHours),
       }),
       done: 'The sign-in settings are saved. New sessions use them.',
     }))],

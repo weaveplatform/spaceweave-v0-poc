@@ -50,7 +50,7 @@ const (
 
 // DefaultSettings are the sign-in rules of a new installation.
 func DefaultSettings() api.Settings {
-	return api.Settings{SessionIdle: DefaultSessionIdle, SessionMax: DefaultSessionMax}
+	return api.Settings{SessionIdle: DefaultSessionIdle, SessionMax: DefaultSessionMax, LocalSignIn: true}
 }
 
 // BuiltInRoles are the roles every installation has. They can't be changed,
