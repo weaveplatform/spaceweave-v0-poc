@@ -252,9 +252,9 @@ func TestListingErrorsAreLogged(t *testing.T) {
 	}
 	stop := start(t, w)
 	eventually(t, "the inbox", func() bool { _, err := os.Stat(dir); return err == nil })
-	if err := os.Remove(dir); err != nil {
-		t.Fatal(err)
-	}
+	// Each rescan opens the folder to list it, and Windows won't remove a
+	// folder that is open, so a removal landing mid-rescan is retried.
+	eventually(t, "the inbox removed", func() bool { return os.Remove(dir) == nil })
 	eventually(t, "a logged listing error", func() bool { return logs.has("list folder") })
 	stop()
 }
