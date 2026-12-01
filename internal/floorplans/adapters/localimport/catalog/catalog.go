@@ -123,7 +123,7 @@ func (s *Store) PlanDir(id string) string { return filepath.Join(s.Dir, id) }
 
 // Load reads the catalogue; a missing file is an empty catalogue.
 func (s *Store) Load() (*Catalog, error) {
-	b, err := os.ReadFile(s.path())
+	b, err := readFile(s.path())
 	if errors.Is(err, fs.ErrNotExist) {
 		return &Catalog{Version: 1, Plans: []Entry{}}, nil
 	}
@@ -433,7 +433,7 @@ func WriteFile(path string, data []byte) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
+	if err := rename(tmp.Name(), path); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
