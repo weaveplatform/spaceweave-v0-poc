@@ -287,6 +287,16 @@ are collapsed until needed.
 - Use Tab and Enter/Space for room and desk selection, arrow keys for workspace
   tabs, and Escape to close Import without clearing the model selection.
 
+## Admin page
+
+`admin.html` is where an administrator lays out the organisation's sites,
+buildings and floors and puts floor plans on the floors. It writes through the
+operator API, so it asks for `SPACEWEAVE_OPERATOR_TOKEN` and keeps it in
+`sessionStorage` (this tab only; **Lock** forgets it). Plans are listed and
+imported through the product API as on the main page. `js/admin/model.js` holds
+the state and the form checks (mirroring `internal/workplace/core`) and is
+tested in Node; `js/admin/main.js` is the DOM wiring.
+
 ## Theme and brand
 
 The ◐ button in the masthead picks the page's theme: **Auto** follows the
