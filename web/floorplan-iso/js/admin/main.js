@@ -2,22 +2,27 @@
 // floor plans on each floor. Changes go to the operator API with the token
 // the admin unlocked the page with; plans are read and imported through the
 // product API, as the workbench does.
+//
+// The address says what is shown: #overview, #organisation, #plans, or a
+// place's id, each optionally followed by /tab.
 import { createApi } from '../api.js';
 import { acceptAttr, checkFile } from '../formats.js';
 import { createThemePicker } from '../brand/picker.js';
 import { BUILTIN_THEMES } from '../brand/tokens.js';
 import { applyIdentity, identityView, loadBrand, themesFor } from '../brand/identity.js';
 import { createAdminClient } from './client.js';
+import { icon } from './icons.js';
 import {
-  TOKEN_KEY, MAX_NAME, MAX_ADDRESS, MIN_ORDINAL, MAX_ORDINAL,
-  indexPlaces, trail, floorsOfPlans, unassigned, revisions, nextOrdinal,
+  TOKEN_KEY, MAX_NAME, MAX_ADDRESS, MIN_ORDINAL, MAX_ORDINAL, STATUS_GROUPS, SITE_STEPS,
+  indexPlaces, trail, floorsOfPlans, unassigned, revisions, nextOrdinal, statusGroup, placePath,
+  summarise, searchPlaces, planFacets, filterPlans, checkSiteStep,
   checkOrganisation, checkSite, checkBuilding, checkFloor, siteInput, explain,
 } from './model.js';
 
 const $ = (sel) => document.querySelector(sel);
 const api = createApi();
-const PLANS = 'plans'; // the tree item for every plan, assigned or not
 const WORKING = new Set(['queued', 'converting', 'tracing']);
+const KIND_ICON = { site: 'site', building: 'building', floor: 'floor' };
 
 const state = {
   client: null,
@@ -25,8 +30,9 @@ const state = {
   index: new Map(),
   plans: [],
   info: null,
-  selected: location.hash.slice(1) || null,
-  confirming: null, // the id whose delete is being confirmed
+  route: { id: 'overview', tab: '' },
+  filters: { query: '', groups: new Set(), placement: new Set() },
+  placesOpen: true,
   poll: 0,
 };
 
@@ -36,15 +42,18 @@ const themePicker = createThemePicker({ button: $('#appearance-open'), menu: $('
 loadBrand().then((brand) => {
   if (!brand) return;
   const view = identityView(brand);
-  applyIdentity(document, view);
-  // The identity's tagline describes the product; this page is its admin.
-  const tagline = document.querySelector('.masthead .brand p');
-  if (tagline) tagline.textContent = 'Administration';
+  for (const block of document.querySelectorAll('.admin .brand')) {
+    applyIdentity(document, view, block);
+    // The identity's tagline describes the product; this page is its admin.
+    const tagline = block.querySelector('p');
+    tagline.hidden = false;
+    tagline.textContent = block.closest('.adm-side') ? (state.places?.organisation.name ?? 'Administration') : 'Administration';
+  }
   document.title = `${view.name} · Admin`;
   themePicker.setThemes(themesFor(brand));
 });
 
-// ---- small DOM helper
+// ---- DOM helpers
 
 function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -58,14 +67,52 @@ function h(tag, attrs = {}, ...children) {
   return el;
 }
 
-const field = (label, input, hint) => h('label', { class: 'field' }, h('span', { text: label }), input, hint && h('small', { class: 'hint', text: hint }));
+/** A button: kind is primary, danger, ghost-danger or plain; with an icon in front. */
+function btn(label, { kind = '', icon: name, onclick, type = 'button', small = false, disabled = false, title } = {}) {
+  return h('button', {
+    type, onclick, disabled, title,
+    class: ['adm-btn', kind && `adm-btn-${kind}`, small && 'adm-btn-sm'].filter(Boolean).join(' '),
+  }, name ? icon(name, { size: small ? 14 : 16 }) : null, label);
+}
 
-// ---- status line
+const linkBtn = (label, href, name) => h('a', { class: 'adm-btn', href }, name ? icon(name, { size: 16 }) : null, label);
 
-function say(message, error = false) {
-  const el = $('#admin-status');
-  el.textContent = message;
-  el.classList.toggle('error', error);
+function card({ title, icon: name, actions = [], cls = '' }, ...body) {
+  return h('section', { class: `adm-card ${cls}`.trim() },
+    title ? h('header', { class: 'adm-card-head' }, h('h2', {}, name ? icon(name, { size: 18 }) : null, title), actions) : null,
+    h('div', { class: 'adm-card-body' }, body));
+}
+
+function empty({ icon: name, title, text, actions = [], bare = false }) {
+  return h('div', { class: `adm-empty${bare ? ' bare' : ''}` },
+    h('span', { class: 'adm-empty-icon' }, icon(name, { size: 26 })),
+    h('h3', { text: title }), text ? h('p', { text }) : null,
+    actions.length ? h('div', { class: 'adm-actions' }, actions) : null);
+}
+
+function statusOf(status) {
+  const group = STATUS_GROUPS.find((g) => g.statuses.includes(status));
+  const word = status ? status[0].toUpperCase() + status.slice(1) : 'Deleted';
+  return { label: group && group.id !== 'working' ? group.label : word, tone: group?.tone ?? '' };
+}
+
+function statusBadge(status) {
+  const { label, tone } = statusOf(status);
+  return h('span', { class: 'adm-badge' }, h('span', { class: `dot ${tone}` }), label);
+}
+
+const when = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
+const plural = (n, noun) => (n === 1 ? `1 ${noun}` : `${n} ${noun}s`);
+const planTitle = (p) => p?.title || p?.id || '';
+const openPlan = (id) => `./?plan=${encodeURIComponent(id)}`;
+
+// ---- toasts
+
+function toast(message, error = false) {
+  if (!message) return;
+  const el = h('div', { class: `adm-toast${error ? ' error' : ''}` }, icon(error ? 'info' : 'check', { size: 16 }), h('span', { text: message }));
+  $('#toasts').append(el);
+  setTimeout(() => el.remove(), error ? 9000 : 4500);
 }
 
 // ---- unlock
@@ -74,12 +121,10 @@ function lock(message = '') {
   sessionStorage.removeItem(TOKEN_KEY);
   state.client = null;
   clearTimeout(state.poll);
-  $('#unlock').hidden = false;
-  $('#tree').hidden = true;
-  $('#detail').hidden = true;
-  $('#lock').hidden = true;
+  closeDialog();
+  $('#shell').hidden = true;
+  $('#unlock-screen').hidden = false;
   $('#unlock-status').textContent = message;
-  $('#unlock-status').classList.toggle('error', Boolean(message));
   $('#token').value = '';
   $('#token').focus();
 }
@@ -93,11 +138,8 @@ async function unlock(token) {
     return;
   }
   sessionStorage.setItem(TOKEN_KEY, token);
-  $('#unlock').hidden = true;
-  $('#tree').hidden = false;
-  $('#detail').hidden = false;
-  $('#lock').hidden = false;
-  say('');
+  $('#unlock-screen').hidden = true;
+  $('#shell').hidden = false;
 }
 
 $('#unlock').addEventListener('submit', (e) => {
@@ -133,11 +175,7 @@ async function refresh() {
   state.index = indexPlaces(places);
   state.plans = plans;
   state.info = info;
-  if (!state.selected || (state.selected !== PLANS && !state.index.has(state.selected))) {
-    // Gone (just deleted, or a stale link): back to the organisation.
-    state.selected = places.organisation.id;
-    history.replaceState(null, '', `#${state.selected}`);
-  }
+  readRoute();
   render();
   schedulePoll();
 }
@@ -153,133 +191,302 @@ function schedulePoll() {
   }, 3000);
 }
 
-// run sends one change, then reloads and says how it went.
+/** run sends one change, reloads, and says how it went; null when it failed. */
 async function run(change, done) {
-  say('Saving…');
   try {
     const result = await change();
-    state.confirming = null;
     await refresh();
-    say(typeof done === 'function' ? done(result) : done);
-    return result;
+    toast(typeof done === 'function' ? done(result) : done);
+    return result ?? true;
   } catch (err) {
     const { message, relock, reload } = explain(err);
-    if (relock) return lock(message);
+    if (relock) {
+      lock(message);
+      return null;
+    }
     if (reload) await refresh().catch(() => {});
-    say(message, true);
+    toast(message, true);
     return null;
   }
 }
 
-function select(id) {
-  state.selected = id;
-  state.confirming = null;
-  history.replaceState(null, '', `#${id}`);
-  render();
-  say('');
+// ---- routing
+
+const PAGES = new Set(['overview', 'organisation', 'plans']);
+
+function readRoute() {
+  const [id = '', tab = ''] = decodeURIComponent(location.hash.slice(1)).split('/');
+  let target = id || 'overview';
+  if (state.places && target === state.places.organisation.id) target = 'organisation';
+  if (!PAGES.has(target) && !state.index.has(target)) {
+    // Gone (just deleted, or a stale link): back to the overview.
+    target = 'overview';
+    history.replaceState(null, '', '#overview');
+  }
+  state.route = { id: target, tab };
+}
+
+function go(id, tab = '') {
+  const hash = `#${id}${tab ? `/${tab}` : ''}`;
+  if (location.hash === hash) render();
+  else location.hash = hash;
 }
 
 window.addEventListener('hashchange', () => {
-  const id = location.hash.slice(1);
-  if (id && id !== state.selected && (id === PLANS || state.index.has(id))) select(id);
+  if (!state.client) return;
+  readRoute();
+  render();
+  $('#page').scrollTop = 0;
 });
 
-// ---- tree
+// ---- render
 
 function render() {
-  renderTree();
-  renderDetail();
+  if (!state.places) return;
+  $('#account-org').textContent = state.places.organisation.name;
+  const sideOrg = $('#side-org');
+  if (sideOrg) sideOrg.textContent = state.places.organisation.name;
+  renderNav();
+  const { id } = state.route;
+  const view = id === 'overview' ? overviewPage()
+    : id === 'organisation' ? organisationPage()
+      : id === 'plans' ? plansPage()
+        : { site: sitePage, building: buildingPage, floor: floorPage }[state.index.get(id).kind](state.index.get(id).record);
+  paint(view);
 }
 
-function renderTree() {
-  const item = (id, label, kind, children = []) => h('li', {},
-    h('button', {
-      type: 'button', class: `tree-item tree-${kind}`, 'aria-current': state.selected === id ? 'true' : null,
-      onclick: () => select(id),
-    }, label),
+/** paint puts a page description on the page: header, tabs and body. */
+function paint({ title, crumbs = [], actions = [], tabs = [], tab, body, split = false }) {
+  $('#page-title').textContent = title;
+  $('#crumbs').replaceChildren(...crumbs.flatMap(([label, href], i) => [
+    i ? icon('chevronRight', { size: 12 }) : null, h('a', { href, text: label })]).filter(Boolean));
+  $('#page-actions').replaceChildren(...actions);
+  const strip = $('#page-tabs');
+  strip.hidden = tabs.length === 0;
+  strip.replaceChildren(...tabs.map(([id, label]) => h('button', {
+    type: 'button', role: 'tab', class: 'adm-tab', 'aria-selected': String(id === tab),
+    onclick: () => go(state.route.id, id),
+  }, label)));
+  const page = $('#page');
+  page.classList.toggle('split', split);
+  page.replaceChildren(...body);
+}
+
+function pickTab(tabs) {
+  return tabs.some(([id]) => id === state.route.tab) ? state.route.tab : tabs[0][0];
+}
+
+// ---- sidebar
+
+function renderNav() {
+  const { id } = state.route;
+  const current = (target) => (id === target ? 'page' : null);
+  const item = (target, label, name, extra) => h('a', { class: 'adm-nav-item', href: `#${target}`, 'aria-current': current(target) },
+    icon(name, { size: 18 }), h('span', { class: 'name', text: label }), extra);
+  const leaf = (node, children = []) => h('li', {},
+    h('a', { class: 'adm-nav-item', href: `#${node.id}`, 'aria-current': current(node.id), title: node.name },
+      icon(KIND_ICON[node.kind], { size: 15 }), h('span', { class: 'name', text: node.name }),
+      node.kind === 'floor' ? h('span', { class: `dot ${node.current ? 'ok' : 'hollow'}`, title: node.current ? 'Has a current floor plan' : 'No current floor plan' }) : null),
     children.length ? h('ul', {}, children) : null);
-  const org = state.places.organisation;
-  const sites = (state.places.sites ?? []).map((s) => item(s.id, s.name, 'site',
-    (s.buildings ?? []).map((b) => item(b.id, b.name, 'building',
-      (b.floors ?? []).map((f) => item(f.id, f.name, 'floor'))))));
+  const tree = h('ul', { class: 'adm-tree' },
+    (state.places.sites ?? []).map((s) => leaf({ ...s, kind: 'site' },
+      (s.buildings ?? []).map((b) => leaf({ ...b, kind: 'building' },
+        (b.floors ?? []).map((f) => leaf({ ...f, kind: 'floor' })))))),
+    h('li', {}, h('button', { type: 'button', class: 'adm-nav-item adm-tree-add', onclick: createSiteWizard },
+      icon('plus', { size: 15 }), h('span', { class: 'name', text: 'Create site' }))));
+  const group = h('div', { class: 'adm-nav-group', 'data-open': String(state.placesOpen) },
+    h('button', {
+      type: 'button', 'aria-expanded': String(state.placesOpen),
+      onclick: () => { state.placesOpen = !state.placesOpen; renderNav(); },
+    }, icon('places', { size: 18 }), 'Places', icon('chevronDown', { size: 16 })), tree);
   const loose = unassigned(state.plans, state.index).length;
-  $('#tree').replaceChildren(h('ul', { class: 'tree' },
-    item(org.id, org.name, 'organisation', sites),
-    item(PLANS, loose ? `Floor plans (${loose} unassigned)` : 'Floor plans', 'plans')));
+  $('#side-nav').replaceChildren(
+    item('overview', 'Overview', 'overview'),
+    group,
+    item('plans', 'Floor plans', 'plans', loose ? h('span', { class: 'adm-count attention', title: `${loose} not on a floor`, text: String(loose) }) : null),
+    h('p', { class: 'adm-nav-label', text: 'Settings' }),
+    item('organisation', 'Organisation', 'organisation'));
 }
 
-// ---- detail
-
-function renderDetail() {
-  const detail = $('#detail');
-  if (state.selected === PLANS) return detail.replaceChildren(...plansView());
-  const node = state.index.get(state.selected);
-  const crumbs = trail(state.index, state.selected).slice(0, -1)
-    .map((n) => h('a', { href: `#${n.record.id}`, text: n.record.name }));
-  const head = h('header', { class: 'detail-head' },
-    crumbs.length ? h('nav', { class: 'crumbs', 'aria-label': 'Where' }, crumbs.flatMap((c, i) => (i ? [' › ', c] : [c]))) : null,
-    h('h2', { id: 'detail-title', text: node.record.name }),
-    h('p', { class: 'hint', text: { organisation: 'Organisation', site: 'Site', building: 'Building', floor: 'Floor' }[node.kind] }));
-  const views = { organisation: organisationView, site: siteView, building: buildingView, floor: floorView };
-  detail.replaceChildren(head, ...views[node.kind](node.record));
-}
-
-// form builds a form whose submit checks the values, then sends them.
-function form(fields, { submit, check, send, done }) {
-  const problems = h('ul', { class: 'problems', role: 'alert' });
-  const el = h('form', { class: 'admin-form', novalidate: true }, fields, problems,
-    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'primary', text: submit })));
-  el.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const values = Object.fromEntries(new FormData(el));
-    const found = check(values);
-    problems.replaceChildren(...found.map((p) => h('li', { text: p })));
-    if (found.length === 0) await run(() => send(values), done);
+// The place search: type to filter, arrows to move, Enter to open.
+(function placeSearch() {
+  const input = $('#place-search');
+  const list = $('#search-results');
+  $('#search-icon').replaceWith(icon('search', { size: 16 }));
+  let results = [];
+  let active = 0;
+  const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); };
+  const show = () => {
+    const q = input.value;
+    results = searchPlaces(state.index, q);
+    active = Math.min(active, Math.max(0, results.length - 1));
+    if (!q.trim()) return close();
+    list.replaceChildren(...(results.length ? results.map((r, i) => h('li', {
+      role: 'option', 'aria-selected': String(i === active),
+      onmousedown: (e) => { e.preventDefault(); choose(i); },
+    }, icon(KIND_ICON[r.kind], { size: 16 }), h('span', { text: r.name }), h('small', { text: r.path || 'Site' })))
+      : [h('li', { class: 'empty', text: 'No places match.' })]));
+    list.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+  };
+  const choose = (i) => {
+    const r = results[i];
+    if (!r) return;
+    input.value = '';
+    close();
+    go(r.id);
+  };
+  input.addEventListener('input', () => { active = 0; show(); });
+  input.addEventListener('blur', close);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      active = (active + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % Math.max(1, results.length);
+      show();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      choose(active);
+    } else if (e.key === 'Escape') {
+      input.value = '';
+      close();
+    }
   });
-  return el;
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !$('#shell').hidden) {
+      e.preventDefault();
+      input.focus();
+      input.select();
+    }
+  });
+}());
+
+// Menus: a button that opens a panel, closed by a click elsewhere or Escape.
+// One menu is open at a time, so one pair of document listeners serves all
+// of them however often the page is drawn again.
+let openMenu = null;
+function closeMenu() {
+  if (!openMenu) return;
+  openMenu.panel.hidden = true;
+  openMenu.button.setAttribute('aria-expanded', 'false');
+  openMenu = null;
+}
+document.addEventListener('click', (e) => { if (openMenu && !openMenu.panel.contains(e.target)) closeMenu(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+function menu(button, panel) {
+  button.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const wasOpen = openMenu?.panel === panel;
+    closeMenu();
+    if (wasOpen) return;
+    panel.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
+    openMenu = { button, panel };
+  });
+  panel.addEventListener('click', () => closeMenu());
+}
+menu($('#account-open'), $('#account-menu'));
+for (const el of document.querySelectorAll('[data-icon]')) el.replaceWith(icon(el.dataset.icon, { size: 18 }));
+
+/** A "more" button whose menu holds actions such as Delete. */
+function moreMenu(items) {
+  const button = h('button', { type: 'button', class: 'adm-btn', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-label': 'More actions', title: 'More actions' }, icon('more', { size: 18 }));
+  const panel = h('div', { class: 'adm-menu adm-menu-down', role: 'menu', hidden: true },
+    items.map(({ label, onclick, danger, icon: name }) => h('button', { type: 'button', role: 'menuitem', class: danger ? 'adm-menu-danger' : null, onclick },
+      name ? icon(name, { size: 16 }) : null, label)));
+  menu(button, panel);
+  return h('div', { class: 'adm-actions' }, button, panel);
 }
 
-const input = (name, value = '', attrs = {}) => h('input', { name, value: value ?? '', type: 'text', ...attrs });
+// ---- dialogs
 
-function remover(record, noun, del, blocked) {
-  if (blocked) return h('p', { class: 'hint', text: blocked });
-  if (state.confirming !== record.id) {
-    return h('div', { class: 'actions' }, h('button', {
-      type: 'button', class: 'danger', text: `Delete ${noun}…`,
-      onclick: () => { state.confirming = record.id; renderDetail(); },
-    }));
+function closeDialog() {
+  const d = $('#dialog');
+  if (d.open) d.close();
+  d.className = 'adm-dialog';
+  d.replaceChildren();
+}
+$('#dialog').addEventListener('close', () => { $('#dialog').replaceChildren(); });
+
+/**
+ * dialog shows a form: submit is called with its values and returns the
+ * problems to show, or nothing once it has been sent and succeeded.
+ */
+function dialog({ title, body, submit, kind = 'primary', cancel = 'Cancel', onSubmit }) {
+  const d = $('#dialog');
+  const problems = h('ul', { class: 'adm-problems', role: 'alert' });
+  const sending = btn(submit ?? '', { kind, type: 'submit' });
+  const form = h('form', { method: 'dialog', novalidate: true },
+    h('header', { class: 'adm-dialog-head' }, h('h2', { text: title }),
+      h('button', { type: 'button', class: 'adm-icon-btn', 'aria-label': 'Close', onclick: closeDialog }, icon('close', { size: 18 }))),
+    h('div', { class: 'adm-dialog-body' }, body, problems),
+    h('footer', { class: 'adm-dialog-foot' }, btn(cancel, { onclick: closeDialog }), submit ? sending : null));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    sending.disabled = true;
+    try {
+      const found = await onSubmit(Object.fromEntries(new FormData(form)), form);
+      if (Array.isArray(found) && found.length) {
+        problems.replaceChildren(...found.map((p) => h('li', { text: p[0].toUpperCase() + p.slice(1) })));
+        return;
+      }
+      if (found !== false) closeDialog();
+    } finally {
+      sending.disabled = false;
+    }
+  });
+  d.className = 'adm-dialog';
+  d.replaceChildren(form);
+  d.showModal();
+  form.querySelector('input:not([type=hidden]):not([type=radio]), select')?.focus();
+  return form;
+}
+
+function confirmDelete(record, noun, del, blocked) {
+  const parent = state.index.get(record.id)?.parent;
+  const back = !parent || parent === state.places.organisation.id ? 'organisation' : parent;
+  if (blocked) {
+    dialog({ title: `Delete ${record.name}`, body: [h('p', { text: blocked })], cancel: 'Close', onSubmit: () => {} });
+    return;
   }
-  return h('div', { class: 'reject-form', role: 'group', 'aria-label': `Delete ${noun}` },
-    h('p', { text: `Delete ${record.name}? This can't be undone.` }),
-    h('div', { class: 'actions' },
-      h('button', { type: 'button', class: 'danger', text: 'Delete', onclick: () => run(del, `${record.name} is deleted.`) }),
-      h('button', { type: 'button', text: 'Cancel', onclick: () => { state.confirming = null; renderDetail(); } })));
+  dialog({
+    title: `Delete ${record.name}?`,
+    body: [h('p', { text: `The ${noun} is deleted for everyone. This can't be undone.` })],
+    submit: `Delete ${noun}`, kind: 'danger',
+    onSubmit: async () => { if (await run(del, `${record.name} is deleted.`)) go(back); },
+  });
 }
 
-function childList(title, items, empty) {
-  return h('section', { class: 'detail-section' }, h('h3', { text: title }),
-    items.length ? h('ul', { class: 'child-list' }, items.map(([id, label, extra]) => h('li', {},
-      h('a', { href: `#${id}`, text: label }), extra ? h('span', { class: 'hint', text: ` ${extra}` }) : null)))
-      : h('p', { class: 'hint', text: empty }));
+// ---- form pieces
+
+const field = (label, control, { hint, optional } = {}) => h('label', { class: 'adm-field' },
+  h('span', {}, label, optional ? h('small', { text: '(optional)' }) : null), control, hint ? h('small', { class: 'hint', text: hint }) : null);
+const input = (name, value = '', attrs = {}) => h('input', { name, value: value ?? '', type: 'text', autocomplete: 'off', ...attrs });
+
+/** A card holding a form that saves a record, with problems shown above the button. */
+function editCard(title, fields, { check, send, done }) {
+  const problems = h('ul', { class: 'adm-problems', role: 'alert' });
+  const save = btn('Save changes', { kind: 'primary', type: 'submit' });
+  const form = h('form', { class: 'adm-card', novalidate: true },
+    h('header', { class: 'adm-card-head' }, h('h2', { text: title })),
+    h('div', { class: 'adm-card-body adm-form' }, fields, problems),
+    h('footer', { class: 'adm-card-foot' }, save));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const values = Object.fromEntries(new FormData(form));
+    const found = check(values);
+    problems.replaceChildren(...found.map((p) => h('li', { text: p[0].toUpperCase() + p.slice(1) })));
+    if (found.length) return;
+    save.disabled = true;
+    await run(() => send(values), done);
+    save.disabled = false;
+  });
+  return form;
 }
 
-function organisationView(org) {
-  const sites = state.places.sites ?? [];
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return [
-    form([
-      field('Name', input('name', org.name, { required: true, maxlength: MAX_NAME })),
-      field('Region', input('region', org.region, { maxlength: 40, placeholder: 'eu-west' }), 'Where its data is kept. Optional.'),
-    ], {
-      submit: 'Save',
-      check: (v) => checkOrganisation({ name: v.name.trim(), region: v.region.trim() }),
-      send: (v) => state.client.updateOrganisation(org.version, { name: v.name.trim(), ...(v.region.trim() ? { region: v.region.trim() } : {}) }),
-      done: 'The organisation is saved.',
-    }),
-    childList('Sites', sites.map((s) => [s.id, s.name, s.timezone]), 'No sites yet.'),
-    h('section', { class: 'detail-section' }, h('h3', { text: 'Add a site' }), siteForm({ timezone: zone }, 'Add site',
-      (input) => state.client.createSite(input), (site) => { select(site.id); return `${site.name} is added.`; })),
-  ];
+function dangerCard(text, label, onclick) {
+  return card({ title: 'Danger zone', cls: 'danger' },
+    h('p', { class: 'adm-muted', style: 'margin:0', text }),
+    h('div', {}, btn(label, { kind: 'ghost-danger', icon: 'trash', onclick })));
 }
 
 function timezones() {
@@ -288,190 +495,496 @@ function timezones() {
   return list;
 }
 
-function siteForm(site, submit, send, done) {
-  return form([
-    field('Name', input('name', site.name, { required: true, maxlength: MAX_NAME })),
-    field('Timezone', input('timezone', site.timezone, { required: true, list: 'timezones', placeholder: 'Europe/London' }), 'An IANA name, such as Europe/London.'),
-    timezones(),
-    field('Address', input('address', site.address, { maxlength: MAX_ADDRESS })),
-    h('div', { class: 'field-row' },
-      field('Latitude', input('latitude', site.latitude, { inputmode: 'decimal', placeholder: '51.5072' })),
-      field('Longitude', input('longitude', site.longitude, { inputmode: 'decimal', placeholder: '-0.1276' }))),
-  ], {
-    submit,
-    check: (v) => {
-      const s = siteInput(v);
-      return checkSite({ ...s, address: s.address ?? '', latitude: s.latitude ?? null, longitude: s.longitude ?? null });
-    },
-    send: (v) => send(siteInput(v)),
-    done,
-  });
-}
-
-function siteView(site) {
-  const buildings = site.buildings ?? [];
+function siteFields(site) {
   return [
-    siteForm(site, 'Save', (input) => state.client.updateSite(site.id, site.version, input), 'The site is saved.'),
-    childList('Buildings', buildings.map((b) => [b.id, b.name, plural((b.floors ?? []).length, 'floor')]), 'No buildings yet.'),
-    h('section', { class: 'detail-section' }, h('h3', { text: 'Add a building' }), form([
-      field('Name', input('name', '', { required: true, maxlength: MAX_NAME, placeholder: 'Tower A' })),
-    ], {
-      submit: 'Add building',
-      check: (v) => checkBuilding({ name: v.name.trim() }),
-      send: (v) => state.client.createBuilding(site.id, { name: v.name.trim() }),
-      done: (b) => { select(b.id); return `${b.name} is added.`; },
-    })),
-    h('section', { class: 'detail-section' }, h('h3', { text: 'Delete' }), remover(site, 'site',
-      () => state.client.deleteSite(site.id, site.version),
-      buildings.length ? `Delete its ${plural(buildings.length, 'building')} first.` : null)),
+    field('Name', input('name', site.name, { required: true, maxlength: MAX_NAME, placeholder: 'Headquarters' })),
+    field('Timezone', input('timezone', site.timezone, { required: true, list: 'timezones', placeholder: 'Europe/London' }),
+      { hint: 'An IANA name, such as Europe/London. Bookings and opening hours use it.' }),
+    timezones(),
+    field('Address', input('address', site.address, { maxlength: MAX_ADDRESS, placeholder: '1 High Street, London' }), { optional: true }),
+    h('div', { class: 'adm-row' },
+      field('Latitude', input('latitude', site.latitude, { inputmode: 'decimal', placeholder: '51.5072' }), { optional: true }),
+      field('Longitude', input('longitude', site.longitude, { inputmode: 'decimal', placeholder: '-0.1276' }), { optional: true })),
   ];
 }
 
 function floorFields(floor) {
   return [
     field('Name', input('name', floor.name, { required: true, maxlength: MAX_NAME, placeholder: 'Level 1' })),
-    field('Ordinal', input('ordinal', floor.ordinal, { type: 'number', min: MIN_ORDINAL, max: MAX_ORDINAL, step: 1, required: true }),
-      'Orders the floors: 0 is the ground floor, negative numbers are below it.'),
+    field('Floor number', input('ordinal', floor.ordinal, { type: 'number', min: MIN_ORDINAL, max: MAX_ORDINAL, step: 1, required: true }),
+      { hint: 'Orders the floors: 0 is the ground floor, negative numbers are below it.' }),
   ];
 }
 
 const floorValues = (v) => ({ name: v.name.trim(), ordinal: v.ordinal === '' ? NaN : Number(v.ordinal) });
+const checkSiteForm = (v) => {
+  const s = siteInput(v);
+  return checkSite({ ...s, address: s.address ?? '', latitude: s.latitude ?? null, longitude: s.longitude ?? null });
+};
 
-function buildingView(building) {
-  const floors = building.floors ?? [];
-  return [
-    form([field('Name', input('name', building.name, { required: true, maxlength: MAX_NAME }))], {
-      submit: 'Save',
-      check: (v) => checkBuilding({ name: v.name.trim() }),
-      send: (v) => state.client.updateBuilding(building.id, building.version, { name: v.name.trim() }),
-      done: 'The building is saved.',
-    }),
-    childList('Floors', floors.map((f) => [f.id, f.name, f.current ? '· has a current plan' : '· no current plan']), 'No floors yet.'),
-    h('section', { class: 'detail-section' }, h('h3', { text: 'Add a floor' }), form(floorFields({ name: '', ordinal: nextOrdinal(building) }), {
-      submit: 'Add floor',
-      check: (v) => checkFloor(floorValues(v)),
-      send: (v) => state.client.createFloor(building.id, floorValues(v)),
-      done: (f) => { select(f.id); return `${f.name} is added.`; },
-    })),
-    h('section', { class: 'detail-section' }, h('h3', { text: 'Delete' }), remover(building, 'building',
-      () => state.client.deleteBuilding(building.id, building.version),
-      floors.length ? `Delete its ${plural(floors.length, 'floor')} first.` : null)),
-  ];
+// ---- overview
+
+function overviewPage() {
+  const s = summarise(state.index, state.plans);
+  const actions = [btn('Create site', { kind: 'primary', icon: 'plus', onclick: createSiteWizard })];
+  if (s.sites === 0) {
+    return {
+      title: 'Overview', actions,
+      body: [card({}, empty({
+        icon: 'places', title: 'Lay out your organisation',
+        text: 'Create a site, add its buildings and floors, then put a floor plan on each floor. People browsing floor plans see each floor\'s current plan.',
+        actions: [linkBtn('Open floor plans', './', 'external'), btn('Create site', { kind: 'primary', icon: 'plus', onclick: createSiteWizard })],
+        bare: true,
+      }))],
+    };
+  }
+  const tile = (label, value, { name, dot, href, onclick }) => h(href ? 'a' : 'button', { class: 'adm-tile', href, onclick, type: href ? null : 'button' },
+    h('span', { class: 'adm-tile-label' }, dot ? h('span', { class: `dot ${dot}` }) : icon(name, { size: 16 }), label),
+    h('span', { class: 'adm-tile-value', text: String(value) }));
+  const showPlans = (groups, placement = []) => () => {
+    state.filters = { query: '', groups: new Set(groups), placement: new Set(placement) };
+    go('plans');
+  };
+  const attention = [
+    ...s.floorsWithoutCurrent.map((f) => h('li', {}, h('span', { class: 'dot hollow' }),
+      h('div', {}, h('a', { href: `#${f.id}`, text: f.name }), h('small', { text: `${f.path} · no current floor plan` })),
+      btn('Add floor plan', { small: true, onclick: () => addPlanDialog(state.index.get(f.id).record) }))),
+    s.unassigned.length ? h('li', {}, h('span', { class: 'dot warn' }),
+      h('div', {}, h('strong', { text: plural(s.unassigned.length, 'floor plan') }), h('small', { text: 'imported but on no floor' })),
+      btn('Review', { small: true, onclick: showPlans([], ['unassigned']) })) : null,
+    s.byGroup.failed ? h('li', {}, h('span', { class: 'dot bad' }),
+      h('div', {}, h('strong', { text: `${plural(s.byGroup.failed, 'floor plan')} failed` }), h('small', { text: 'tracing did not finish' })),
+      btn('Review', { small: true, onclick: showPlans(['failed']) })) : null,
+  ].filter(Boolean);
+  return {
+    title: 'Overview', actions,
+    body: [h('div', { class: 'adm-grid-wide' },
+      h('div', { style: 'display:grid;gap:20px' },
+        card({ title: 'Places', icon: 'places' }, h('div', { class: 'adm-tiles' },
+          tile('Sites', s.sites, { name: 'site', href: '#organisation' }),
+          tile('Buildings', s.buildings, { name: 'building', href: '#organisation' }),
+          tile('Floors', s.floors, { name: 'floor', href: '#organisation' }))),
+        card({ title: 'Floor plans', icon: 'plans', actions: [linkBtn('View all', '#plans')] }, h('div', { class: 'adm-tiles' },
+          STATUS_GROUPS.map((g) => tile(g.label, s.byGroup[g.id], { dot: g.tone, onclick: showPlans([g.id]) }))))),
+      card({ title: 'Needs attention', icon: 'info' }, attention.length
+        ? h('ul', { class: 'adm-attention' }, attention)
+        : empty({ icon: 'check', title: 'Everything is in place', text: 'Every floor has a current floor plan, and every plan is on a floor.', bare: true })))],
+  };
 }
 
-function statusBadge(entry) {
-  return entry
-    ? h('span', { class: 'status-badge', 'data-status': entry.status, text: entry.status })
-    : h('span', { class: 'status-badge', text: 'deleted' });
+// ---- organisation
+
+function organisationPage() {
+  const org = state.places.organisation;
+  const tabs = [['sites', 'Sites'], ['settings', 'Settings']];
+  const tab = pickTab(tabs);
+  const sites = state.places.sites ?? [];
+  const body = tab === 'settings'
+    ? [h('div', { class: 'adm-narrow' }, editCard('Organisation', [
+      field('Name', input('name', org.name, { required: true, maxlength: MAX_NAME })),
+      field('Region', input('region', org.region, { maxlength: 40, placeholder: 'eu-west' }), { optional: true, hint: 'Where its data is kept: lowercase letters, digits and hyphens.' }),
+    ], {
+      check: (v) => checkOrganisation({ name: v.name.trim(), region: v.region.trim() }),
+      send: (v) => state.client.updateOrganisation(org.version, { name: v.name.trim(), ...(v.region.trim() ? { region: v.region.trim() } : {}) }),
+      done: 'The organisation is saved.',
+    }))]
+    : [card({ title: 'Sites', icon: 'site', actions: [btn('Create site', { icon: 'plus', onclick: createSiteWizard })] }, sites.length
+      ? table(['Site', 'Timezone', 'Buildings', 'Floors'], sites.map((s) => {
+        const floors = (s.buildings ?? []).reduce((n, b) => n + (b.floors ?? []).length, 0);
+        return row(s.id, [named('site', s.name, s.address), s.timezone, num((s.buildings ?? []).length), num(floors)]);
+      }))
+      : empty({ icon: 'site', title: "You don't have any sites yet", text: 'A site is a campus or address: it holds buildings, and they hold floors.', actions: [btn('Create site', { kind: 'primary', icon: 'plus', onclick: createSiteWizard })] }))];
+  return { title: org.name, tabs, tab, body, actions: [btn('Create site', { kind: 'primary', icon: 'plus', onclick: createSiteWizard })] };
 }
 
-function floorView(floor) {
+// ---- tables
+
+function table(heads, rows) {
+  return h('table', { class: 'adm-table' },
+    h('thead', {}, h('tr', {}, heads.map((t) => h('th', { text: t, class: /^(Buildings|Floors|Floor plans|Revisions)$/.test(t) ? 'num' : null })))),
+    h('tbody', {}, rows));
+}
+const num = (n) => h('span', { class: 'num-cell', text: String(n) });
+function row(id, cells, { href = `#${id}`, cls = '' } = {}) {
+  const tr = h('tr', { class: `link ${cls}`.trim(), onclick: (e) => { if (!e.target.closest('a,button')) location.assign(href); } },
+    cells.map((c) => h('td', { class: c?.classList?.contains('num-cell') ? 'num' : null }, c)));
+  return tr;
+}
+const named = (kind, name, sub, href) => h('div', { class: 'adm-name' },
+  h('span', { class: 'adm-name-icon' }, icon(KIND_ICON[kind] ?? kind, { size: 16 })),
+  h('div', {}, href ? h('a', { href, text: name }) : h('strong', { text: name, style: 'font-weight:500' }), sub ? h('span', { class: 'sub', text: sub }) : null));
+
+function crumbsFor(id) {
+  return [['Organisation', '#organisation'], ...trail(state.index, id).slice(1, -1).map((n) => [n.record.name, `#${n.record.id}`])];
+}
+
+// ---- site
+
+function sitePage(site) {
+  const buildings = site.buildings ?? [];
+  const tabs = [['buildings', 'Buildings'], ['details', 'Details']];
+  const tab = pickTab(tabs);
+  const del = () => confirmDelete(site, 'site', () => state.client.deleteSite(site.id, site.version),
+    buildings.length ? `${site.name} has ${plural(buildings.length, 'building')}. Delete them first.` : null);
+  const body = tab === 'details'
+    ? [h('div', { class: 'adm-narrow', style: 'display:grid;gap:20px' },
+      editCard('Site details', siteFields(site), {
+        check: checkSiteForm,
+        send: (v) => state.client.updateSite(site.id, site.version, siteInput(v)),
+        done: 'The site is saved.',
+      }),
+      dangerCard(buildings.length ? `Delete its ${plural(buildings.length, 'building')} before deleting the site.` : 'Deleting the site removes it for everyone.', 'Delete site', del))]
+    : [card({ title: 'Buildings', icon: 'building' }, buildings.length
+      ? table(['Building', 'Floors', 'With a current plan'], buildings.map((b) => {
+        const floors = b.floors ?? [];
+        return row(b.id, [named('building', b.name), num(floors.length), `${floors.filter((f) => f.current).length} of ${floors.length}`]);
+      }))
+      : empty({ icon: 'building', title: 'No buildings yet', text: `Add the buildings at ${site.name}; then add their floors.`, actions: [btn('Add building', { kind: 'primary', icon: 'plus', onclick: () => addBuildingDialog(site) })] }))];
+  return {
+    title: site.name, crumbs: crumbsFor(site.id), tabs, tab, body,
+    actions: [btn('Add building', { kind: 'primary', icon: 'plus', onclick: () => addBuildingDialog(site) }),
+      moreMenu([{ label: 'Edit site', icon: 'pencil', onclick: () => go(site.id, 'details') }, { label: 'Delete site', icon: 'trash', danger: true, onclick: del }])],
+  };
+}
+
+function addBuildingDialog(site) {
+  dialog({
+    title: 'Add building', submit: 'Add building',
+    body: [h('p', { text: `A building at ${site.name}.` }), field('Name', input('name', '', { required: true, maxlength: MAX_NAME, placeholder: 'Tower A' }))],
+    onSubmit: async (v) => {
+      const found = checkBuilding({ name: v.name.trim() });
+      if (found.length) return found;
+      const b = await run(() => state.client.createBuilding(site.id, { name: v.name.trim() }), (r) => `${r.name} is added.`);
+      if (!b) return false;
+      go(b.id);
+      return [];
+    },
+  });
+}
+
+// ---- building
+
+function buildingPage(building) {
+  const floors = [...(building.floors ?? [])].sort((a, b) => b.ordinal - a.ordinal);
+  const tabs = [['floors', 'Floors'], ['details', 'Details']];
+  const tab = pickTab(tabs);
+  const byId = new Map(state.plans.map((p) => [p.id, p]));
+  const del = () => confirmDelete(building, 'building', () => state.client.deleteBuilding(building.id, building.version),
+    floors.length ? `${building.name} has ${plural(floors.length, 'floor')}. Delete them first.` : null);
+  const body = tab === 'details'
+    ? [h('div', { class: 'adm-narrow', style: 'display:grid;gap:20px' },
+      editCard('Building details', [field('Name', input('name', building.name, { required: true, maxlength: MAX_NAME }))], {
+        check: (v) => checkBuilding({ name: v.name.trim() }),
+        send: (v) => state.client.updateBuilding(building.id, building.version, { name: v.name.trim() }),
+        done: 'The building is saved.',
+      }),
+      dangerCard(floors.length ? `Delete its ${plural(floors.length, 'floor')} before deleting the building.` : 'Deleting the building removes it for everyone.', 'Delete building', del))]
+    : [card({ title: 'Floors', icon: 'floor' }, floors.length
+      ? table(['', 'Floor', 'Current floor plan', 'Floor plans'], floors.map((f) => row(f.id, [
+        h('span', { class: 'adm-ordinal', text: String(f.ordinal), title: 'Floor number' }),
+        named('floor', f.name),
+        f.current ? h('span', { class: 'adm-badge current' }, h('span', { class: 'dot ok' }), planTitle(byId.get(f.current) ?? { id: f.current }))
+          : h('span', { class: 'adm-badge' }, h('span', { class: 'dot hollow' }), 'None'),
+        num(f.plans.length),
+      ])))
+      : empty({ icon: 'floor', title: 'No floors yet', text: `Add the floors of ${building.name}, from the lowest up.`, actions: [btn('Add floor', { kind: 'primary', icon: 'plus', onclick: () => addFloorDialog(building) })] }))];
+  return {
+    title: building.name, crumbs: crumbsFor(building.id), tabs, tab, body,
+    actions: [btn('Add floor', { kind: 'primary', icon: 'plus', onclick: () => addFloorDialog(building) }),
+      moreMenu([{ label: 'Edit building', icon: 'pencil', onclick: () => go(building.id, 'details') }, { label: 'Delete building', icon: 'trash', danger: true, onclick: del }])],
+  };
+}
+
+function addFloorDialog(building) {
+  dialog({
+    title: 'Add floor', submit: 'Add floor',
+    body: [h('p', { text: `A floor of ${building.name}.` }), ...floorFields({ name: '', ordinal: nextOrdinal(building) })],
+    onSubmit: async (v) => {
+      const found = checkFloor(floorValues(v));
+      if (found.length) return found;
+      const f = await run(() => state.client.createFloor(building.id, floorValues(v)), (r) => `${r.name} is added.`);
+      if (!f) return false;
+      go(f.id);
+      return [];
+    },
+  });
+}
+
+// ---- floor
+
+function floorPage(floor) {
+  const tabs = [['plans', 'Floor plans'], ['details', 'Details']];
+  const tab = pickTab(tabs);
   const revs = revisions(floor, state.plans);
-  const rows = revs.map((r) => h('tr', {},
-    h('td', {}, r.entry ? h('a', { href: `./?plan=${encodeURIComponent(r.id)}`, text: r.entry.title || r.id }) : r.id,
-      r.current ? h('strong', { class: 'current-mark', text: ' · current' }) : null),
-    h('td', {}, statusBadge(r.entry)),
-    h('td', { text: r.assignedAt ? new Date(r.assignedAt).toLocaleString() : '' }),
-    h('td', { class: 'row-actions' },
-      r.canBeCurrent ? h('button', {
-        type: 'button', text: 'Make current',
-        onclick: () => run(() => state.client.assignPlan(floor.id, floor.version, r.id, true), 'The floor shows that plan now.'),
-      }) : null,
-      h('button', {
-        type: 'button', text: 'Unassign',
-        onclick: () => run(() => state.client.unassignPlan(floor.id, floor.version, r.id), 'The plan is off the floor; it is still in Floor plans.'),
-      }))));
+  const del = () => confirmDelete(floor, 'floor', () => state.client.deleteFloor(floor.id, floor.version),
+    floor.plans.length ? `${floor.name} has ${plural(floor.plans.length, 'floor plan')} on it. Unassign them first; the plans themselves are kept.` : null);
+  const latest = () => state.index.get(floor.id)?.record ?? floor;
+  const makeCurrent = (r) => run(() => state.client.assignPlan(floor.id, latest().version, r.id, true), `${planTitle(r.entry)} is the current floor plan now.`);
+  const unassign = (r) => run(() => state.client.unassignPlan(floor.id, latest().version, r.id), 'The plan is off this floor; it is still in Floor plans.');
+  const current = revs.find((r) => r.current);
+  let body;
+  if (tab === 'details') {
+    body = [h('div', { class: 'adm-narrow', style: 'display:grid;gap:20px' },
+      editCard('Floor details', floorFields(floor), {
+        check: (v) => checkFloor(floorValues(v)),
+        send: (v) => state.client.updateFloor(floor.id, floor.version, floorValues(v)),
+        done: 'The floor is saved.',
+      }),
+      dangerCard(floor.plans.length ? `Unassign its ${plural(floor.plans.length, 'floor plan')} before deleting the floor.` : 'Deleting the floor removes it for everyone.', 'Delete floor', del))];
+  } else if (revs.length === 0) {
+    body = [card({}, empty({
+      icon: 'plans', title: 'No floor plans on this floor',
+      text: 'Import a drawing or image for this floor, or use one already imported. Once a plan is approved, make it current and people will see it.',
+      actions: [btn('Add floor plan', { kind: 'primary', icon: 'plus', onclick: () => addPlanDialog(floor) })], bare: true,
+    }))];
+  } else {
+    body = [
+      current
+        ? card({ title: 'Current floor plan', icon: 'star', actions: [linkBtn('Open', openPlan(current.id), 'external')] },
+          h('div', { class: 'adm-tile selected', style: 'gap:10px' },
+            h('span', { class: 'adm-tile-label' }, icon('plans', { size: 16 }), h('strong', { text: planTitle(current.entry ?? { id: current.id }) })),
+            h('dl', { class: 'adm-facts' },
+              h('div', {}, h('dt', { text: 'Status' }), h('dd', {}, statusBadge(current.entry?.status))),
+              h('div', {}, h('dt', { text: 'On this floor since' }), h('dd', { text: when(current.assignedAt) })),
+              h('div', {}, h('dt', { text: 'Seen by' }), h('dd', { text: 'Everyone browsing floor plans' })))))
+        : card({}, empty({ icon: 'info', title: 'No current floor plan', text: 'People browsing floor plans see nothing for this floor yet. Make an approved plan below current.', bare: true })),
+      card({ title: 'Revisions', icon: 'floor' }, h('p', { class: 'adm-muted', style: 'margin:0', text: 'Every plan put on this floor, newest first. Only an approved plan can be current.' }),
+        table(['Floor plan', 'Status', 'Added', ''], revs.map((r) => h('tr', { class: r.current ? 'current' : '' },
+          h('td', {}, named('plans', planTitle(r.entry ?? { id: r.id }), r.current ? 'Current' : r.entry ? null : 'Deleted from the catalogue', r.entry ? openPlan(r.id) : null)),
+          h('td', {}, statusBadge(r.entry?.status)),
+          h('td', { text: when(r.assignedAt) }),
+          h('td', {}, h('div', { class: 'row-actions' },
+            r.canBeCurrent ? btn('Make current', { small: true, kind: 'primary', onclick: () => makeCurrent(r) }) : null,
+            r.entry ? h('a', { class: 'adm-btn adm-btn-sm', href: openPlan(r.id) }, 'Open') : null,
+            btn('Unassign', { small: true, onclick: () => unassign(r), title: 'Take this plan off the floor; the plan is kept' }))))))),
+    ];
+  }
+  return {
+    title: floor.name, crumbs: crumbsFor(floor.id), tabs, tab, body,
+    actions: [btn('Add floor plan', { kind: 'primary', icon: 'plus', onclick: () => addPlanDialog(floor) }),
+      moreMenu([{ label: 'Edit floor', icon: 'pencil', onclick: () => go(floor.id, 'details') }, { label: 'Delete floor', icon: 'trash', danger: true, onclick: del }])],
+  };
+}
+
+// addPlanDialog puts a plan on a floor: a new file, imported through the
+// product API as the workbench's import does and traced in the background,
+// or a plan already imported that is on no floor yet.
+function addPlanDialog(floor) {
   const loose = unassigned(state.plans, state.index);
-  const choose = h('select', { name: 'plan', 'aria-label': 'Floor plan' },
-    h('option', { value: '', text: loose.length ? 'Choose a floor plan…' : 'No unassigned floor plans' }),
-    loose.map((p) => h('option', { value: p.id, text: `${p.title || p.id} (${p.status})` })));
-  const assign = h('form', { class: 'inline-form' }, choose,
-    h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'current' }), ' make it current'),
-    h('button', { type: 'submit', text: 'Assign', disabled: loose.length === 0 }));
-  assign.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const plan = state.plans.find((p) => p.id === choose.value);
-    if (!plan) return say('Choose a floor plan first.', true);
-    const current = assign.elements.current.checked;
-    if (current && plan.status !== 'approved') return say('Only an approved floor plan can be current. Assign it now and make it current once it is approved.', true);
-    run(() => state.client.assignPlan(floor.id, floor.version, plan.id, current), `${plan.title || plan.id} is on ${floor.name}.`);
-  });
-  return [
-    form(floorFields(floor), {
-      submit: 'Save',
-      check: (v) => checkFloor(floorValues(v)),
-      send: (v) => state.client.updateFloor(floor.id, floor.version, floorValues(v)),
-      done: 'The floor is saved.',
-    }),
-    h('section', { class: 'detail-section' }, h('h3', { text: 'Floor plans' }),
-      h('p', { class: 'hint', text: 'Every plan put on this floor, newest first. People see the current one; only an approved plan can be current.' }),
-      revs.length
-        ? h('table', { class: 'layer-table plan-table' },
-          h('thead', {}, h('tr', {}, ['Plan', 'Status', 'Assigned', ''].map((t) => h('th', { text: t })))), h('tbody', {}, rows))
-        : h('p', { class: 'hint', text: 'No floor plans yet.' }),
-      h('h4', { text: 'Assign a floor plan' }), assign,
-      h('h4', { text: 'Import a floor plan for this floor' }), importer(floor)),
-    h('section', { class: 'detail-section' }, h('h3', { text: 'Delete' }), remover(floor, 'floor',
-      () => state.client.deleteFloor(floor.id, floor.version),
-      floor.plans.length ? `Unassign its ${plural(floor.plans.length, 'floor plan')} first.` : null)),
-  ];
-}
-
-// importer uploads a drawing through the product API, as the workbench's
-// import does, then puts the new plan on the floor. It is traced in the
-// background; the floor's list follows its progress.
-function importer(floor) {
   const formats = state.info?.formats ?? [];
-  const file = h('input', { type: 'file', accept: formats.length ? acceptAttr(formats) : null, 'aria-label': 'Floor plan file' });
-  file.addEventListener('change', async () => {
-    const chosen = file.files?.[0];
-    file.value = '';
-    if (!chosen) return;
-    const limit = state.info?.maxUploadBytes;
-    if (limit && chosen.size > limit) return say(`${chosen.name} is over the ${Math.round(limit / 2 ** 20)} MB upload limit.`, true);
-    if (formats.length) {
-      const verdict = await checkFile(chosen, formats);
-      if (!verdict.ok) return say(verdict.reason, true);
-    }
-    say(`Uploading ${chosen.name}…`);
-    let uploaded;
-    try {
-      uploaded = await api.upload(chosen);
-    } catch (err) {
-      return say(`${chosen.name}: ${err.message}`, true);
-    }
-    const { plan, duplicate } = uploaded;
-    const latest = state.index.get(floor.id)?.record ?? floor;
-    await run(() => state.client.assignPlan(floor.id, latest.version, plan.id, false), duplicate
-      ? `That file was imported before, as ${plan.title}; it is on ${floor.name} now.`
-      : `${plan.title} is queued for tracing and on ${floor.name}. Make it current once it is approved.`);
+  const choice = (value, title, text, name, disabled) => h('label', { class: 'adm-choice' },
+    h('input', { type: 'radio', name: 'source', value, checked: value === (loose.length ? 'existing' : 'file') ? true : null, disabled }),
+    h('span', { class: 'adm-name-icon' }, icon(name, { size: 18 })), h('strong', { text: title }), h('small', { text }));
+  let chosen = null;
+  const fileInput = h('input', { type: 'file', name: 'file', accept: formats.length ? acceptAttr(formats) : null });
+  const fileLabel = h('strong', { text: 'Choose a file' });
+  const drop = h('label', { class: 'adm-drop' }, icon('upload', { size: 26 }), fileLabel,
+    h('span', { text: formats.length ? formats.map((f) => f.label).join(', ') : 'A drawing or image of the floor' }), fileInput);
+  const pick = (file) => { chosen = file ?? null; fileLabel.textContent = chosen ? chosen.name : 'Choose a file'; };
+  fileInput.addEventListener('change', () => pick(fileInput.files?.[0]));
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); pick(e.dataTransfer.files?.[0]); });
+  const select = h('select', { name: 'plan' }, loose.map((p) => h('option', { value: p.id, text: `${planTitle(p)} · ${statusOf(p.status).label}` })));
+  const current = h('label', { class: 'adm-check' }, h('input', { type: 'checkbox', name: 'current' }), 'Make it the current floor plan');
+  const fileBox = h('div', { class: 'adm-subtle-box' }, drop, h('small', { class: 'adm-muted', text: 'It is traced in the background. Make it current here once it is approved.' }));
+  const existingBox = h('div', { class: 'adm-subtle-box' }, field('Floor plan', select), current);
+  const sync = (form) => {
+    const source = form.elements.source.value;
+    fileBox.hidden = source !== 'file';
+    existingBox.hidden = source !== 'existing';
+    const plan = state.plans.find((p) => p.id === select.value);
+    const approved = plan?.status === 'approved';
+    current.querySelector('input').disabled = !approved;
+    if (!approved) current.querySelector('input').checked = false;
+    current.title = approved ? '' : 'Only an approved floor plan can be current';
+  };
+  const form = dialog({
+    title: `Add a floor plan to ${floor.name}`, submit: 'Add floor plan',
+    body: [h('div', { class: 'adm-choices' },
+      choice('file', 'Import a file', 'Upload a drawing or image; it is traced into a floor plan.', 'upload', false),
+      choice('existing', 'Use an imported plan', loose.length ? `${plural(loose.length, 'plan')} on no floor yet.` : 'Every imported plan is on a floor already.', 'plans', loose.length === 0)),
+    fileBox, existingBox],
+    onSubmit: async (v) => {
+      const latest = state.index.get(floor.id)?.record ?? floor;
+      if (v.source === 'existing') {
+        const plan = state.plans.find((p) => p.id === v.plan);
+        if (!plan) return ['choose a floor plan'];
+        return (await run(() => state.client.assignPlan(floor.id, latest.version, plan.id, v.current === 'on'), `${planTitle(plan)} is on ${floor.name}.`)) ? [] : false;
+      }
+      if (!chosen) return ['choose a file to import'];
+      const limit = state.info?.maxUploadBytes;
+      if (limit && chosen.size > limit) return [`${chosen.name} is over the ${Math.round(limit / 2 ** 20)} MB upload limit`];
+      if (formats.length) {
+        const verdict = await checkFile(chosen, formats);
+        if (!verdict.ok) return [verdict.reason];
+      }
+      let uploaded;
+      try {
+        uploaded = await api.upload(chosen);
+      } catch (err) {
+        return [`${chosen.name}: ${err.message}`];
+      }
+      const { plan, duplicate } = uploaded;
+      return (await run(() => state.client.assignPlan(floor.id, latest.version, plan.id, false), duplicate
+        ? `That file was imported before, as ${plan.title}; it is on ${floor.name} now.`
+        : `${plan.title} is being traced. Make it current once it is approved.`)) ? [] : false;
+    },
   });
-  return h('div', { class: 'importer' }, file,
-    formats.length ? h('small', { class: 'hint', text: `Images or drawings: ${formats.map((f) => f.label).join(', ')}.` }) : null);
+  form.addEventListener('change', () => sync(form));
+  sync(form);
 }
 
-function plansView() {
+// ---- floor plans
+
+function plansPage() {
+  const facets = planFacets(state.plans, state.index);
   const placed = floorsOfPlans(state.index);
-  const all = [...state.plans].sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')));
-  const rows = all.map((p) => {
-    const floor = placed.get(p.id);
-    return h('tr', {},
-      h('td', {}, h('a', { href: `./?plan=${encodeURIComponent(p.id)}`, text: p.title || p.id })),
-      h('td', {}, statusBadge(p)),
-      h('td', {}, floor ? h('a', { href: `#${floor.id}`, text: trail(state.index, floor.id).slice(1).map((n) => n.record.name).join(' › ') })
-        : h('span', { class: 'hint', text: 'Unassigned' })));
-  });
-  return [
-    h('header', { class: 'detail-head' }, h('h2', { id: 'detail-title', text: 'Floor plans' }),
-      h('p', { class: 'hint', text: 'Every imported plan and the floor it is on. Open a floor to put a plan on it.' })),
-    all.length
-      ? h('table', { class: 'layer-table plan-table' }, h('thead', {}, h('tr', {}, ['Plan', 'Status', 'Floor'].map((t) => h('th', { text: t })))), h('tbody', {}, rows))
-      : h('p', { class: 'hint', text: 'No floor plans have been imported yet.' }),
-  ];
+  const f = state.filters;
+  const shown = filterPlans(state.plans, state.index, f);
+  const toggle = (set, value) => () => { if (set.has(value)) set.delete(value); else set.add(value); render(); };
+  const facet = (title, options) => h('div', { class: 'adm-facet', 'data-open': 'true' },
+    h('button', { type: 'button', onclick: (e) => { const el = e.currentTarget.parentElement; el.dataset.open = String(el.dataset.open !== 'true'); } },
+      icon('chevronDown', { size: 16 }), title),
+    h('div', { class: 'adm-facet-body' }, options.map(([set, value, label, n, dot]) => h('label', {},
+      h('input', { type: 'checkbox', checked: set.has(value) ? true : null, onchange: toggle(set, value) }),
+      dot ? h('span', { class: `dot ${dot}` }) : null, label, h('span', { class: 'n', text: String(n) })))));
+  const filtering = f.query || f.groups.size || f.placement.size;
+  const panel = h('aside', { class: 'adm-filters', 'aria-label': 'Filters' },
+    h('div', { class: 'adm-filters-head' }, h('strong', { text: 'Filters' }),
+      filtering ? btn('Clear', { small: true, onclick: () => { state.filters = { query: '', groups: new Set(), placement: new Set() }; render(); } }) : null),
+    facet('Status', STATUS_GROUPS.map((g) => [f.groups, g.id, g.label, facets.groups[g.id], g.tone])),
+    facet('Placement', [[f.placement, 'assigned', 'On a floor', facets.placement.assigned], [f.placement, 'unassigned', 'On no floor', facets.placement.unassigned]]));
+  const list = state.plans.length === 0
+    ? card({}, empty({ icon: 'plans', title: "You don't have any floor plans yet", text: 'Import one from a floor here, or from the floor plans page.', actions: [linkBtn('Open floor plans', './', 'external')], bare: true }))
+    : shown.length === 0
+      ? card({}, empty({ icon: 'search', title: 'No floor plans match', text: 'Clear a filter or change the search.', bare: true }))
+      : card({ title: plural(shown.length, 'floor plan') }, table(['Floor plan', 'Status', 'Floor', 'Imported'], shown.map((p) => {
+        const floor = placed.get(p.id);
+        return row(p.id, [
+          named('plans', planTitle(p), p.title && p.title !== p.id ? p.id : null, openPlan(p.id)),
+          statusBadge(p.status),
+          floor ? h('a', { href: `#${floor.id}`, text: placePath(state.index, floor.id) }) : h('span', { class: 'adm-badge' }, h('span', { class: 'dot warn' }), 'On no floor'),
+          when(p.createdAt),
+        ], { href: openPlan(p.id) });
+      })));
+  const search = h('label', { class: 'adm-search-box adm-header-search' }, icon('search', { size: 16 }),
+    h('input', {
+      type: 'search', placeholder: 'Search floor plans by name or id', value: f.query, 'aria-label': 'Search floor plans',
+      oninput: (e) => { f.query = e.target.value; const at = e.target.selectionStart; render(); const el = $('.adm-header-search input'); el.focus(); el.setSelectionRange(at, at); },
+    }));
+  return {
+    title: 'Floor plans', actions: [search, linkBtn('Import on the floor plans page', './', 'external')], split: true,
+    body: [panel, h('div', { class: 'adm-list-pane' }, list)],
+  };
 }
 
-function plural(n, noun) {
-  return n === 1 ? `1 ${noun}` : `${n} ${noun}s`;
+// ---- create site, step by step
+
+function createSiteWizard() {
+  const draft = { name: '', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, address: '', latitude: '', longitude: '', buildings: [] };
+  let step = 0;
+  let reached = 0;
+  const d = $('#dialog');
+  const problems = h('ul', { class: 'adm-problems', role: 'alert' });
+
+  const collect = (form) => {
+    for (const k of ['name', 'timezone', 'address', 'latitude', 'longitude']) if (form.elements[k]) draft[k] = form.elements[k].value;
+    const names = [...form.querySelectorAll('input[name="building"]')];
+    if (names.length || SITE_STEPS[step].id === 'buildings') draft.buildings = names.map((i) => i.value.trim());
+  };
+  const stepBody = () => {
+    const id = SITE_STEPS[step].id;
+    if (id === 'details') {
+      return [h('h2', { text: 'Site details' }), h('p', { class: 'lead', text: 'A site is a campus or an address. Its timezone sets the local time for everything at it.' }),
+        field('Name', input('name', draft.name, { required: true, maxlength: MAX_NAME, placeholder: 'Headquarters' })),
+        field('Timezone', input('timezone', draft.timezone, { required: true, list: 'timezones', placeholder: 'Europe/London' }), { hint: 'An IANA name, such as Europe/London.' }),
+        timezones()];
+    }
+    if (id === 'location') {
+      return [h('h2', { text: 'Location' }), h('p', { class: 'lead', text: 'Where the site is, so people can find it. You can add this later.' }),
+        field('Address', input('address', draft.address, { maxlength: MAX_ADDRESS, placeholder: '1 High Street, London' }), { optional: true }),
+        h('div', { class: 'adm-row' },
+          field('Latitude', input('latitude', draft.latitude, { inputmode: 'decimal', placeholder: '51.5072' }), { optional: true }),
+          field('Longitude', input('longitude', draft.longitude, { inputmode: 'decimal', placeholder: '-0.1276' }), { optional: true }))];
+    }
+    if (id === 'buildings') {
+      const names = h('div', { class: 'adm-names' });
+      const add = (value = '') => {
+        const line = h('div', {}, input('building', value, { maxlength: MAX_NAME, placeholder: 'Tower A', 'aria-label': 'Building name' }),
+          h('button', { type: 'button', class: 'adm-icon-btn', 'aria-label': 'Remove', onclick: () => line.remove() }, icon('trash', { size: 16 })));
+        names.append(line);
+        return line;
+      };
+      (draft.buildings.length ? draft.buildings : ['']).forEach((n) => add(n));
+      return [h('h2', { text: 'Buildings' }), h('p', { class: 'lead', text: 'The buildings at the site. You can add their floors next, or add buildings later.' }),
+        h('div', { class: 'adm-subtle-box' }, h('strong', { text: 'Building names', style: 'font-weight:500' }), names,
+          h('button', { type: 'button', class: 'adm-add-link', onclick: () => add().querySelector('input').focus() }, icon('plus', { size: 16 }), 'Add another building'))];
+    }
+    const s = siteInput(draft);
+    const buildings = draft.buildings.filter(Boolean);
+    return [h('h2', { text: 'Summary' }), h('p', { class: 'lead', text: 'Check the site, then create it.' }),
+      card({ title: s.name || 'Unnamed site', icon: 'site' }, h('dl', { class: 'adm-facts' },
+        h('div', {}, h('dt', { text: 'Timezone' }), h('dd', { text: s.timezone || '—' })),
+        h('div', {}, h('dt', { text: 'Address' }), h('dd', { text: s.address || '—' })),
+        h('div', {}, h('dt', { text: 'Coordinates' }), h('dd', { text: s.latitude != null ? `${s.latitude}, ${s.longitude}` : '—' })),
+        h('div', {}, h('dt', { text: 'Buildings' }), h('dd', { text: buildings.length ? buildings.join(', ') : 'None yet' }))))];
+  };
+  const paintWizard = () => {
+    problems.replaceChildren();
+    const last = step === SITE_STEPS.length - 1;
+    const form = h('form', { novalidate: true },
+      h('header', { class: 'adm-dialog-head' }, h('h2', { text: 'Create site' }),
+        h('button', { type: 'button', class: 'adm-icon-btn', 'aria-label': 'Close', onclick: closeDialog }, icon('close', { size: 20 }))),
+      h('div', { class: 'adm-wizard' },
+        h('nav', { class: 'adm-steps', 'aria-label': 'Steps' }, h('h3', { text: 'Follow the steps' }),
+          h('ol', {}, SITE_STEPS.map((s, i) => h('li', {}, h('button', {
+            type: 'button', class: i < step ? 'done' : null, 'aria-current': i === step ? 'step' : null, disabled: i > reached,
+            onclick: () => { collect(form); step = i; paintWizard(); },
+          }, h('span', { class: 'adm-step-n' }, i < step ? icon('check', { size: 14 }) : String(i + 1)), s.label))))),
+        h('div', { class: 'adm-wizard-body' }, h('div', {}, stepBody(), problems))),
+      h('footer', { class: 'adm-dialog-foot' },
+        step > 0 ? btn('Back', { onclick: () => { collect(form); step -= 1; paintWizard(); } }) : null,
+        h('span', { class: 'spacer' }),
+        btn('Cancel', { onclick: closeDialog }),
+        btn(last ? 'Create site' : 'Continue', { kind: 'primary', type: 'submit' })));
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      collect(form);
+      // Blank building lines are left out, not refused.
+      const shown = checkSiteStep(SITE_STEPS[step].id, { ...draft, buildings: draft.buildings.filter(Boolean) });
+      problems.replaceChildren(...shown.map((p) => h('li', { text: p[0].toUpperCase() + p.slice(1) })));
+      if (shown.length) return;
+      if (!last) {
+        step += 1;
+        reached = Math.max(reached, step);
+        paintWizard();
+        return;
+      }
+      draft.buildings = draft.buildings.filter(Boolean);
+      const names = draft.buildings;
+      const made = (r) => (names.length ? `${r.name} is created; adding ${plural(names.length, 'building')}…` : `${r.name} is created.`);
+      const site = await run(() => state.client.createSite(siteInput(draft)), made);
+      if (!site) return;
+      // One toast for the lot: a failure says itself, success is said once.
+      let added = 0;
+      for (const name of names) {
+        // eslint-disable-next-line no-await-in-loop
+        if (!(await run(() => state.client.createBuilding(site.id, { name }), ''))) break;
+        added += 1;
+      }
+      if (names.length && added === names.length) toast(`${plural(added, 'building')} added to ${site.name}.`);
+      closeDialog();
+      go(site.id);
+    });
+    d.replaceChildren(form);
+    form.querySelector('.adm-wizard-body input')?.focus();
+  };
+  d.className = 'adm-dialog full';
+  paintWizard();
+  d.showModal();
+  // showModal focuses the first control, the close button; start on the name.
+  d.querySelector('.adm-wizard-body input')?.focus();
 }
 
 // ---- start
