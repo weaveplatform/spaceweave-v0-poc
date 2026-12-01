@@ -98,9 +98,11 @@ func RunMinIO(ctx context.Context) (MinIOEndpoint, func(), error) {
 	// /minio/health/cluster answers 503 until the object layer, bucket
 	// metadata and IAM are all initialised (cmd/healthcheck-handler.go,
 	// checkHealth, at the release MinIOImage carries).
-	ctr, err := tcminio.Run(ctx, image, testcontainers.WithAdditionalWaitStrategy(
-		wait.ForHTTP("/minio/health/cluster").WithPort("9000"),
-	))
+	ctr, err := started(ctx, func() (*tcminio.MinioContainer, error) {
+		return tcminio.Run(ctx, image, testcontainers.WithAdditionalWaitStrategy(
+			wait.ForHTTP("/minio/health/cluster").WithPort("9000"),
+		))
+	})
 	stop := func() { _ = testcontainers.TerminateContainer(ctr) }
 	if err != nil {
 		stop()
@@ -137,7 +139,7 @@ func RunFakeGCS(ctx context.Context) (string, func(), error) {
 	if err != nil {
 		return "", nil, fmt.Errorf("start fake-gcs-server: %w", err)
 	}
-	ctr, err := fakegcsserver.Run(ctx, image)
+	ctr, err := started(ctx, func() (*fakegcsserver.Container, error) { return fakegcsserver.Run(ctx, image) })
 	stop := func() { _ = testcontainers.TerminateContainer(ctr) }
 	if err != nil {
 		stop()
@@ -192,10 +194,12 @@ func runAzurite(ctx context.Context, sources []string) (AzuriteEndpoint, func(),
 	if err != nil {
 		return AzuriteEndpoint{}, nil, fmt.Errorf("start azurite: %w", err)
 	}
-	ctr, err := azurite.Run(ctx, image,
-		azurite.WithEnabledServices(azurite.BlobService),
-		testcontainers.WithCmdArgs("--skipApiVersionCheck"),
-	)
+	ctr, err := started(ctx, func() (*azurite.Container, error) {
+		return azurite.Run(ctx, image,
+			azurite.WithEnabledServices(azurite.BlobService),
+			testcontainers.WithCmdArgs("--skipApiVersionCheck"),
+		)
+	})
 	stop := func() { _ = testcontainers.TerminateContainer(ctr) }
 	if err != nil {
 		stop()
