@@ -476,6 +476,12 @@ spaceweavectl floors assign FLOOR_ID PLAN_ID --current
 spaceweavectl places list                     # every place, with versions
 ```
 
+The same can be done in the browser at **`/admin.html`**: a tree of the
+organisation's sites, buildings and floors beside a form for the one selected.
+It asks for the operator token once and keeps it in that tab only. On a floor it
+lists the plans put on it, assigns plans already imported, and imports a new one
+straight onto the floor.
+
 Every change names the version it was made against (`--based-on`, by default
 the current one) and is refused if the record has changed since. Deletes refuse
 a site with buildings, a building with floors and a floor with plans, rather

@@ -1,0 +1,160 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+import {
+  indexPlaces, trail, floorsOfPlans, unassigned, revisions, nextOrdinal,
+  checkOrganisation, checkSite, checkBuilding, checkFloor, siteInput, explain,
+  MAX_NAME, MIN_ORDINAL, MAX_ORDINAL,
+} from '../js/admin/model.js';
+import { createAdminClient } from '../js/admin/client.js';
+import { ApiError } from '../js/api.js';
+
+const places = {
+  organisation: { id: 'default', name: 'Acme', version: 2 },
+  sites: [{
+    id: 'hq-1', organisationId: 'default', name: 'HQ', timezone: 'Europe/London', version: 1,
+    buildings: [{
+      id: 'a-1', siteId: 'hq-1', name: 'Tower A', version: 1,
+      floors: [
+        { id: 'b1-1', buildingId: 'a-1', name: 'Basement', ordinal: -1, plans: [], version: 1 },
+        {
+          id: 'l1-1', buildingId: 'a-1', name: 'Level 1', ordinal: 1, version: 4, current: 'old',
+          plans: [{ id: 'new', assignedAt: '2026-12-02T00:00:00Z' }, { id: 'old', assignedAt: '2026-12-01T00:00:00Z' }, { id: 'gone', assignedAt: '2026-11-01T00:00:00Z' }],
+        },
+      ],
+    }],
+  }, { id: 'north-1', organisationId: 'default', name: 'North', timezone: 'UTC', version: 1 }],
+};
+const plans = [
+  { id: 'old', status: 'approved', createdAt: '2026-12-01' },
+  { id: 'new', status: 'approved', createdAt: '2026-12-02' },
+  { id: 'loose-a', status: 'draft', createdAt: '2026-11-03' },
+  { id: 'loose-b', status: 'queued', createdAt: '2026-12-03' },
+];
+
+test('the places index walks the tree both ways', () => {
+  const index = indexPlaces(places);
+  assert.equal(index.get('default').kind, 'organisation');
+  assert.deepEqual(index.get('default').children, ['hq-1', 'north-1']);
+  assert.deepEqual(index.get('a-1').children, ['b1-1', 'l1-1']);
+  assert.equal(index.get('north-1').children.length, 0, 'a site with no buildings field');
+  assert.deepEqual(trail(index, 'l1-1').map((n) => n.record.name), ['Acme', 'HQ', 'Tower A', 'Level 1']);
+  assert.deepEqual(trail(index, 'nope'), []);
+});
+
+test('plans are on a floor, or unassigned newest first', () => {
+  const index = indexPlaces(places);
+  assert.equal(floorsOfPlans(index).get('old').id, 'l1-1');
+  assert.deepEqual(unassigned(plans, index).map((p) => p.id), ['loose-b', 'loose-a']);
+});
+
+test("a floor's revisions say which may become current", () => {
+  const floor = places.sites[0].buildings[0].floors[1];
+  const revs = revisions(floor, plans);
+  assert.deepEqual(revs.map((r) => [r.id, r.current, r.canBeCurrent]), [
+    ['new', false, true],
+    ['old', true, false], // already current
+    ['gone', false, false], // deleted from the catalogue since
+  ]);
+  assert.equal(revs[2].entry, null);
+});
+
+test('a new floor goes on top', () => {
+  assert.equal(nextOrdinal({ floors: [] }), 0);
+  assert.equal(nextOrdinal({}), 0);
+  assert.equal(nextOrdinal(places.sites[0].buildings[0]), 2);
+  assert.equal(nextOrdinal({ floors: [{ ordinal: MAX_ORDINAL }] }), MAX_ORDINAL);
+});
+
+test('forms are checked as the server checks them', () => {
+  assert.deepEqual(checkOrganisation({ name: 'Acme', region: 'eu-west' }), []);
+  assert.match(checkOrganisation({ name: 'Acme', region: 'EU West' })[0], /region/);
+  assert.match(checkOrganisation({ name: '' })[0], /name is required/);
+  assert.deepEqual(checkSite({ name: 'HQ', timezone: 'Europe/London', address: '', latitude: null, longitude: null }), []);
+  assert.match(checkSite({ name: 'HQ', timezone: '' }).join(), /timezone is required/);
+  assert.match(checkSite({ name: 'HQ', timezone: 'UTC', latitude: 1, longitude: null }).join(), /together/);
+  assert.match(checkSite({ name: 'HQ', timezone: 'UTC', latitude: 91, longitude: 0 }).join(), /latitude must be/);
+  assert.match(checkSite({ name: 'HQ', timezone: 'UTC', latitude: 0, longitude: NaN }).join(), /longitude must be/);
+  assert.match(checkSite({ name: 'HQ', timezone: 'UTC', address: 'a\nb' }).join(), /one line/);
+  assert.match(checkBuilding({ name: ' A' })[0], /spaces/);
+  assert.match(checkBuilding({ name: 'x'.repeat(MAX_NAME + 1) })[0], /at most 80/);
+  assert.deepEqual(checkBuilding({ name: '東京タワー' }), []);
+  assert.deepEqual(checkFloor({ name: 'Basement', ordinal: MIN_ORDINAL }), []);
+  assert.match(checkFloor({ name: 'Roof', ordinal: 1.5 })[0], /whole number/);
+  assert.match(checkFloor({ name: 'Roof', ordinal: NaN })[0], /whole number/);
+});
+
+test('a site form becomes the API input', () => {
+  assert.deepEqual(siteInput({ name: ' HQ ', timezone: 'UTC', address: '  ', latitude: '', longitude: '' }), { name: 'HQ', timezone: 'UTC' });
+  assert.deepEqual(siteInput({ name: 'HQ', timezone: 'UTC', address: '1 High St', latitude: '51.5', longitude: '-0.12' }),
+    { name: 'HQ', timezone: 'UTC', address: '1 High St', latitude: 51.5, longitude: -0.12 });
+});
+
+test('failures say what to do', () => {
+  assert.equal(explain(new ApiError('no', 401)).relock, true);
+  const off = explain(new ApiError('off', 503, { type: 'urn:spaceweave:problem:operator-disabled' }));
+  assert.equal(off.relock, true);
+  assert.match(off.message, /SPACEWEAVE_OPERATOR_TOKEN/);
+  const stale = explain(new ApiError('It has changed since it was read. Reload it and make the change again.', 409));
+  assert.equal(stale.reload, true);
+  assert.match(stale.message, /Someone else changed this/);
+  const inUse = explain(new ApiError('Tower A has 1 floor; delete them first.', 409));
+  assert.equal(inUse.message, 'Tower A has 1 floor; delete them first.');
+  assert.equal(explain(undefined).message, 'Something went wrong.');
+});
+
+test('the admin client sends the operator token and versions', async () => {
+  const sent = [];
+  const fetch = async (url, init) => {
+    sent.push([init.method, url, init.headers.Authorization, init.body ?? '']);
+    if (url.includes('fail')) return new Response(JSON.stringify({ detail: 'Tower A has 1 floor.', type: 'x' }), { status: 409 });
+    if (url.includes('proxy')) return new Response('<html>', { status: 502 });
+    if (init.method === 'DELETE' && !url.includes('/plans/')) return new Response(null, { status: 204 });
+    return new Response(JSON.stringify({ id: 'x' }), { status: 200 });
+  };
+  const c = createAdminClient('secret', fetch);
+  await c.places();
+  await c.updateOrganisation(2, { name: 'Acme' });
+  await c.createSite({ name: 'HQ', timezone: 'UTC' });
+  await c.updateSite('hq 1', 1, { name: 'HQ', timezone: 'UTC' });
+  assert.equal(await c.deleteSite('hq-1', 2), null);
+  await c.createBuilding('hq-1', { name: 'A' });
+  await c.updateBuilding('a-1', 1, { name: 'B' });
+  await c.deleteBuilding('a-1', 2);
+  await c.createFloor('a-1', { name: 'L1', ordinal: 1 });
+  await c.updateFloor('l1', 1, { name: 'L1', ordinal: 2 });
+  await c.deleteFloor('l1', 2);
+  await c.assignPlan('l1', 3, 'p/1', true);
+  await c.assignPlan('l1', 4, 'p');
+  await c.unassignPlan('l1', 5, 'p');
+  assert.deepEqual(sent.map(([m, u, , b]) => `${m} ${u} ${b}`.trim()), [
+    'GET /operator/v1/places',
+    'PUT /operator/v1/organisation?basedOn=2 {"name":"Acme"}',
+    'POST /operator/v1/sites {"name":"HQ","timezone":"UTC"}',
+    'PUT /operator/v1/sites/hq%201?basedOn=1 {"name":"HQ","timezone":"UTC"}',
+    'DELETE /operator/v1/sites/hq-1?basedOn=2',
+    'POST /operator/v1/sites/hq-1/buildings {"name":"A"}',
+    'PUT /operator/v1/buildings/a-1?basedOn=1 {"name":"B"}',
+    'DELETE /operator/v1/buildings/a-1?basedOn=2',
+    'POST /operator/v1/buildings/a-1/floors {"name":"L1","ordinal":1}',
+    'PUT /operator/v1/floors/l1?basedOn=1 {"name":"L1","ordinal":2}',
+    'DELETE /operator/v1/floors/l1?basedOn=2',
+    'PUT /operator/v1/floors/l1/plans/p%2F1?basedOn=3&current=true',
+    'PUT /operator/v1/floors/l1/plans/p?basedOn=4',
+    'DELETE /operator/v1/floors/l1/plans/p?basedOn=5',
+  ]);
+  assert.ok(sent.every(([, , auth]) => auth === 'Bearer secret'));
+  await assert.rejects(c.deleteSite('fail', 1), (err) => err instanceof ApiError && err.status === 409 && err.message === 'Tower A has 1 floor.');
+  await assert.rejects(c.deleteSite('proxy', 1), (err) => err.status === 502 && err.message === 'HTTP 502');
+});
+
+test('the admin page is its own page with the shared brand and theme', async () => {
+  const html = await readFile(new URL('../admin.html', import.meta.url), 'utf8');
+  for (const want of ['js/brand/boot.js', 'styles.css', '/api/v1/branding/theme.css', '/api/v1/branding/favicon', 'js/admin/main.js', 'type="password"']) {
+    assert.ok(html.includes(want), `admin.html lacks ${want}`);
+  }
+  // The token is kept in this tab only.
+  const main = await readFile(new URL('../js/admin/main.js', import.meta.url), 'utf8');
+  assert.ok(main.includes('sessionStorage') && !main.includes('localStorage'));
+});
