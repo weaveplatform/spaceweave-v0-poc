@@ -13,13 +13,18 @@ import { applyTheme, AUTO, CHOICE_KEY, readChoice, remember, resolveTheme } from
  */
 export function createThemePicker({ button, menu, root = document.documentElement, storage = window.localStorage, themes, onChange = () => {} }) {
   let offered = themes;
-  let choice = readChoice(storage);
+  // wanted is the user's pick; choice is what shows. They differ while the
+  // pick isn't on offer: a brand theme before the brand has loaded, or one
+  // an edit removed. The pick is kept, so it returns with its theme.
+  let wanted = readChoice(storage);
+  let choice = AUTO;
 
-  function apply(next, { store = true, notify = true } = {}) {
-    // A theme that has since gone (a brand edited) falls back to Auto.
-    choice = next === AUTO || offered.some((t) => t.id === next) ? next : AUTO;
-    applyTheme(root, resolveTheme(choice, offered));
-    if (store) remember(storage, choice, offered);
+  const offeredHas = (id) => id === AUTO || offered.some((t) => t.id === id);
+
+  function apply({ store = true, notify = true, keepRoot = false } = {}) {
+    choice = offeredHas(wanted) ? wanted : AUTO;
+    if (!keepRoot) applyTheme(root, resolveTheme(choice, offered));
+    if (store) remember(storage, wanted, offered);
     draw();
     if (notify) onChange(choice);
   }
@@ -53,7 +58,8 @@ export function createThemePicker({ button, menu, root = document.documentElemen
   menu.addEventListener('click', (event) => {
     const item = event.target.closest('[role="menuitemradio"]');
     if (!item) return;
-    apply(item.dataset.theme);
+    wanted = item.dataset.theme;
+    apply();
     close();
   });
   menu.addEventListener('keydown', (event) => {
@@ -74,19 +80,26 @@ export function createThemePicker({ button, menu, root = document.documentElemen
     if (!menu.hidden && !menu.contains(event.target) && !button.contains(event.target)) close({ refocus: false });
   });
   window.addEventListener('storage', (event) => {
-    if (event.key === CHOICE_KEY) apply(readChoice(storage), { store: false });
+    if (event.key !== CHOICE_KEY) return;
+    wanted = readChoice(storage);
+    apply({ store: false });
   });
 
-  // The page is drawn after this, in whatever theme it starts in.
-  apply(choice, { store: false, notify: false });
+  // The page is drawn after this, in whatever theme it starts in. A pick
+  // not yet on offer keeps what boot.js set from its cache of the themes,
+  // so a brand theme doesn't flash to Auto while the brand loads.
+  apply({ store: false, notify: false, keepRoot: !offeredHas(wanted) });
   return {
     get choice() { return choice; },
     // setThemes offers a new list (a brand loaded or edited), keeping the
     // pick if it is still there.
     setThemes(next) {
       offered = next;
-      apply(choice, { store: choice !== AUTO });
+      apply();
     },
-    select: (id) => apply(id),
+    select(id) {
+      wanted = id;
+      apply();
+    },
   };
 }

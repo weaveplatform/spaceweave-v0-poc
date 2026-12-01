@@ -85,3 +85,32 @@ blob:
   #   partSize: 8MiB
   #   copyRangeSize: 4000MiB
   #   concurrency: 8
+
+# The brand the page shows: name, logos, and named light and dark themes the
+# theme picker offers (Auto follows the system's mode, using defaultTheme).
+# Left empty, the page is Spaceweave's own. Operators can change the brand
+# in the page or with `spaceweavectl branding`; their edit is kept in
+# <output>/.branding.json and overrides this until they reset it.
+branding:
+  editable: true                                # false makes this file the only way to change it
+  # name: Acme Spaces                           # masthead and window title
+  # tagline: Workplace planning
+  # organization: Acme Ltd
+  # support: {url: https://help.acme.example, label: Help}
+  # PNG, WebP, ICO or SVG, up to 512 KiB each; the favicon defaults to the icon.
+  # logos: {full: branding/logo.svg, icon: branding/icon.svg, favicon: branding/favicon.ico}
+  # defaultTheme: {light: acme-light, dark: acme-dark}
+  # Tokens left out keep Spaceweave's values. Colours are #hex, rgb(), hsl()
+  # or transparent; bgStage also takes a linear- or radial-gradient();
+  # font is a font-family list; radius is 0px–24px. The tokens are bg,
+  # bgStage, panel, ink, muted, line, accent, accentInk, danger, edge,
+  # mastheadBg, mastheadInk, font and radius.
+  # themes:
+  #   - id: acme-light
+  #     title: Acme light
+  #     mode: light
+  #     tokens: {accent: "#0a7d5a", mastheadBg: "#0b2b26", mastheadInk: "#ffffff", font: "Inter, system-ui, sans-serif"}
+  #   - id: acme-dark
+  #     title: Acme dark
+  #     mode: dark
+  #     tokens: {accent: "#35c79a"}

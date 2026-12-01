@@ -25,6 +25,45 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for BrandThemeMode.
+const (
+	Dark  BrandThemeMode = "dark"
+	Light BrandThemeMode = "light"
+)
+
+// Valid indicates whether the value is a known member of the BrandThemeMode enum.
+func (e BrandThemeMode) Valid() bool {
+	switch e {
+	case Dark:
+		return true
+	case Light:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BrandingSource.
+const (
+	Builtin BrandingSource = "builtin"
+	Config  BrandingSource = "config"
+	Edited  BrandingSource = "edited"
+)
+
+// Valid indicates whether the value is a known member of the BrandingSource enum.
+func (e BrandingSource) Valid() bool {
+	switch e {
+	case Builtin:
+		return true
+	case Config:
+		return true
+	case Edited:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FileRole.
 const (
 	FileRoleArchitecture FileRole = "architecture"
@@ -351,6 +390,95 @@ func (e PutLayerProfileParamsXSpaceweave) Valid() bool {
 		return false
 	}
 }
+
+// BrandInput Everything about a brand but its logos, which are uploaded on their own.
+type BrandInput struct {
+	// DefaultDark The dark theme Auto uses; omitted for the built-in one.
+	DefaultDark *string `json:"defaultDark,omitempty"`
+
+	// DefaultLight The light theme Auto uses; omitted for the built-in one.
+	DefaultLight *string `json:"defaultLight,omitempty"`
+
+	// Name Product name shown in the masthead and the window title; empty keeps Spaceweave.
+	Name         *string       `json:"name,omitempty"`
+	Organization *string       `json:"organization,omitempty"`
+	Support      *BrandSupport `json:"support,omitempty"`
+	Tagline      *string       `json:"tagline,omitempty"`
+	Themes       *[]BrandTheme `json:"themes,omitempty"`
+}
+
+// BrandLogo defines model for BrandLogo.
+type BrandLogo struct {
+	Size int64  `json:"size"`
+	Type string `json:"type"`
+	Url  string `json:"url"`
+}
+
+// BrandSupport defines model for BrandSupport.
+type BrandSupport struct {
+	Label *string `json:"label,omitempty"`
+
+	// Url An absolute http or https URL.
+	Url string `json:"url"`
+}
+
+// BrandTheme A named theme: page colours, fonts and corner radius for one mode. Values must be CSS colours (#hex, rgb(), hsl() or transparent), a gradient of those (bgStage), a font-family list (font) or a pixel length (radius).
+type BrandTheme struct {
+	// Id Lowercase letters, digits and hyphens; not light, dark or auto, which are the built-in choices.
+	Id     string         `json:"id"`
+	Mode   BrandThemeMode `json:"mode"`
+	Title  string         `json:"title"`
+	Tokens *struct {
+		Accent      *string `json:"accent,omitempty"`
+		AccentInk   *string `json:"accentInk,omitempty"`
+		Bg          *string `json:"bg,omitempty"`
+		BgStage     *string `json:"bgStage,omitempty"`
+		Danger      *string `json:"danger,omitempty"`
+		Edge        *string `json:"edge,omitempty"`
+		Font        *string `json:"font,omitempty"`
+		Ink         *string `json:"ink,omitempty"`
+		Line        *string `json:"line,omitempty"`
+		MastheadBg  *string `json:"mastheadBg,omitempty"`
+		MastheadInk *string `json:"mastheadInk,omitempty"`
+		Muted       *string `json:"muted,omitempty"`
+		Panel       *string `json:"panel,omitempty"`
+		Radius      *string `json:"radius,omitempty"`
+	} `json:"tokens,omitempty"`
+}
+
+// BrandThemeMode defines model for BrandTheme.Mode.
+type BrandThemeMode string
+
+// Branding The brand the page shows: the edited one if an operator saved one, else the configured one, else the built-in Spaceweave brand.
+type Branding struct {
+	// DefaultDark The dark theme Auto uses; omitted for the built-in one.
+	DefaultDark *string `json:"defaultDark,omitempty"`
+
+	// DefaultLight The light theme Auto uses; omitted for the built-in one.
+	DefaultLight *string `json:"defaultLight,omitempty"`
+
+	// Editable Whether operators may change the brand from the UI and the operator API.
+	Editable bool `json:"editable"`
+	Logos    struct {
+		Favicon *BrandLogo `json:"favicon,omitempty"`
+		Full    *BrandLogo `json:"full,omitempty"`
+		Icon    *BrandLogo `json:"icon,omitempty"`
+	} `json:"logos"`
+
+	// Name Product name shown in the masthead and the window title; empty keeps Spaceweave.
+	Name         *string        `json:"name,omitempty"`
+	Organization *string        `json:"organization,omitempty"`
+	Source       BrandingSource `json:"source"`
+	Support      *BrandSupport  `json:"support,omitempty"`
+	Tagline      *string        `json:"tagline,omitempty"`
+	Themes       *[]BrandTheme  `json:"themes,omitempty"`
+
+	// Version Changes whenever the brand does; pass it as basedOn when changing it.
+	Version string `json:"version"`
+}
+
+// BrandingSource defines model for Branding.Source.
+type BrandingSource string
 
 // EditRequest defines model for EditRequest.
 type EditRequest struct {
@@ -718,6 +846,18 @@ type PutLayerProfileJSONRequestBody = LayerProfile
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 
+	// (GET /branding)
+	GetBranding(w http.ResponseWriter, r *http.Request)
+
+	// (GET /branding/assets/{sha})
+	GetBrandingAsset(w http.ResponseWriter, r *http.Request, sha string)
+
+	// (GET /branding/favicon)
+	GetBrandingFavicon(w http.ResponseWriter, r *http.Request)
+
+	// (GET /branding/theme.css)
+	GetBrandingTheme(w http.ResponseWriter, r *http.Request)
+
 	// (GET /floorplans)
 	ListFloorplans(w http.ResponseWriter, r *http.Request, params ListFloorplansParams)
 
@@ -779,6 +919,26 @@ type ServerInterface interface {
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 
 type Unimplemented struct{}
+
+// (GET /branding)
+func (_ Unimplemented) GetBranding(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /branding/assets/{sha})
+func (_ Unimplemented) GetBrandingAsset(w http.ResponseWriter, r *http.Request, sha string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /branding/favicon)
+func (_ Unimplemented) GetBrandingFavicon(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /branding/theme.css)
+func (_ Unimplemented) GetBrandingTheme(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
 
 // (GET /floorplans)
 func (_ Unimplemented) ListFloorplans(w http.ResponseWriter, r *http.Request, params ListFloorplansParams) {
@@ -883,6 +1043,74 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// GetBranding operation middleware
+func (siw *ServerInterfaceWrapper) GetBranding(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBranding(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBrandingAsset operation middleware
+func (siw *ServerInterfaceWrapper) GetBrandingAsset(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "sha" -------------
+	var sha string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sha", chi.URLParam(r, "sha"), &sha, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sha", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBrandingAsset(w, r, sha)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBrandingFavicon operation middleware
+func (siw *ServerInterfaceWrapper) GetBrandingFavicon(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBrandingFavicon(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBrandingTheme operation middleware
+func (siw *ServerInterfaceWrapper) GetBrandingTheme(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBrandingTheme(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ListFloorplans operation middleware
 func (siw *ServerInterfaceWrapper) ListFloorplans(w http.ResponseWriter, r *http.Request) {
@@ -1854,6 +2082,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	}
 
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/branding", wrapper.GetBranding)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/branding/assets/{sha}", wrapper.GetBrandingAsset)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/branding/favicon", wrapper.GetBrandingFavicon)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/branding/theme.css", wrapper.GetBrandingTheme)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/floorplans", wrapper.ListFloorplans)
 	})
 	r.Group(func(r chi.Router) {
@@ -1912,6 +2152,850 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 
 	return r
+}
+
+type GetBrandingRequestObject struct {
+}
+
+type GetBrandingResponseObject interface {
+	VisitGetBrandingResponse(w http.ResponseWriter) error
+}
+
+type GetBranding200JSONResponse Branding
+
+func (response GetBranding200JSONResponse) VisitGetBrandingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBranding400ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBranding400ApplicationProblemPlusJSONResponse) VisitGetBrandingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBranding401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBranding401ApplicationProblemPlusJSONResponse) VisitGetBrandingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBranding403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBranding403ApplicationProblemPlusJSONResponse) VisitGetBrandingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBranding404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBranding404ApplicationProblemPlusJSONResponse) VisitGetBrandingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBranding409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBranding409ApplicationProblemPlusJSONResponse) VisitGetBrandingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBranding413ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBranding413ApplicationProblemPlusJSONResponse) VisitGetBrandingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBranding415ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBranding415ApplicationProblemPlusJSONResponse) VisitGetBrandingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBranding422ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBranding422ApplicationProblemPlusJSONResponse) VisitGetBrandingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBranding500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBranding500ApplicationProblemPlusJSONResponse) VisitGetBrandingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBranding503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBranding503ApplicationProblemPlusJSONResponse) VisitGetBrandingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingAssetRequestObject struct {
+	Sha string `json:"sha"`
+}
+
+type GetBrandingAssetResponseObject interface {
+	VisitGetBrandingAssetResponse(w http.ResponseWriter) error
+}
+
+type GetBrandingAsset200ResponseHeaders struct {
+	CacheControl          *string
+	ContentSecurityPolicy *string
+}
+
+type GetBrandingAsset200ImagepngResponse struct {
+	Body          io.Reader
+	Headers       GetBrandingAsset200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetBrandingAsset200ImagepngResponse) VisitGetBrandingAssetResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/png")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	if response.Headers.ContentSecurityPolicy != nil {
+		w.Header().Set("Content-Security-Policy", fmt.Sprint(*response.Headers.ContentSecurityPolicy))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetBrandingAsset200ImagesvgXmlResponse struct {
+	Body          io.Reader
+	Headers       GetBrandingAsset200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetBrandingAsset200ImagesvgXmlResponse) VisitGetBrandingAssetResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/svg+xml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	if response.Headers.ContentSecurityPolicy != nil {
+		w.Header().Set("Content-Security-Policy", fmt.Sprint(*response.Headers.ContentSecurityPolicy))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetBrandingAsset200ImagewebpResponse struct {
+	Body          io.Reader
+	Headers       GetBrandingAsset200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetBrandingAsset200ImagewebpResponse) VisitGetBrandingAssetResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/webp")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	if response.Headers.ContentSecurityPolicy != nil {
+		w.Header().Set("Content-Security-Policy", fmt.Sprint(*response.Headers.ContentSecurityPolicy))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetBrandingAsset200ImagexIconResponse struct {
+	Body          io.Reader
+	Headers       GetBrandingAsset200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetBrandingAsset200ImagexIconResponse) VisitGetBrandingAssetResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/x-icon")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	if response.Headers.ContentSecurityPolicy != nil {
+		w.Header().Set("Content-Security-Policy", fmt.Sprint(*response.Headers.ContentSecurityPolicy))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetBrandingAsset400ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingAsset400ApplicationProblemPlusJSONResponse) VisitGetBrandingAssetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingAsset401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingAsset401ApplicationProblemPlusJSONResponse) VisitGetBrandingAssetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingAsset403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingAsset403ApplicationProblemPlusJSONResponse) VisitGetBrandingAssetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingAsset404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingAsset404ApplicationProblemPlusJSONResponse) VisitGetBrandingAssetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingAsset409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingAsset409ApplicationProblemPlusJSONResponse) VisitGetBrandingAssetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingAsset413ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingAsset413ApplicationProblemPlusJSONResponse) VisitGetBrandingAssetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingAsset415ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingAsset415ApplicationProblemPlusJSONResponse) VisitGetBrandingAssetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingAsset422ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingAsset422ApplicationProblemPlusJSONResponse) VisitGetBrandingAssetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingAsset500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingAsset500ApplicationProblemPlusJSONResponse) VisitGetBrandingAssetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingAsset503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingAsset503ApplicationProblemPlusJSONResponse) VisitGetBrandingAssetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingFaviconRequestObject struct {
+}
+
+type GetBrandingFaviconResponseObject interface {
+	VisitGetBrandingFaviconResponse(w http.ResponseWriter) error
+}
+
+type GetBrandingFavicon200ResponseHeaders struct {
+	CacheControl *string
+}
+
+type GetBrandingFavicon200ImagepngResponse struct {
+	Body          io.Reader
+	Headers       GetBrandingFavicon200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetBrandingFavicon200ImagepngResponse) VisitGetBrandingFaviconResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/png")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetBrandingFavicon200ImagesvgXmlResponse struct {
+	Body          io.Reader
+	Headers       GetBrandingFavicon200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetBrandingFavicon200ImagesvgXmlResponse) VisitGetBrandingFaviconResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/svg+xml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetBrandingFavicon200ImagewebpResponse struct {
+	Body          io.Reader
+	Headers       GetBrandingFavicon200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetBrandingFavicon200ImagewebpResponse) VisitGetBrandingFaviconResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/webp")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetBrandingFavicon200ImagexIconResponse struct {
+	Body          io.Reader
+	Headers       GetBrandingFavicon200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetBrandingFavicon200ImagexIconResponse) VisitGetBrandingFaviconResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "image/x-icon")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetBrandingFavicon400ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingFavicon400ApplicationProblemPlusJSONResponse) VisitGetBrandingFaviconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingFavicon401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingFavicon401ApplicationProblemPlusJSONResponse) VisitGetBrandingFaviconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingFavicon403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingFavicon403ApplicationProblemPlusJSONResponse) VisitGetBrandingFaviconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingFavicon404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingFavicon404ApplicationProblemPlusJSONResponse) VisitGetBrandingFaviconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingFavicon409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingFavicon409ApplicationProblemPlusJSONResponse) VisitGetBrandingFaviconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingFavicon413ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingFavicon413ApplicationProblemPlusJSONResponse) VisitGetBrandingFaviconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingFavicon415ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingFavicon415ApplicationProblemPlusJSONResponse) VisitGetBrandingFaviconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingFavicon422ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingFavicon422ApplicationProblemPlusJSONResponse) VisitGetBrandingFaviconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingFavicon500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingFavicon500ApplicationProblemPlusJSONResponse) VisitGetBrandingFaviconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingFavicon503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingFavicon503ApplicationProblemPlusJSONResponse) VisitGetBrandingFaviconResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingThemeRequestObject struct {
+}
+
+type GetBrandingThemeResponseObject interface {
+	VisitGetBrandingThemeResponse(w http.ResponseWriter) error
+}
+
+type GetBrandingTheme200ResponseHeaders struct {
+	CacheControl *string
+}
+
+type GetBrandingTheme200TextcssResponse struct {
+	Body          io.Reader
+	Headers       GetBrandingTheme200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetBrandingTheme200TextcssResponse) VisitGetBrandingThemeResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/css")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetBrandingTheme400ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingTheme400ApplicationProblemPlusJSONResponse) VisitGetBrandingThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingTheme401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingTheme401ApplicationProblemPlusJSONResponse) VisitGetBrandingThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingTheme403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingTheme403ApplicationProblemPlusJSONResponse) VisitGetBrandingThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingTheme404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingTheme404ApplicationProblemPlusJSONResponse) VisitGetBrandingThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingTheme409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingTheme409ApplicationProblemPlusJSONResponse) VisitGetBrandingThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingTheme413ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingTheme413ApplicationProblemPlusJSONResponse) VisitGetBrandingThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingTheme415ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingTheme415ApplicationProblemPlusJSONResponse) VisitGetBrandingThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingTheme422ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingTheme422ApplicationProblemPlusJSONResponse) VisitGetBrandingThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingTheme500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingTheme500ApplicationProblemPlusJSONResponse) VisitGetBrandingThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBrandingTheme503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetBrandingTheme503ApplicationProblemPlusJSONResponse) VisitGetBrandingThemeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type ListFloorplansRequestObject struct {
@@ -5215,6 +6299,18 @@ func (response PutLayerProfile503ApplicationProblemPlusJSONResponse) VisitPutLay
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 
+	// (GET /branding)
+	GetBranding(ctx context.Context, request GetBrandingRequestObject) (GetBrandingResponseObject, error)
+
+	// (GET /branding/assets/{sha})
+	GetBrandingAsset(ctx context.Context, request GetBrandingAssetRequestObject) (GetBrandingAssetResponseObject, error)
+
+	// (GET /branding/favicon)
+	GetBrandingFavicon(ctx context.Context, request GetBrandingFaviconRequestObject) (GetBrandingFaviconResponseObject, error)
+
+	// (GET /branding/theme.css)
+	GetBrandingTheme(ctx context.Context, request GetBrandingThemeRequestObject) (GetBrandingThemeResponseObject, error)
+
 	// (GET /floorplans)
 	ListFloorplans(ctx context.Context, request ListFloorplansRequestObject) (ListFloorplansResponseObject, error)
 
@@ -5310,6 +6406,104 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// GetBranding operation middleware
+func (sh *strictHandler) GetBranding(w http.ResponseWriter, r *http.Request) {
+	var request GetBrandingRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetBranding(ctx, request.(GetBrandingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBranding")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBrandingResponseObject); ok {
+		if err := validResponse.VisitGetBrandingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBrandingAsset operation middleware
+func (sh *strictHandler) GetBrandingAsset(w http.ResponseWriter, r *http.Request, sha string) {
+	var request GetBrandingAssetRequestObject
+
+	request.Sha = sha
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetBrandingAsset(ctx, request.(GetBrandingAssetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBrandingAsset")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBrandingAssetResponseObject); ok {
+		if err := validResponse.VisitGetBrandingAssetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBrandingFavicon operation middleware
+func (sh *strictHandler) GetBrandingFavicon(w http.ResponseWriter, r *http.Request) {
+	var request GetBrandingFaviconRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetBrandingFavicon(ctx, request.(GetBrandingFaviconRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBrandingFavicon")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBrandingFaviconResponseObject); ok {
+		if err := validResponse.VisitGetBrandingFaviconResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBrandingTheme operation middleware
+func (sh *strictHandler) GetBrandingTheme(w http.ResponseWriter, r *http.Request) {
+	var request GetBrandingThemeRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetBrandingTheme(ctx, request.(GetBrandingThemeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBrandingTheme")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBrandingThemeResponseObject); ok {
+		if err := validResponse.VisitGetBrandingThemeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // ListFloorplans operation middleware
@@ -5898,67 +7092,89 @@ func (sh *strictHandler) PutLayerProfile(w http.ResponseWriter, r *http.Request,
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"k+SAVuzg5kWyvF7+3wA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

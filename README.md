@@ -409,8 +409,9 @@ and [Exchange synchronisation](docs/adr/0004-synchronise-room-bookings-bidirecti
 ## REST APIs and clients
 
 The product contract is `/api/v1`; the separate installation contract is
-`/operator/v1`. The operator surface currently reports runtime configuration and
-plan-state counts, without business mutations. Both have bundled OpenAPI specs,
+`/operator/v1`. The operator surface reports runtime configuration and
+plan-state counts, and changes installation settings (the brand), never
+floorplans. Both have bundled OpenAPI specs,
 generated Go clients and a public [SDK](pkg/README.md).
 
 `spaceweavectl` calls those REST contracts remotely; `spaceweave` retains local
@@ -427,6 +428,31 @@ client uses `SPACEWEAVECTL_ENDPOINT`, `SPACEWEAVECTL_TOKEN` and
 configured credential. This does not implement staff/Entra authentication.
 See [REST APIs and clients](docs/rest-apis.md) for endpoint tables, credential
 scope, compatibility and current storage/retry limitations.
+
+## Branding
+
+The page's name, tagline, logos, favicon and colour themes come from the
+`branding:` section of `spaceweave.yaml` (see `spaceweave.example.yaml`).
+Following [Backstage](https://backstage.io)'s model, a brand has named light and
+dark themes; the masthead's theme picker offers **Auto** (the system's mode,
+using the brand's default light and dark themes) and each theme. Themes are
+served as a stylesheet, `GET /api/v1/branding/theme.css`, so the first paint is
+already branded and no rebuild is needed.
+
+Operators can change the brand with the operator credential; their edit is
+kept in `<output>/.branding.json` and overrides the file until reset.
+`branding.editable: false` makes the file the only way:
+
+```sh
+spaceweavectl branding get > brand.json        # edit, then:
+spaceweavectl branding set brand.json
+spaceweavectl branding logo full logo.svg      # full, icon or favicon
+spaceweavectl branding reset
+```
+
+Colours, fonts and sizes are checked strictly before they reach the
+stylesheet, and logos (PNG, WebP, ICO or SVG, up to 512 KiB) are served with a
+sandboxing Content-Security-Policy, so an SVG cannot run script.
 
 ## Floor rendering
 

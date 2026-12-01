@@ -1,4 +1,5 @@
-// Package operations exposes installation diagnostics through the operator API.
+// Package operations exposes installation diagnostics and settings (the
+// brand) through the operator API.
 package operations
 
 import (
@@ -22,6 +23,9 @@ type Server struct {
 	Workers                int
 	// Storage is the blob store, as start-up found it.
 	Storage operator.Storage
+	// Branding is the brand operators may change; the branding routes
+	// answer 404 without it.
+	Branding Brand
 }
 
 var _ operator.StrictServerInterface = (*Server)(nil)
@@ -29,7 +33,7 @@ var _ operator.StrictServerInterface = (*Server)(nil)
 // Handler requires the installation's separate operator credential.
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
-	r.Use(httpkit.Bearer(s.Token, true, "spaceweave-operator"))
+	r.Use(httpkit.Bearer(s.Token, true, "spaceweave-operator"), strictBrand)
 	strict := operator.NewStrictHandlerWithOptions(
 		s,
 		nil,

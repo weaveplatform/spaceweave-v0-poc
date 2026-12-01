@@ -74,6 +74,9 @@ type productResponse struct {
 	contentType string
 	reader      io.ReadCloser
 	disposition string
+	// headers are set as given, after the defaults: caching and the
+	// sandbox the branding routes serve logos in.
+	headers map[string]string
 }
 
 func productJSON(status int, body any) productResponse {
@@ -106,6 +109,9 @@ func (p productResponse) write(w http.ResponseWriter) error {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if p.disposition != "" {
 		w.Header().Set("Content-Disposition", p.disposition)
+	}
+	for k, v := range p.headers {
+		w.Header().Set(k, v)
 	}
 	if p.reader != nil {
 		defer p.reader.Close() //nolint:errcheck // read-only artifact stream

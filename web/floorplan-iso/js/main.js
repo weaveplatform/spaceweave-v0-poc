@@ -11,6 +11,7 @@ import { openEditor } from './editor/controller.js';
 import { createApi } from './api.js';
 import { createThemePicker } from './brand/picker.js';
 import { BUILTIN_THEMES } from './brand/tokens.js';
+import { applyIdentity, identityView, loadBrand, themesFor } from './brand/identity.js';
 
 const d3 = globalThis.d3;
 
@@ -272,11 +273,19 @@ const repaint = () => {
   invalidate();
 };
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', repaint);
-createThemePicker({
+const themePicker = createThemePicker({
   button: document.querySelector('#appearance-open'),
   menu: document.querySelector('#appearance-menu'),
   themes: BUILTIN_THEMES,
   onChange: repaint,
+});
+// The brand's name, logos and themes. theme.css has already painted its
+// colours; the model re-reads them once the brand's stylesheet is in.
+loadBrand().then((brand) => {
+  if (!brand) return;
+  applyIdentity(document, identityView(brand));
+  themePicker.setThemes(themesFor(brand));
+  repaint();
 });
 window.addEventListener('resize', () => frameView(state));
 

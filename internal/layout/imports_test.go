@@ -16,6 +16,7 @@ const internalPrefix = "github.com/weaveplatform/spaceweave/internal/"
 
 var modules = map[string]bool{
 	"floorplans":    true,
+	"branding":      true,
 	"identity":      true,
 	"workplace":     true,
 	"policy":        true,

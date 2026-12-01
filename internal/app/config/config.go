@@ -55,6 +55,8 @@ type Config struct {
 	Profile string `yaml:"profile"`
 	// Blob is where uploaded plans and their results are stored.
 	Blob Blob `yaml:"blob"`
+	// Branding is the brand the page shows (branding.go).
+	Branding Branding `yaml:"branding"`
 }
 
 // Serve configures `spaceweave serve`.
@@ -107,6 +109,7 @@ func Default() Config {
 		Settle:    time.Second,
 		Serve:     Serve{Addr: "127.0.0.1:8000", Site: "web/floorplan-iso"},
 		Blob:      Blob{Backend: BlobFSBackend, FS: BlobFS{Root: "data/blobs"}},
+		Branding:  Branding{Editable: true},
 	}
 }
 
@@ -226,6 +229,7 @@ func (c Config) Validate() error {
 		}
 	}
 	c.Blob.validate(bad)
+	c.Branding.validate(bad)
 	if len(problems) > 0 {
 		return fmt.Errorf("%w: %s", ErrInvalid, strings.Join(problems, "\n"))
 	}
