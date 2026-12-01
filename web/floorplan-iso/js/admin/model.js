@@ -9,7 +9,7 @@ export const MIN_ORDINAL = -20;
 export const MAX_ORDINAL = 200;
 const REGION = /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/;
 
-// Where the operator token is kept: this tab only, gone when it closes, so
+// Where the token is kept: this tab only, gone when it closes, so
 // an admin who walks away from a shared machine leaves nothing behind.
 export const TOKEN_KEY = 'spaceweave-operator';
 
@@ -138,15 +138,128 @@ export function siteInput(form) {
 
 /** What to tell an admin about a failed request, and whether to reload. */
 export function explain(err) {
-  if (err?.status === 401) return { message: 'The operator token was not accepted. Enter it again.', relock: true };
-  if (err?.status === 503 && err.problem?.type?.endsWith(':operator-disabled')) {
-    return {
-      message: 'Administration is off: start the server with SPACEWEAVE_OPERATOR_TOKEN set to turn it on.',
-      relock: true,
-    };
+  if (err?.status === 401) return { message: 'The token was not accepted. Enter it again.', relock: true };
+  if (err?.status === 403) {
+    return { message: "This token can't manage places. Use one of someone who can.", relock: true };
   }
   if (err?.status === 409 && /changed since/.test(err.message)) {
     return { message: 'Someone else changed this while you were editing. It has been reloaded; make your change again.', reload: true };
   }
   return { message: err?.message || 'Something went wrong.', reload: true };
+}
+
+// ---- what the overview, the search and the plan filters show
+
+/** Plan statuses grouped as an admin thinks of them, each with a tone. */
+export const STATUS_GROUPS = [
+  { id: 'approved', label: 'Approved', statuses: ['approved'], tone: 'ok' },
+  { id: 'review', label: 'Ready for review', statuses: ['draft'], tone: 'warn' },
+  { id: 'working', label: 'In progress', statuses: ['queued', 'converting', 'tracing'], tone: 'info' },
+  { id: 'failed', label: 'Failed', statuses: ['failed'], tone: 'bad' },
+];
+
+/** The STATUS_GROUPS id a plan status falls in, or 'other'. */
+export function statusGroup(status) {
+  return STATUS_GROUPS.find((g) => g.statuses.includes(status))?.id ?? 'other';
+}
+
+/** Where a place is, below the organisation: "HQ › Tower A". */
+export function placePath(index, id) {
+  return trail(index, id).slice(1).map((n) => n.record.name).join(' › ');
+}
+
+/**
+ * The overview's numbers: how many of each place and plan, and what needs an
+ * admin: floors no one can see a plan on, and plans on no floor.
+ */
+export function summarise(index, plans) {
+  const count = { site: 0, building: 0, floor: 0 };
+  const bare = [];
+  for (const node of index.values()) {
+    if (node.kind in count) count[node.kind] += 1;
+    if (node.kind === 'floor' && !node.record.current) bare.push({ id: node.record.id, name: node.record.name, path: placePath(index, node.parent) });
+  }
+  const byGroup = Object.fromEntries(STATUS_GROUPS.map((g) => [g.id, 0]));
+  for (const p of plans) {
+    const g = statusGroup(p.status);
+    if (g in byGroup) byGroup[g] += 1;
+  }
+  return {
+    sites: count.site, buildings: count.building, floors: count.floor, plans: plans.length,
+    byGroup, floorsWithoutCurrent: bare, unassigned: unassigned(plans, index),
+  };
+}
+
+/** Places whose name contains query (ignoring case), at most limit. */
+export function searchPlaces(index, query, limit = 12) {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const out = [];
+  for (const node of index.values()) {
+    if (node.kind === 'organisation' || !node.record.name.toLowerCase().includes(q)) continue;
+    out.push({ id: node.record.id, kind: node.kind, name: node.record.name, path: placePath(index, node.parent) });
+    if (out.length === limit) break;
+  }
+  return out;
+}
+
+/** How many plans fall under each filter, for the filter panel's counts. */
+export function planFacets(plans, index) {
+  const placed = floorsOfPlans(index);
+  const groups = Object.fromEntries(STATUS_GROUPS.map((g) => [g.id, 0]));
+  const placement = { assigned: 0, unassigned: 0 };
+  for (const p of plans) {
+    const g = statusGroup(p.status);
+    if (g in groups) groups[g] += 1;
+    placement[placed.has(p.id) ? 'assigned' : 'unassigned'] += 1;
+  }
+  return { groups, placement };
+}
+
+/**
+ * The plans a filter keeps, newest first: the query matches the title or id;
+ * an empty set of groups or placements keeps them all.
+ */
+export function filterPlans(plans, index, { query = '', groups = new Set(), placement = new Set() } = {}) {
+  const placed = floorsOfPlans(index);
+  const q = query.trim().toLowerCase();
+  return plans
+    .filter((p) => !q || `${p.title ?? ''} ${p.id}`.toLowerCase().includes(q))
+    .filter((p) => groups.size === 0 || groups.has(statusGroup(p.status)))
+    .filter((p) => placement.size === 0 || placement.has(placed.has(p.id) ? 'assigned' : 'unassigned'))
+    .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')));
+}
+
+/** Problems with the new buildings a site wizard will add. */
+export function checkBuildingNames(names) {
+  const p = [];
+  const seen = new Set();
+  for (const name of names) {
+    for (const problem of checkBuilding({ name })) p.push(`building ${problem}`);
+    const key = name.toLowerCase();
+    if (name && seen.has(key)) p.push(`there are two buildings called ${name}`);
+    seen.add(key);
+  }
+  return p;
+}
+
+/** The site wizard's steps; each checks only its own fields. */
+export const SITE_STEPS = [
+  { id: 'details', label: 'Site details' },
+  { id: 'location', label: 'Location (optional)' },
+  { id: 'buildings', label: 'Buildings (optional)' },
+  { id: 'summary', label: 'Summary' },
+];
+
+/** Problems with one step of the site wizard, given everything entered so far. */
+export function checkSiteStep(step, draft) {
+  const s = siteInput(draft);
+  const all = checkSite({ ...s, address: s.address ?? '', latitude: s.latitude ?? null, longitude: s.longitude ?? null });
+  const location = (p) => /^(address|latitude|longitude)/.test(p);
+  switch (step) {
+    case 'details': return all.filter((p) => !location(p));
+    case 'location': return all.filter(location);
+    case 'buildings': return checkBuildingNames(draft.buildings ?? []);
+    default: return [...all, ...checkBuildingNames(draft.buildings ?? [])];
+  }
 }

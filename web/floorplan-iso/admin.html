@@ -10,36 +10,81 @@
   <meta name="description" content="Lay out your organisation's sites, buildings and floors, and put floor plans on them.">
   <meta name="robots" content="noindex">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="admin.css">
   <link rel="stylesheet" href="/api/v1/branding/theme.css">
   <link rel="icon" href="/api/v1/branding/favicon">
   <script type="module" src="js/admin/main.js"></script>
 </head>
 <body class="admin">
-  <header class="masthead">
-    <div class="brand"><span class="mark" aria-hidden="true"></span><div><h1>Spaceweave</h1><p>Administration</p></div></div>
-    <nav class="admin-nav" aria-label="Pages"><a href="./">Floor plans</a><span aria-current="page">Admin</span></nav>
-    <div class="appearance">
-      <button type="button" id="appearance-open" aria-haspopup="true" aria-expanded="false" aria-controls="appearance-menu" title="Theme" aria-label="Theme">◐</button>
-      <div id="appearance-menu" class="appearance-menu" role="menu" aria-label="Theme" hidden></div>
-    </div>
-    <button type="button" id="lock" hidden>Lock</button>
-  </header>
-
-  <main class="admin-layout">
-    <form id="unlock" class="admin-unlock" hidden>
-      <h2>Administration</h2>
-      <p>Sites, buildings and floors are changed with the operator credential: the
-        <code>SPACEWEAVE_OPERATOR_TOKEN</code> the server was started with. It is kept
-        in this tab only, until you lock the page or close the tab.</p>
-      <label class="field"><span>Operator token</span>
+  <!-- Shown until a token is entered. -->
+  <main id="unlock-screen" class="adm-unlock" hidden>
+    <form id="unlock" class="adm-card adm-unlock-card">
+      <div class="brand"><span class="mark" aria-hidden="true"></span><div><h1>Spaceweave</h1><p>Administration</p></div></div>
+      <div>
+        <h2>Sign in to administration</h2>
+        <p class="adm-muted">Enter a personal token of someone who may manage places
+          (<code>spaceweavectl tokens create</code>). It is kept in this tab only, until you lock
+          the page or close the tab.</p>
+      </div>
+      <label class="adm-field"><span>Personal token</span>
         <input type="password" id="token" autocomplete="off" required spellcheck="false"></label>
-      <div class="actions"><button type="submit" class="primary">Unlock</button></div>
-      <p id="unlock-status" class="upload-status" role="status" aria-live="polite"></p>
+      <p id="unlock-status" class="adm-error" role="status" aria-live="polite"></p>
+      <button type="submit" class="adm-btn adm-btn-primary adm-btn-block">Unlock</button>
+      <a class="adm-link-quiet" href="./">Back to floor plans</a>
     </form>
-
-    <nav id="tree" class="admin-tree" aria-label="Places" hidden></nav>
-    <section id="detail" class="admin-detail" aria-labelledby="detail-title" hidden></section>
   </main>
-  <p id="admin-status" class="upload-status admin-status" role="status" aria-live="polite"></p>
+
+  <div id="shell" class="adm-shell" hidden>
+    <aside class="adm-side" aria-label="Administration">
+      <div class="adm-side-head">
+        <a class="brand" href="#overview"><span class="mark" aria-hidden="true"></span><div><h1>Spaceweave</h1><p id="side-org">Administration</p></div></a>
+        <div class="appearance">
+          <button type="button" id="appearance-open" class="adm-icon-btn" aria-haspopup="true" aria-expanded="false" aria-controls="appearance-menu" title="Theme" aria-label="Theme">◐</button>
+          <div id="appearance-menu" class="appearance-menu" role="menu" aria-label="Theme" hidden></div>
+        </div>
+      </div>
+      <div class="adm-search" role="search">
+        <label class="adm-search-box"><span id="search-icon"></span>
+          <input id="place-search" type="search" placeholder="Search places" autocomplete="off" aria-label="Search places"
+            aria-controls="search-results" aria-expanded="false">
+          <kbd>⌘K</kbd></label>
+        <ul id="search-results" class="adm-search-results" role="listbox" hidden></ul>
+      </div>
+      <nav id="side-nav" class="adm-nav" aria-label="Sections"></nav>
+      <div class="adm-side-foot">
+        <a class="adm-nav-item" href="./"><span data-icon="external"></span>Open floor plans</a>
+        <div class="adm-account">
+          <button type="button" id="account-open" class="adm-account-btn" aria-haspopup="true" aria-expanded="false" aria-controls="account-menu">
+            <span class="adm-avatar" aria-hidden="true">OP</span>
+            <span class="adm-account-text"><strong>Operator</strong><small id="account-org"></small></span>
+            <span data-icon="chevronRight"></span>
+          </button>
+          <div id="account-menu" class="adm-menu adm-menu-up" role="menu" hidden>
+            <a role="menuitem" href="#organisation">Organisation settings</a>
+            <a role="menuitem" href="./">Floor plans</a>
+            <hr>
+            <button type="button" role="menuitem" id="lock" class="adm-menu-danger">Lock</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="adm-main">
+      <header class="adm-header">
+        <div class="adm-header-row">
+          <div class="adm-title">
+            <nav id="crumbs" class="adm-crumbs" aria-label="Breadcrumb"></nav>
+            <h1 id="page-title"></h1>
+          </div>
+          <div id="page-actions" class="adm-actions"></div>
+        </div>
+        <div id="page-tabs" class="adm-tabs" role="tablist" hidden></div>
+      </header>
+      <section id="page" class="adm-page" aria-labelledby="page-title"></section>
+    </div>
+  </div>
+
+  <dialog id="dialog" class="adm-dialog"></dialog>
+  <div id="toasts" class="adm-toasts" role="status" aria-live="polite"></div>
 </body>
 </html>

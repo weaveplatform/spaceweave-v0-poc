@@ -58,10 +58,10 @@ export function themesFor(brand) {
  * attributes, so nothing in a brand is parsed as markup.
  * @param {Document} doc
  * @param {ReturnType<typeof identityView>} view
+ * @param {Element | null} [brand] the brand block to fill; the masthead's by default
  */
-export function applyIdentity(doc, view) {
+export function applyIdentity(doc, view, brand = doc.querySelector('.masthead .brand')) {
   doc.title = view.title;
-  const brand = doc.querySelector('.masthead .brand');
   if (!brand) return;
   brand.querySelector('h1').textContent = view.name;
   const tagline = brand.querySelector('p');

@@ -290,10 +290,24 @@ are collapsed until needed.
 `admin.html` is where an administrator lays out the organisation's sites,
 buildings and floors and puts floor plans on the floors. It writes through the
 operator API, so it asks for a personal token of someone who may manage places
-and keeps it in `sessionStorage` (this tab only; **Lock** forgets it). Plans are listed and
-imported through the product API as on the main page. `js/admin/model.js` holds
-the state and the form checks (mirroring `internal/workplace/core`) and is
-tested in Node; `js/admin/main.js` is the DOM wiring.
+and keeps it in `sessionStorage` (this tab only; **Lock** in the operator menu
+forgets it).
+
+- A sidebar holds the place tree, a place search (⌘K or Ctrl+K), Floor plans
+  and Organisation settings; each page has a header with breadcrumbs, its
+  actions and tabs.
+- **Overview** counts places and plans by status and lists what needs an
+  admin: floors with no current plan, plans on no floor, failed plans.
+- **Create site** is a step-by-step dialog (details, location, buildings,
+  summary). Buildings, floors and deletes use dialogs; a floor's **Add floor
+  plan** imports a file or uses a plan already imported.
+- **Floor plans** filters every plan by status and placement.
+
+Its look is in `admin.css`, built only from the theme tokens, so a brand's
+theme and dark mode apply to it as to the main page. `js/admin/model.js` holds
+the state, counts, filters and form checks (mirroring `internal/workplace/core`)
+and is tested in Node; `js/admin/main.js` is the DOM wiring and
+`js/admin/icons.js` its line icons.
 
 ## Theme and brand
 

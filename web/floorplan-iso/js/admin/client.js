@@ -1,5 +1,5 @@
 // Client for the operator API's administration routes. Every request carries
-// the operator token; the product API's own client (api.js) is used for the
+// the token; the product API's own client (api.js) is used for the
 // floor plans themselves.
 import { ApiError } from '../api.js';
 
