@@ -57,6 +57,9 @@ type Config struct {
 	Blob Blob `yaml:"blob"`
 	// Branding is the brand the page shows (branding.go).
 	Branding Branding `yaml:"branding"`
+	// Organisation names the organisation that owns the sites, until an
+	// operator renames it (organisation.go).
+	Organisation Organisation `yaml:"organisation"`
 }
 
 // Serve configures `spaceweave serve`.
@@ -230,6 +233,7 @@ func (c Config) Validate() error {
 	}
 	c.Blob.validate(bad)
 	c.Branding.validate(bad)
+	c.Organisation.validate(bad)
 	if len(problems) > 0 {
 		return fmt.Errorf("%w: %s", ErrInvalid, strings.Join(problems, "\n"))
 	}

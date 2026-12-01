@@ -93,3 +93,7 @@ func (p productResponse) VisitGetBrandingFaviconResponse(w http.ResponseWriter) 
 func (p productResponse) VisitGetBrandingAssetResponse(w http.ResponseWriter) error {
 	return p.write(w)
 }
+
+func (p productResponse) VisitGetPlacesResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}

@@ -99,7 +99,7 @@ func TestOperatorBranding(t *testing.T) {
 			t.Errorf("%q: %d %s", bad, code, body)
 		}
 	}
-	big := `{"basedOn":"x","brand":{"name":"` + strings.Repeat("a", maxBrandBody) + `"}}`
+	big := `{"basedOn":"x","brand":{"name":"` + strings.Repeat("a", maxBody) + `"}}`
 	if code, _, _ := b.do(http.MethodPut, "/branding", "application/json", strings.NewReader(big)); code != 413 {
 		t.Errorf("huge body: %d", code)
 	}

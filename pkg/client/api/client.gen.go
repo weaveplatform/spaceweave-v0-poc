@@ -473,6 +473,19 @@ type Branding struct {
 // BrandingSource defines model for Branding.Source.
 type BrandingSource string
 
+// Building A building and, in a tree, its floors by ordinal.
+type Building struct {
+	Floors *[]Floor `json:"floors,omitempty"`
+	Id     string   `json:"id"`
+
+	// Name One line, no leading or trailing spaces; unique among its siblings, ignoring case.
+	Name   string `json:"name"`
+	SiteId string `json:"siteId"`
+
+	// Version Goes up by one with every change; pass it as basedOn to change or delete the record.
+	Version int `json:"version"`
+}
+
 // EditRequest defines model for EditRequest.
 type EditRequest struct {
 	// BasedOn The plan's updatedAt when the edit began. A plan changed since refuses the edit with 409.
@@ -491,6 +504,29 @@ type File struct {
 
 // FileRole defines model for File.Role.
 type FileRole string
+
+// Floor A floor (level) of a building, with the floor plans assigned to it, newest first. current is the plan people see.
+type Floor struct {
+	BuildingId string  `json:"buildingId"`
+	Current    *string `json:"current,omitempty"`
+	Id         string  `json:"id"`
+
+	// Name One line, no leading or trailing spaces; unique among its siblings, ignoring case.
+	Name string `json:"name"`
+
+	// Ordinal Orders the floors: 0 is the ground floor, negative ones are below it. Unique in the building.
+	Ordinal int            `json:"ordinal"`
+	Plans   []FloorPlanRef `json:"plans"`
+
+	// Version Goes up by one with every change; pass it as basedOn to change or delete the record.
+	Version int `json:"version"`
+}
+
+// FloorPlanRef defines model for FloorPlanRef.
+type FloorPlanRef struct {
+	AssignedAt time.Time `json:"assignedAt"`
+	Id         string    `json:"id"`
+}
 
 // Floorplan defines model for Floorplan.
 type Floorplan struct {
@@ -594,6 +630,27 @@ type LayerRule struct {
 	Words    *[]string `json:"words,omitempty"`
 }
 
+// Organisation The organisation: it owns the sites and the brand.
+type Organisation struct {
+	Id string `json:"id"`
+
+	// Name One line, no leading or trailing spaces; unique among its siblings, ignoring case.
+	Name string `json:"name"`
+
+	// Region Where its data is kept, e.g. eu-west.
+	Region *string `json:"region,omitempty"`
+
+	// Version Goes up by one with every change; pass it as basedOn to change or delete the record.
+	Version int `json:"version"`
+}
+
+// Places The organisation and its sites, each with its buildings and their floors.
+type Places struct {
+	// Organisation The organisation: it owns the sites and the brand.
+	Organisation Organisation `json:"organisation"`
+	Sites        []Site       `json:"sites"`
+}
+
 // Problem defines model for Problem.
 type Problem struct {
 	Detail   *string `json:"detail,omitempty"`
@@ -653,6 +710,25 @@ type Scale struct {
 	Assumed      *bool    `json:"assumed,omitempty"`
 	PxPerMetre   float32  `json:"pxPerMetre"`
 	PxPerPaperMm *float32 `json:"pxPerPaperMm,omitempty"`
+}
+
+// Site A site (venue) and, in a tree, its buildings by name.
+type Site struct {
+	Address   *string     `json:"address,omitempty"`
+	Buildings *[]Building `json:"buildings,omitempty"`
+	Id        string      `json:"id"`
+	Latitude  *float64    `json:"latitude,omitempty"`
+	Longitude *float64    `json:"longitude,omitempty"`
+
+	// Name One line, no leading or trailing spaces; unique among its siblings, ignoring case.
+	Name           string `json:"name"`
+	OrganisationId string `json:"organisationId"`
+
+	// Timezone IANA timezone, e.g. Europe/London.
+	Timezone string `json:"timezone"`
+
+	// Version Goes up by one with every change; pass it as basedOn to change or delete the record.
+	Version int `json:"version"`
 }
 
 // Status defines model for Status.
@@ -1041,6 +1117,11 @@ type ClientInterface interface {
 	// PutLayerProfile performs a PUT /layer-profiles/{name} (the `PutLayerProfile` operationId) request.
 	// Takes a body of the `application/json` content type.
 	PutLayerProfile(ctx context.Context, name string, params *PutLayerProfileParams, body PutLayerProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPlaces performs a GET /places (the `GetPlaces` operationId) request.
+	//
+	// Where floor plans are: the organisation, its sites, their buildings and floors. A floor's current is set only when that plan is approved; plans lists only that one.
+	GetPlaces(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // GetBranding performs a GET /branding (the `GetBranding` operationId) request.
@@ -1465,6 +1546,21 @@ func (c *Client) PutLayerProfileWithBody(ctx context.Context, name string, param
 // Takes a body of the `application/json` content type.
 func (c *Client) PutLayerProfile(ctx context.Context, name string, params *PutLayerProfileParams, body PutLayerProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPutLayerProfileRequest(c.Server, name, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPlaces performs a GET /places (the `GetPlaces` operationId) request.
+//
+// Where floor plans are: the organisation, its sites, their buildings and floors. A floor's current is set only when that plan is approved; plans lists only that one.
+func (c *Client) GetPlaces(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPlacesRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -2526,6 +2622,33 @@ func NewPutLayerProfileRequestWithBody(server string, name string, params *PutLa
 	return req, nil
 }
 
+// NewGetPlacesRequest constructs an http.Request for the GetPlaces method
+func NewGetPlacesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/places")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -2747,6 +2870,13 @@ type ClientWithResponsesInterface interface {
 	// PutLayerProfileWithResponse performs a PUT /layer-profiles/{name} (the `PutLayerProfile` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	PutLayerProfileWithResponse(ctx context.Context, name string, params *PutLayerProfileParams, body PutLayerProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*PutLayerProfileResponse, error)
+
+	// GetPlacesWithResponse performs a GET /places (the `GetPlaces` operationId) request.
+	//
+	// Where floor plans are: the organisation, its sites, their buildings and floors. A floor's current is set only when that plan is approved; plans lists only that one.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetPlacesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPlacesResponse, error)
 }
 
 type GetBrandingResponse struct {
@@ -5282,6 +5412,117 @@ func (r PutLayerProfileResponse) ContentType() string {
 	return ""
 }
 
+type GetPlacesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Places
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *Problem
+	// ApplicationproblemJSON415 the response for an HTTP 415 `application/problem+json` response
+	ApplicationproblemJSON415 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPlacesResponse) GetJSON200() *Places {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetPlacesResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetPlacesResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetPlacesResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPlacesResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r GetPlacesResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r GetPlacesResponse) GetApplicationproblemJSON413() *Problem {
+	return r.ApplicationproblemJSON413
+}
+
+// GetApplicationproblemJSON415 returns the response for an HTTP 415 `application/problem+json` response
+func (r GetPlacesResponse) GetApplicationproblemJSON415() *Problem {
+	return r.ApplicationproblemJSON415
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GetPlacesResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetPlacesResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetPlacesResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPlacesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPlacesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPlacesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPlacesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetBrandingWithResponse performs a GET /branding (the `GetBranding` operationId) request.
 //
 // The brand the page shows, with links to its logos.
@@ -5638,6 +5879,19 @@ func (c *ClientWithResponses) PutLayerProfileWithResponse(ctx context.Context, n
 		return nil, err
 	}
 	return ParsePutLayerProfileResponse(rsp)
+}
+
+// GetPlacesWithResponse performs a GET /places (the `GetPlaces` operationId) request.
+//
+// Where floor plans are: the organisation, its sites, their buildings and floors. A floor's current is set only when that plan is approved; plans lists only that one.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetPlacesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPlacesResponse, error) {
+	rsp, err := c.GetPlaces(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPlacesResponse(rsp)
 }
 
 // ParseGetBrandingResponse parses an HTTP response from a GetBrandingWithResponse call
@@ -7793,6 +8047,102 @@ func ParsePutLayerProfileResponse(rsp *http.Response) (*PutLayerProfileResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ProfileReply
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON415 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPlacesResponse parses an HTTP response from a GetPlacesWithResponse call
+func ParseGetPlacesResponse(rsp *http.Response) (*GetPlacesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPlacesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Places
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

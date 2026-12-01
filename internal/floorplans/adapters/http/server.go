@@ -26,6 +26,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/autotrace/profile"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/convert"
+	wpapi "github.com/weaveplatform/spaceweave/internal/workplace/api"
 )
 
 // RequestHeader must accompany every POST, PUT and DELETE to the API. It
@@ -92,6 +93,9 @@ type Server struct {
 	// Branding is the brand the page shows; the branding routes answer 404
 	// without it, and the page keeps Spaceweave's own look.
 	Branding brandapi.Service
+	// Workplace is the places plans belong to; /places answers 404
+	// without it.
+	Workplace wpapi.Service
 }
 
 // Handler routes requests.

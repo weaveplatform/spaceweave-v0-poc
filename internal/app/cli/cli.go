@@ -306,6 +306,10 @@ func serveCmd(app App, f *flags) *cobra.Command {
 			if err != nil {
 				return err //nolint:wrapcheck // names the logo or the problem with the brand
 			}
+			places, err := application.OpenWorkplace(d.c)
+			if err != nil {
+				return err //nolint:wrapcheck // names the problem with the organisation
+			}
 			productToken, _ := app.Getenv("SPACEWEAVE_API_TOKEN")
 			operatorToken, _ := app.Getenv("SPACEWEAVE_OPERATOR_TOKEN")
 			if productToken != "" && productToken == operatorToken {
@@ -331,23 +335,25 @@ func serveCmd(app App, f *flags) *cobra.Command {
 				) // a named interface answers to its own address
 			}
 			srv := &server.Server{
-				Store:    d.module.Plans(),
-				Assets:   d.module.Assets(),
-				Edits:    d.module.Edits(),
-				Wake:     d.module.Wake,
-				Log:      d.log,
-				Info:     info(d.c, storage),
-				Profiles: d.module.Profiles(),
-				Branding: brand,
+				Store:     d.module.Plans(),
+				Assets:    d.module.Assets(),
+				Edits:     d.module.Edits(),
+				Wake:      d.module.Wake,
+				Log:       d.log,
+				Info:      info(d.c, storage),
+				Profiles:  d.module.Profiles(),
+				Branding:  brand,
+				Workplace: places,
 			}
 			operator := &operations.Server{
-				Plans:    d.module.Plans(),
-				Version:  buildinfo.Version(),
-				Tracer:   d.c.Tracer,
-				Workers:  d.c.Workers,
-				Token:    operatorToken,
-				Storage:  operatorStorage(storage),
-				Branding: brand,
+				Plans:     d.module.Plans(),
+				Version:   buildinfo.Version(),
+				Tracer:    d.c.Tracer,
+				Workers:   d.c.Workers,
+				Token:     operatorToken,
+				Storage:   operatorStorage(storage),
+				Branding:  brand,
+				Workplace: places,
 			}
 			hs := &http.Server{
 				Handler: application.Router(

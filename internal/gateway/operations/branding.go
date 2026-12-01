@@ -1,12 +1,10 @@
 package operations
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -26,55 +24,15 @@ type Brand interface {
 // the floorplans product adapter's BrandAssets.
 const BrandAssets = "/api/v1/branding/assets/"
 
-// Limits. maxBrandBody is far beyond 20 themes of 14 tokens; maxProblems
-// keeps a 422 readable.
-const (
-	maxBrandBody = 256 << 10
-	maxProblems  = 20
-)
+// maxProblems keeps a 422 readable.
+const maxProblems = 20
 
-type brandRequestKey struct{}
-
-var errTrailing = errors.New("unexpected data after the brand")
-
-// brandRequest is the save body, decoded strictly: the generated body type
-// drops fields it doesn't know, which would turn a mistyped token into one
-// silently ignored.
+// brandRequest is the save body. It is decoded strictly (decodeStrict): the
+// generated body type drops fields it doesn't know, which would turn a
+// mistyped token into one silently ignored.
 type brandRequest struct {
 	BasedOn string         `json:"basedOn"`
 	Brand   brandapi.Brand `json:"brand"`
-}
-
-// strictBrand decodes PUT /branding bodies before the generated handler
-// does, refusing unknown fields, and hands the result on in the context.
-// Unknown theme tokens pass here (tokens is a map) and are named by the
-// brand's own check.
-func strictBrand(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPut || strings.TrimSuffix(r.URL.Path, "/") != "/operator/v1/branding" {
-			next.ServeHTTP(w, r)
-			return
-		}
-		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBrandBody))
-		if err != nil {
-			httpkit.RequestError(w, r, err)
-			return
-		}
-		dec := json.NewDecoder(bytes.NewReader(data))
-		dec.DisallowUnknownFields()
-		var req brandRequest
-		err = dec.Decode(&req)
-		if err == nil && dec.More() {
-			err = errTrailing
-		}
-		if err != nil {
-			httpkit.WriteProblem(w, http.StatusBadRequest, "invalid-request",
-				"The brand does not match the API contract: "+strings.TrimPrefix(err.Error(), "json: "))
-			return
-		}
-		r.Body = io.NopCloser(bytes.NewReader(data))
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), brandRequestKey{}, req)))
-	})
 }
 
 // GetOperatorBranding is the brand as operators edit it.
@@ -94,9 +52,9 @@ func (s *Server) SaveBranding(
 	ctx context.Context,
 	_ operator.SaveBrandingRequestObject,
 ) (operator.SaveBrandingResponseObject, error) {
-	req, ok := ctx.Value(brandRequestKey{}).(brandRequest)
-	if !ok {
-		return nil, &httpkit.Error{Status: http.StatusBadRequest, Slug: "invalid-request", Detail: "The brand is missing."}
+	var req brandRequest
+	if err := decodeStrict(ctx, &req); err != nil {
+		return nil, err
 	}
 	view, err := s.brand(ctx, func(b Brand) (brandapi.Settings, error) { return b.Save(ctx, req.BasedOn, req.Brand) })
 	if err != nil {

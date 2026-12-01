@@ -41,6 +41,8 @@ type featureWorld struct {
 	cliError  string
 	// lastVersion is the brand version the last save was based on.
 	lastVersion string
+	// places are the ids of the sites, buildings and floors made, by name.
+	places map[string]string
 }
 
 func TestAcceptanceFeatures(t *testing.T) {
@@ -202,6 +204,7 @@ func TestAcceptanceFeatures(t *testing.T) {
 			sc.Step(`^the remote CLI publishes the saved edit$`, func() error { return world.publishSaved() })
 			sc.Step(`^the model has the tree and the traced model does not$`, func() error { return world.publishedTree() })
 			brandingSteps(sc, func() *featureWorld { return world })
+			workplaceSteps(sc, func() *featureWorld { return world })
 		},
 		Options: &godog.Options{
 			Format: "pretty", Paths: []string{"features"}, Strict: true,

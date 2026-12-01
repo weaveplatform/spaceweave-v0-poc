@@ -146,6 +146,31 @@ func newFixture(t *testing.T) *fixture {
 			jsonResponse(w, brand)
 		}))
 	}
+	places := `{"organisation":{"id":"default","name":"Acme","region":"eu-west","version":4},"sites":[` +
+		`{"id":"hq-1","organisationId":"default","name":"HQ","address":"1 High St","latitude":51.5,"longitude":-0.12,` +
+		`"timezone":"Europe/London","version":3,"buildings":[{"id":"a-1","siteId":"hq-1","name":"A","version":2,` +
+		`"floors":[{"id":"l1-1","buildingId":"a-1","name":"L1","ordinal":1,"plans":[],"version":5}]}]}]}`
+	router.Get(sdk.APIPrefix+"/places", func(w http.ResponseWriter, _ *http.Request) { jsonResponse(w, places) })
+	router.Get(sdk.OperatorPrefix+"/places", func(w http.ResponseWriter, _ *http.Request) { jsonResponse(w, places) })
+	record := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete && !strings.Contains(r.URL.Path, "/plans/") {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if r.Method == http.MethodPost {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, `{"id":"new-1","version":1}`)
+			return
+		}
+		jsonResponse(w, `{"id":"x","version":9}`)
+	})
+	for _, route := range []string{
+		"/organisation", "/sites", "/sites/{id}", "/sites/{id}/buildings", "/buildings/{id}",
+		"/buildings/{id}/floors", "/floors/{id}", "/floors/{id}/plans/{plan}",
+	} {
+		router.Handle(sdk.OperatorPrefix+route, record)
+	}
 	router.Get(sdk.OperatorPrefix+"/runtime", func(w http.ResponseWriter, _ *http.Request) {
 		jsonResponse(w, `{"workers":2,"tracer":"auto"}`)
 	})

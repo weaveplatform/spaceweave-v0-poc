@@ -114,3 +114,11 @@ branding:
   #     title: Acme dark
   #     mode: dark
   #     tokens: {accent: "#35c79a"}
+
+# The organisation that owns the sites and the brand. It names the
+# organisation in a fresh output folder; operators then rename it, and lay
+# out its sites, buildings and floors, with `spaceweavectl` or the admin
+# page. Those are kept in <output>/.workplace.json.
+organisation:
+  # name: Acme Ltd                              # default: branding.name, else Spaceweave
+  # region: eu-west                             # where its data is kept
