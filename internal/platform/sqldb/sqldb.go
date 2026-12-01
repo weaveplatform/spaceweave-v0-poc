@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -81,11 +82,38 @@ func Open(ctx context.Context, rawURL string) (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := db.pool.PingContext(ctx); err != nil {
+	if err := db.ping(ctx); err != nil {
 		_ = db.pool.Close()
 		return nil, fmt.Errorf("open %s: %w", db.where, err)
 	}
 	return db, nil
+}
+
+// busyFor bounds ping's retries, matching busy_timeout.
+const busyFor = 10 * time.Second
+
+// ping checks the database answers. A SQLite file that another connection
+// is switching into WAL mode refuses with SQLITE_BUSY without waiting on
+// busy_timeout, so two servers (or migrators) starting on a new file at
+// once would fail; ping waits for the switch instead.
+func (db *DB) ping(ctx context.Context) error {
+	deadline := time.Now().Add(busyFor)
+	for wait := time.Millisecond; ; wait = min(2*wait, 100*time.Millisecond) {
+		err := db.pool.PingContext(ctx)
+		if err == nil || !busy(err) || time.Now().After(deadline) {
+			return err //nolint:wrapcheck // Open names the database
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("waiting for the database: %w", ctx.Err())
+		case <-time.After(wait):
+		}
+	}
+}
+
+func busy(err error) bool {
+	var lite *msqlite.Error
+	return errors.As(err, &lite) && lite.Code()&0xff == sqlite3.SQLITE_BUSY
 }
 
 func openPostgres(rawURL string) (*DB, error) {

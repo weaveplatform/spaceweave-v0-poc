@@ -243,10 +243,14 @@ func TestUnitSQLiteFileIsPrivate(t *testing.T) {
 }
 
 // TestUnitSQLiteOddPaths: a path is a path, not URI syntax, so "%", "?" and
-// "#" in it name the file they spell.
+// "#" in it name the file they spell. Windows forbids "?" in a file name.
 func TestUnitSQLiteOddPaths(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "a%20b?c#d.db")
+	name := "a%20b?c#d.db"
+	if runtime.GOOS == "windows" {
+		name = "a%20b#c d.db"
+	}
+	path := filepath.Join(dir, name)
 	db := open(t, "sqlite:"+path)
 	if _, err := db.Migrate(t.Context(), things()); err != nil {
 		t.Fatal(err)
