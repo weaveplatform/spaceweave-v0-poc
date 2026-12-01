@@ -9,7 +9,7 @@ import (
 	"time"
 
 	idapi "github.com/weaveplatform/spaceweave/internal/identity/api"
-	transport "github.com/weaveplatform/spaceweave/internal/transport/gen/api"
+	transport "github.com/weaveplatform/spaceweave/internal/platform/gen/api"
 )
 
 func (p productServer) identity() (idapi.Service, *productResponse) {

@@ -11,8 +11,8 @@ import (
 
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
 	idapi "github.com/weaveplatform/spaceweave/internal/identity/api"
+	operator "github.com/weaveplatform/spaceweave/internal/platform/gen/operator"
 	"github.com/weaveplatform/spaceweave/internal/platform/httpkit"
-	operator "github.com/weaveplatform/spaceweave/internal/transport/gen/operator"
 )
 
 // Plans is the read-only query authority required by installation diagnostics.

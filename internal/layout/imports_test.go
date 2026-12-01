@@ -30,7 +30,7 @@ var modules = map[string]bool{
 
 func knownRoot(root string) bool {
 	return modules[root] || root == "app" || root == "platform" || root == "gateway" || root == "kernel" ||
-		root == "layout" || root == "transport" ||
+		root == "layout" ||
 		root == "devtools" ||
 		root == "ctl"
 }
@@ -81,8 +81,6 @@ func importViolation(source, imported string) string {
 	switch {
 	case owner == "ctl" && !within(dependency, "platform/buildinfo"):
 		return "remote CLI must use public clients instead of internal server code"
-	case owner == "transport" && target != "transport":
-		return "generated transport must not import application implementation"
 	case owner == "devtools" && target != "devtools":
 		return "developer tooling must not import runtime modules"
 	case owner == "app":
@@ -101,7 +99,7 @@ func importViolation(source, imported string) string {
 			return "cross-module imports must use the target api"
 		}
 		if within(source, owner+"/processing") &&
-			(within(dependency, owner+"/adapters") || target == "transport") {
+			(within(dependency, owner+"/adapters") || within(dependency, "platform/gen")) {
 			return "processing must not import adapters"
 		}
 	}
@@ -259,6 +257,9 @@ func TestUnitImportRules(t *testing.T) {
 			internalPrefix + "floorplans/adapters/jobs",
 			false,
 		},
+		{"processing transport", "floorplans/processing/autotrace", internalPrefix + "platform/gen/api", false},
+		{"adapter transport", "floorplans/adapters/http", internalPrefix + "platform/gen/api", true},
+		{"generated transport", "platform/gen/api", internalPrefix + "floorplans/api", false},
 		{"module app", "floorplans/adapters/jobs", internalPrefix + "app/config", false},
 		{"module gateway", "floorplans/adapters/http", internalPrefix + "gateway/portal", false},
 		{"cross module contract", "booking", internalPrefix + "identity/api", true},

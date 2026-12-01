@@ -32,8 +32,8 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/vector"
 	"github.com/weaveplatform/spaceweave/internal/gateway/operations"
 	"github.com/weaveplatform/spaceweave/internal/platform/buildinfo"
+	operator "github.com/weaveplatform/spaceweave/internal/platform/gen/operator"
 	"github.com/weaveplatform/spaceweave/internal/platform/sqldb"
-	operator "github.com/weaveplatform/spaceweave/internal/transport/gen/operator"
 )
 
 // Errors. ErrUsage is a command used wrongly; Execute exits 2 for it.

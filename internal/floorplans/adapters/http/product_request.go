@@ -16,7 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/autotrace/profile"
-	transport "github.com/weaveplatform/spaceweave/internal/transport/gen/api"
+	transport "github.com/weaveplatform/spaceweave/internal/platform/gen/api"
 )
 
 var productSchema = sync.OnceValues(transport.GetSpec)

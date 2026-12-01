@@ -12,7 +12,7 @@ import (
 
 	"github.com/weaveplatform/spaceweave/api"
 	domain "github.com/weaveplatform/spaceweave/internal/floorplans/api"
-	operator "github.com/weaveplatform/spaceweave/internal/transport/gen/operator"
+	operator "github.com/weaveplatform/spaceweave/internal/platform/gen/operator"
 )
 
 type reader struct {

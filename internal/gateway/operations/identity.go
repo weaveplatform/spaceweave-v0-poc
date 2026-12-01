@@ -6,8 +6,8 @@ import (
 	"time"
 
 	idapi "github.com/weaveplatform/spaceweave/internal/identity/api"
+	operator "github.com/weaveplatform/spaceweave/internal/platform/gen/operator"
 	"github.com/weaveplatform/spaceweave/internal/platform/httpkit"
-	operator "github.com/weaveplatform/spaceweave/internal/transport/gen/operator"
 )
 
 func (s *Server) identity() error {

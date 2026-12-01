@@ -8,7 +8,7 @@ import (
 	"net/http"
 
 	brandapi "github.com/weaveplatform/spaceweave/internal/branding/api"
-	transport "github.com/weaveplatform/spaceweave/internal/transport/gen/api"
+	transport "github.com/weaveplatform/spaceweave/internal/platform/gen/api"
 )
 
 // BrandAssets is where the brand's logos are served; api.Settings.View links

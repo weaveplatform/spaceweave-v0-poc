@@ -1225,7 +1225,7 @@ read-only venue validation. Neither scope authorises arbitrary owner enlistment.
 
 The single OpenAPI source describes externally visible transport; fragments
 follow capabilities and are bundled deterministically. Generated Go server
-types live under `internal/transport/gen/rest`; generated public Go clients
+types live under `internal/platform/gen/rest`; generated public Go clients
 under `pkg/client/rest`; TypeScript clients/types under `web/generated`.
 Module HTTP adapters translate DTOs into module API commands. Generated nullability,
 HTTP errors, cookies and JSON enums never become the domain model. Regeneration

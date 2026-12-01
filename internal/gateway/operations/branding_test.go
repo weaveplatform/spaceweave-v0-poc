@@ -17,7 +17,7 @@ import (
 	brandapi "github.com/weaveplatform/spaceweave/internal/branding/api"
 	"github.com/weaveplatform/spaceweave/internal/branding/store"
 	"github.com/weaveplatform/spaceweave/internal/platform/blob/fs"
-	operator "github.com/weaveplatform/spaceweave/internal/transport/gen/operator"
+	operator "github.com/weaveplatform/spaceweave/internal/platform/gen/operator"
 )
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg"/>`
