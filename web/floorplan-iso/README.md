@@ -288,10 +288,10 @@ are collapsed until needed.
 ## Admin page
 
 `admin.html` is where an administrator lays out the organisation's sites,
-buildings and floors and puts floor plans on the floors. It writes through the
-operator API, so it asks for a personal token of someone who may manage places
-and keeps it in `sessionStorage` (this tab only; **Lock** in the operator menu
-forgets it).
+buildings and floors, puts floor plans on the floors, and decides who may sign
+in and what they may do. It writes through the operator API as the signed-in
+person, and shows only the sections their capabilities allow; the server
+checks again on every request.
 
 - A sidebar holds the place tree, a place search (⌘K or Ctrl+K), Floor plans
   and Organisation settings; each page has a header with breadcrumbs, its
@@ -302,6 +302,28 @@ forgets it).
   summary). Buildings, floors and deletes use dialogs; a floor's **Add floor
   plan** imports a file or uses a plan already imported.
 - **Floor plans** filters every plan by status and placement.
+- **Access** (`identity.manage`): **People** to invite, disable, reset and
+  give roles; **Roles**; **API tokens** for scripts; **Sign-in settings**
+  (anonymous viewing, session lifetimes); and the **Audit log**. **Your
+  tokens** (`tokens.own`) holds the signed-in person's own tokens. A new token
+  or code is shown once, with a button to copy it.
+
+## Signing in
+
+`login.html`, `setup.html` and `accept.html` are open to anyone; every other
+page sends a browser that isn't signed in to `login.html?next=…`, and back
+afterwards (`safeNext` follows only a path on this site). A new server's
+sign-in page goes on to `setup.html`, which creates the first administrator
+with the setup code and then offers to name the organisation. `accept.html`
+chooses a password with an invitation or reset code; an invitation link
+carries the code in its fragment, which never reaches a server's logs.
+`js/auth/model.js` holds the checks (mirroring `internal/identity/core`) and
+is tested in Node.
+
+The floor plans page shows the signed-in person's menu, with **Sign out**, and
+hides import, edit and review controls from someone without `plans.edit` or
+`plans.review` (`js/account.js`, through `data-needs` attributes). A request
+that comes back 401 sends the browser to sign in.
 
 Its look is in `admin.css`, built only from the theme tokens, so a brand's
 theme and dark mode apply to it as to the main page. `js/admin/model.js` holds

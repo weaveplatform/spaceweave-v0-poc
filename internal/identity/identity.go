@@ -322,6 +322,11 @@ func (m *Module) newSession(ctx context.Context, u store.UserRecord) (api.Sessio
 		return api.Session{}, err
 	}
 	now := m.clock()
+	// Every new session is a sign-in, including setting up and accepting an
+	// invitation, so People shows when each person last signed in.
+	if err := m.st.RecordSignIn(ctx, u.ID, now); err != nil {
+		return api.Session{}, err //nolint:wrapcheck // the store names it
+	}
 	if err := m.st.CreateSession(ctx, store.SessionRecord{
 		Digest: core.Digest(secret), UserID: u.ID, CreatedAt: now, LastUse: now,
 	}); err != nil {
@@ -370,9 +375,6 @@ func (m *Module) SignIn(ctx context.Context, in api.Credentials) (api.Session, e
 	}
 	if u.Status != api.StatusActive {
 		return api.Session{}, api.ErrUnauthenticated
-	}
-	if err := m.st.RecordSignIn(ctx, u.ID, now); err != nil {
-		return api.Session{}, err //nolint:wrapcheck // the store names it
 	}
 	return m.newSession(ctx, u)
 }

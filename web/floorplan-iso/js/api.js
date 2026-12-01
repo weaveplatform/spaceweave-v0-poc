@@ -18,19 +18,37 @@ const floorplanPath = id => `floorplans/${encodeURIComponent(id)}`;
 export const artifactUrl = (id, artifact) => `${API_ROOT}${floorplanPath(id)}/artifacts/${encodeURIComponent(artifact)}`;
 export const fileUrl = (id, sha) => `${API_ROOT}${floorplanPath(id)}/files/${encodeURIComponent(sha)}`;
 
-export function createApi(fetchImpl = globalThis.fetch) {
+const json = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+/**
+ * createApi's onSignedOut is called when the server answers 401: the
+ * session ended, or the person was disabled. Pages pass one that sends the
+ * browser to sign in; the sign-in pages themselves don't, since a 401 there
+ * is a wrong password.
+ */
+export function createApi(fetchImpl = globalThis.fetch, { onSignedOut } = {}) {
   async function call(path, init = {}) {
     const writes = init.method && !['GET', 'HEAD'].includes(init.method);
     const headers = writes ? { [REQUEST_HEADER]: '1', ...init.headers } : init.headers;
-    const res = await fetchImpl(`${API_ROOT}${path}`, { cache: 'no-store', ...init, headers });
+    const res = await fetchImpl(`${API_ROOT}${path}`, { cache: 'no-store', credentials: 'same-origin', ...init, headers });
     let body = {};
     try {
       body = await res.json();
     } catch { /* A static server's 404 page is HTML. */ }
+    if (res.status === 401 && onSignedOut) onSignedOut();
     if (!res.ok) throw new ApiError(body?.detail || body?.title || `HTTP ${res.status}`, res.status, body);
     return body;
   }
   return {
+    setupState: () => call('setup'),
+    setUp: (input) => call('setup', json(input)),
+    signIn: (email, password) => call('session', json({ email, password })),
+    signOut: () => call('session', { method: 'DELETE' }),
+    acceptInvitation: (input) => call('invitations/accept', json(input)),
+    me: () => call('me'),
+    myTokens: () => call('me/tokens'),
+    createMyToken: (input) => call('me/tokens', json(input)),
+    revokeMyToken: (id) => call(`me/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     info: () => call('info'),
     list({ limit = 200, cursor } = {}) {
       const query = new URLSearchParams({ limit: String(limit) });

@@ -9,6 +9,7 @@
   <script src="js/brand/boot.js"></script>
   <meta name="description" content="Lay out your organisation's sites, buildings and floors, and put floor plans on them.">
   <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="admin.css">
   <link rel="stylesheet" href="/api/v1/branding/theme.css">
@@ -16,24 +17,6 @@
   <script type="module" src="js/admin/main.js"></script>
 </head>
 <body class="admin">
-  <!-- Shown until a token is entered. -->
-  <main id="unlock-screen" class="adm-unlock" hidden>
-    <form id="unlock" class="adm-card adm-unlock-card">
-      <div class="brand"><span class="mark" aria-hidden="true"></span><div><h1>Spaceweave</h1><p>Administration</p></div></div>
-      <div>
-        <h2>Sign in to administration</h2>
-        <p class="adm-muted">Enter a personal token of someone who may manage places
-          (<code>spaceweavectl tokens create</code>). It is kept in this tab only, until you lock
-          the page or close the tab.</p>
-      </div>
-      <label class="adm-field"><span>Personal token</span>
-        <input type="password" id="token" autocomplete="off" required spellcheck="false"></label>
-      <p id="unlock-status" class="adm-error" role="status" aria-live="polite"></p>
-      <button type="submit" class="adm-btn adm-btn-primary adm-btn-block">Unlock</button>
-      <a class="adm-link-quiet" href="./">Back to floor plans</a>
-    </form>
-  </main>
-
   <div id="shell" class="adm-shell" hidden>
     <aside class="adm-side" aria-label="Administration">
       <div class="adm-side-head">
@@ -55,15 +38,15 @@
         <a class="adm-nav-item" href="./"><span data-icon="external"></span>Open floor plans</a>
         <div class="adm-account">
           <button type="button" id="account-open" class="adm-account-btn" aria-haspopup="true" aria-expanded="false" aria-controls="account-menu">
-            <span class="adm-avatar" aria-hidden="true">OP</span>
-            <span class="adm-account-text"><strong>Operator</strong><small id="account-org"></small></span>
+            <span id="account-avatar" class="adm-avatar" aria-hidden="true"></span>
+            <span class="adm-account-text"><strong id="account-name"></strong><small id="account-email"></small></span>
             <span data-icon="chevronRight"></span>
           </button>
           <div id="account-menu" class="adm-menu adm-menu-up" role="menu" hidden>
-            <a role="menuitem" href="#organisation">Organisation settings</a>
+            <a role="menuitem" href="#tokens" id="menu-tokens">Your tokens</a>
             <a role="menuitem" href="./">Floor plans</a>
             <hr>
-            <button type="button" role="menuitem" id="lock" class="adm-menu-danger">Lock</button>
+            <button type="button" role="menuitem" id="sign-out" class="adm-menu-danger">Sign out</button>
           </div>
         </div>
       </div>

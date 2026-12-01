@@ -369,3 +369,38 @@ a.adm-tile:hover, button.adm-tile:hover { border-color: var(--adm-selected-line)
   .adm-header, .adm-page { padding-left: 16px; padding-right: 16px; }
   .adm-row { grid-template-columns: 1fr; }
 }
+
+/* ---- sign-in, setup and invitation pages (login.html, setup.html, accept.html) */
+.admin.auth { overflow: auto; }
+.auth .adm-unlock { height: auto; min-height: 100vh; }
+.auth form, .auth #done { display: grid; gap: 16px; }
+.auth form[hidden], .auth #done[hidden] { display: none; }
+.auth-foot { text-align: center; }
+.auth-meter { display: grid; gap: 6px; }
+.auth-meter-bar { height: 4px; border-radius: 2px; background: var(--adm-fill-strong); overflow: hidden; }
+.auth-meter-bar > span { display: block; height: 100%; width: 0; background: var(--adm-bad); transition: width .15s, background .15s; }
+.auth-meter[data-level="2"] .auth-meter-bar > span { background: var(--adm-warn); }
+.auth-meter[data-level="3"] .auth-meter-bar > span,
+.auth-meter[data-level="4"] .auth-meter-bar > span { background: var(--adm-ok); }
+.auth-meter small { color: var(--muted); font-size: 12px; }
+.auth-next { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 13.5px; }
+
+/* ---- access pages */
+.adm-avatar.sm { width: 28px; height: 28px; font-size: 11px; }
+.adm-lead { margin: 0 0 16px; max-width: 70ch; line-height: 1.55; }
+.adm-select { height: 34px; padding: 0 10px; border-radius: var(--adm-radius); border: 1px solid var(--adm-border); background: var(--adm-surface); color: var(--ink); font: 13px Inter, var(--font-ui); }
+.adm-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.adm-chip { padding: 2px 8px; border-radius: 999px; background: var(--adm-fill); font-size: 12px; font-family: var(--font-mono, ui-monospace, monospace); }
+.adm-checks { margin: 0; padding: 0; border: 0; display: grid; gap: 10px; }
+.adm-checks legend { padding: 0 0 8px; font-weight: 500; font-size: 13.5px; }
+.adm-checks .adm-check { align-items: flex-start; }
+.adm-checks .adm-check input { margin-top: 3px; }
+.adm-check > span { display: grid; gap: 2px; }
+.adm-check small { color: var(--muted); font-size: 12px; }
+.adm-role-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px; align-items: start; }
+.adm-caps { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.adm-caps li { display: grid; grid-template-columns: 14px auto; column-gap: 8px; align-items: center; color: var(--adm-ok); }
+.adm-caps code { color: var(--ink); justify-self: start; }
+.adm-caps small { grid-column: 2; color: var(--muted); font-size: 12px; }
+.adm-secret-row { display: flex; gap: 8px; }
+.adm-secret { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border-radius: var(--adm-radius); border: 1px solid var(--adm-border); background: var(--adm-fill); color: var(--ink); font: 12.5px var(--font-mono, ui-monospace, monospace); }

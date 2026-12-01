@@ -35,8 +35,10 @@ tokens, and Viewer has view. Administrators can add roles of their own.
 Someone without a capability is answered 403; someone not signed in, 401, or
 a browser is sent to `/login.html`.
 
-Administrators invite people (`spaceweavectl users invite --email … --name …
---role editor`), which prints a code the person chooses a password with. A
+Administrators invite people on the admin page (**Access**, then **People**)
+or with `spaceweavectl users invite --email … --name … --role editor`. Either
+gives a code the person chooses a password with at `/accept.html`; the admin
+page also gives a link that fills it in. A
 disabled person's sessions end and their tokens stop working at once. The last
 active administrator can't be disabled or lose the role.
 

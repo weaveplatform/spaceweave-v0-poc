@@ -1,11 +1,15 @@
-// The admin page: the organisation's sites, buildings and floors, and the
-// floor plans on each floor. Changes go to the operator API with the token
-// the admin unlocked the page with; plans are read and imported through the
-// product API, as the workbench does.
+// The admin page: the organisation's sites, buildings and floors, the
+// floor plans on each floor, and who may sign in and what they may do.
+// Changes go to the operator API as the signed-in person; plans are read and
+// imported through the product API, as the workbench does. Each section is
+// shown only to someone holding its capability (sectionsFor in model.js);
+// the server checks again on every request.
 //
-// The address says what is shown: #overview, #organisation, #plans, or a
-// place's id, each optionally followed by /tab.
+// The address says what is shown: #overview, #organisation, #plans, an
+// access section such as #users, or a place's id, each optionally followed
+// by /tab.
 import { createApi } from '../api.js';
+import { signInUrl } from '../auth/model.js';
 import { acceptAttr, checkFile } from '../formats.js';
 import { createThemePicker } from '../brand/picker.js';
 import { BUILTIN_THEMES } from '../brand/tokens.js';
@@ -13,19 +17,26 @@ import { applyIdentity, identityView, loadBrand, themesFor } from '../brand/iden
 import { createAdminClient } from './client.js';
 import { icon } from './icons.js';
 import {
-  TOKEN_KEY, MAX_NAME, MAX_ADDRESS, MIN_ORDINAL, MAX_ORDINAL, STATUS_GROUPS, SITE_STEPS,
+  MAX_NAME, MAX_ADDRESS, MIN_ORDINAL, MAX_ORDINAL, STATUS_GROUPS, SITE_STEPS,
   indexPlaces, trail, floorsOfPlans, unassigned, revisions, nextOrdinal, statusGroup, placePath,
   summarise, searchPlaces, planFacets, filterPlans, checkSiteStep,
   checkOrganisation, checkSite, checkBuilding, checkFloor, siteInput, explain,
+  can, initials, sectionsFor, homeFor, checkInvite, checkRole, checkToken, tokenInput, checkSettings,
+  tokenState, USER_TONES, roleNames, MAX_EMAIL, MAX_ROLE_NAME, MAX_DESCRIPTION, MAX_TOKEN_NAME, MAX_TOKEN_DAYS,
 } from './model.js';
 
 const $ = (sel) => document.querySelector(sel);
-const api = createApi();
+// A session that ends while the page is open sends the browser to sign in,
+// and back here afterwards.
+const toSignIn = () => location.assign(signInUrl(location));
+const api = createApi(globalThis.fetch, { onSignedOut: toSignIn });
 const WORKING = new Set(['queued', 'converting', 'tracing']);
 const KIND_ICON = { site: 'site', building: 'building', floor: 'floor' };
 
 const state = {
   client: null,
+  me: null,
+  access: { users: null, roles: null, tokens: null, settings: null, audit: null, mine: null, query: '', status: '' },
   places: null,
   index: new Map(),
   plans: [],
@@ -115,39 +126,40 @@ function toast(message, error = false) {
   setTimeout(() => el.remove(), error ? 9000 : 4500);
 }
 
-// ---- unlock
+// ---- who is signed in
 
-function lock(message = '') {
-  sessionStorage.removeItem(TOKEN_KEY);
-  state.client = null;
-  clearTimeout(state.poll);
-  closeDialog();
-  $('#shell').hidden = true;
-  $('#unlock-screen').hidden = false;
-  $('#unlock-status').textContent = message;
-  $('#token').value = '';
-  $('#token').focus();
+function paintAccount() {
+  const { me } = state;
+  $('#account-avatar').textContent = initials(me.name || me.email || '');
+  $('#account-name').textContent = me.name;
+  $('#account-email').textContent = me.email ?? '';
+  $('#menu-tokens').hidden = !can(me, 'tokens.own');
+  // The place search only finds places, which only a places manager sees.
+  $('.adm-search').hidden = !can(me, 'places.manage');
 }
 
-async function unlock(token) {
-  state.client = createAdminClient(token);
+$('#sign-out').addEventListener('click', async () => {
+  await api.signOut().catch(() => {});
+  location.assign('login.html');
+});
+
+async function start() {
+  try {
+    state.me = await api.me();
+  } catch (err) {
+    // 401 has already sent the browser to sign in.
+    if (err.status !== 401) toast(explain(err).message, true);
+    return;
+  }
+  state.client = createAdminClient(globalThis.fetch, { onSignedOut: toSignIn });
+  paintAccount();
   try {
     await refresh();
   } catch (err) {
-    lock(explain(err).message);
-    return;
+    toast(explain(err).message, true);
   }
-  sessionStorage.setItem(TOKEN_KEY, token);
-  $('#unlock-screen').hidden = true;
   $('#shell').hidden = false;
 }
-
-$('#unlock').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const token = $('#token').value.trim();
-  if (token) unlock(token);
-});
-$('#lock').addEventListener('click', () => lock());
 
 // ---- data
 
@@ -166,18 +178,39 @@ async function listPlans() {
 }
 
 async function refresh() {
+  const placing = can(state.me, 'places.manage');
   const [places, plans, info] = await Promise.all([
-    state.client.places(),
-    listPlans().catch(() => []),
-    state.info ? Promise.resolve(state.info) : api.info().catch(() => null),
+    placing ? state.client.places() : Promise.resolve(null),
+    placing ? listPlans().catch(() => []) : Promise.resolve([]),
+    state.info || !placing ? Promise.resolve(state.info) : api.info().catch(() => null),
   ]);
   state.places = places;
-  state.index = indexPlaces(places);
+  state.index = places ? indexPlaces(places) : new Map();
   state.plans = plans;
   state.info = info;
   readRoute();
+  await loadSection();
   render();
   schedulePoll();
+}
+
+// The access sections read what they show when opened, and again after a
+// change, rather than all of it on every refresh.
+async function loadSection() {
+  const a = state.access;
+  const id = state.route.id;
+  const roles = () => state.client.roles().then((r) => { a.roles = r; });
+  if (id === 'users') await Promise.all([state.client.users({ q: a.query, status: a.status, count: 200 }).then((p) => { a.users = p; }), roles()]);
+  else if (id === 'roles') await roles();
+  else if (id === 'api-tokens') await Promise.all([state.client.applicationTokens().then((t) => { a.tokens = t.tokens; }), roles()]);
+  else if (id === 'sign-in') a.settings = await state.client.accessSettings();
+  else if (id === 'audit') {
+    // The log names people by id; their names make it readable.
+    const [log, people] = await Promise.all([state.client.audit(200), state.client.users({ count: 200 }).catch(() => null)]);
+    a.audit = log.entries;
+    if (people) a.users = people;
+  }
+  else if (id === 'tokens') a.mine = (await api.myTokens()).tokens;
 }
 
 // Plans being traced change status on their own; keep the page in step
@@ -199,11 +232,8 @@ async function run(change, done) {
     toast(typeof done === 'function' ? done(result) : done);
     return result ?? true;
   } catch (err) {
-    const { message, relock, reload } = explain(err);
-    if (relock) {
-      lock(message);
-      return null;
-    }
+    const { message, signedOut, reload } = explain(err);
+    if (signedOut) return null; // already on its way to sign in
     if (reload) await refresh().catch(() => {});
     toast(message, true);
     return null;
@@ -212,16 +242,21 @@ async function run(change, done) {
 
 // ---- routing
 
-const PAGES = new Set(['overview', 'organisation', 'plans']);
+const PLACE_PAGES = new Set(['overview', 'organisation', 'plans']);
+const ACCESS_PAGES = new Set(['users', 'roles', 'api-tokens', 'sign-in', 'audit', 'tokens']);
 
 function readRoute() {
   const [id = '', tab = ''] = decodeURIComponent(location.hash.slice(1)).split('/');
-  let target = id || 'overview';
+  const allowed = new Set(sectionsFor(state.me));
+  const home = homeFor(state.me);
+  let target = id || home;
   if (state.places && target === state.places.organisation.id) target = 'organisation';
-  if (!PAGES.has(target) && !state.index.has(target)) {
-    // Gone (just deleted, or a stale link): back to the overview.
-    target = 'overview';
-    history.replaceState(null, '', '#overview');
+  const known = (PLACE_PAGES.has(target) || ACCESS_PAGES.has(target)) ? allowed.has(target) : state.index.has(target);
+  if (!known) {
+    // Gone (just deleted, a stale link, or a section this person can't
+    // open): back to where they start.
+    target = home;
+    history.replaceState(null, '', `#${home}`);
   }
   state.route = { id: target, tab };
 }
@@ -232,26 +267,37 @@ function go(id, tab = '') {
   else location.hash = hash;
 }
 
-window.addEventListener('hashchange', () => {
+window.addEventListener('hashchange', async () => {
   if (!state.client) return;
   readRoute();
+  try {
+    await loadSection();
+  } catch (err) {
+    toast(explain(err).message, true);
+  }
   render();
   $('#page').scrollTop = 0;
 });
 
 // ---- render
 
+const ACCESS_VIEWS = {
+  users: () => usersPage(), roles: () => rolesPage(), 'api-tokens': () => appTokensPage(),
+  'sign-in': () => signInPage(), audit: () => auditPage(), tokens: () => myTokensPage(),
+};
+
 function render() {
-  if (!state.places) return;
-  $('#account-org').textContent = state.places.organisation.name;
+  if (!state.me) return;
   const sideOrg = $('#side-org');
-  if (sideOrg) sideOrg.textContent = state.places.organisation.name;
+  if (sideOrg && state.places) sideOrg.textContent = state.places.organisation.name;
   renderNav();
   const { id } = state.route;
-  const view = id === 'overview' ? overviewPage()
-    : id === 'organisation' ? organisationPage()
-      : id === 'plans' ? plansPage()
-        : { site: sitePage, building: buildingPage, floor: floorPage }[state.index.get(id).kind](state.index.get(id).record);
+  const view = id === 'none' ? nothingPage()
+    : ACCESS_VIEWS[id] ? ACCESS_VIEWS[id]()
+      : id === 'overview' ? overviewPage()
+        : id === 'organisation' ? organisationPage()
+          : id === 'plans' ? plansPage()
+            : { site: sitePage, building: buildingPage, floor: floorPage }[state.index.get(id).kind](state.index.get(id).record);
   paint(view);
 }
 
@@ -289,7 +335,7 @@ function renderNav() {
       node.kind === 'floor' ? h('span', { class: `dot ${node.current ? 'ok' : 'hollow'}`, title: node.current ? 'Has a current floor plan' : 'No current floor plan' }) : null),
     children.length ? h('ul', {}, children) : null);
   const tree = h('ul', { class: 'adm-tree' },
-    (state.places.sites ?? []).map((s) => leaf({ ...s, kind: 'site' },
+    (state.places?.sites ?? []).map((s) => leaf({ ...s, kind: 'site' },
       (s.buildings ?? []).map((b) => leaf({ ...b, kind: 'building' },
         (b.floors ?? []).map((f) => leaf({ ...f, kind: 'floor' })))))),
     h('li', {}, h('button', { type: 'button', class: 'adm-nav-item adm-tree-add', onclick: createSiteWizard },
@@ -299,13 +345,22 @@ function renderNav() {
       type: 'button', 'aria-expanded': String(state.placesOpen),
       onclick: () => { state.placesOpen = !state.placesOpen; renderNav(); },
     }, icon('places', { size: 18 }), 'Places', icon('chevronDown', { size: 16 })), tree);
+  const allowed = new Set(sectionsFor(state.me));
   const loose = unassigned(state.plans, state.index).length;
-  $('#side-nav').replaceChildren(
-    item('overview', 'Overview', 'overview'),
-    group,
-    item('plans', 'Floor plans', 'plans', loose ? h('span', { class: 'adm-count attention', title: `${loose} not on a floor`, text: String(loose) }) : null),
-    h('p', { class: 'adm-nav-label', text: 'Settings' }),
-    item('organisation', 'Organisation', 'organisation'));
+  $('#side-nav').replaceChildren(...[
+    allowed.has('overview') && item('overview', 'Overview', 'overview'),
+    allowed.has('places') && group,
+    allowed.has('plans') && item('plans', 'Floor plans', 'plans', loose ? h('span', { class: 'adm-count attention', title: `${loose} not on a floor`, text: String(loose) }) : null),
+    allowed.has('users') && h('p', { class: 'adm-nav-label', text: 'Access' }),
+    allowed.has('users') && item('users', 'People', 'users'),
+    allowed.has('roles') && item('roles', 'Roles', 'shield'),
+    allowed.has('api-tokens') && item('api-tokens', 'API tokens', 'key'),
+    allowed.has('sign-in') && item('sign-in', 'Sign-in settings', 'lock'),
+    allowed.has('audit') && item('audit', 'Audit log', 'history'),
+    (allowed.has('organisation') || allowed.has('tokens')) && h('p', { class: 'adm-nav-label', text: 'Settings' }),
+    allowed.has('organisation') && item('organisation', 'Organisation', 'organisation'),
+    allowed.has('tokens') && item('tokens', 'Your tokens', 'key'),
+  ].filter(Boolean));
 }
 
 // The place search: type to filter, arrows to move, Enter to open.
@@ -405,7 +460,10 @@ function closeDialog() {
   d.className = 'adm-dialog';
   d.replaceChildren();
 }
-$('#dialog').addEventListener('close', () => { $('#dialog').replaceChildren(); });
+// The close event comes a task after close(): by then a follow-on dialog,
+// such as a new token's secret, may already be open in it, so only an
+// emptied-and-still-closed dialog is cleared.
+$('#dialog').addEventListener('close', () => { if (!$('#dialog').open) $('#dialog').replaceChildren(); });
 
 /**
  * dialog shows a form: submit is called with its values and returns the
@@ -444,15 +502,21 @@ function dialog({ title, body, submit, kind = 'primary', cancel = 'Cancel', onSu
 function confirmDelete(record, noun, del, blocked) {
   const parent = state.index.get(record.id)?.parent;
   const back = !parent || parent === state.places.organisation.id ? 'organisation' : parent;
+  confirmDialog(record.name, noun, async () => { if (await run(del, `${record.name} is deleted.`)) go(back); }, blocked);
+}
+
+/** Asks before something that can't be undone; act runs on yes. */
+function confirmDialog(name, noun, act, blocked, text = `The ${noun} is deleted for everyone. This can't be undone.`, verb = 'Delete') {
+  const record = { name };
   if (blocked) {
     dialog({ title: `Delete ${record.name}`, body: [h('p', { text: blocked })], cancel: 'Close', onSubmit: () => {} });
     return;
   }
   dialog({
-    title: `Delete ${record.name}?`,
-    body: [h('p', { text: `The ${noun} is deleted for everyone. This can't be undone.` })],
-    submit: `Delete ${noun}`, kind: 'danger',
-    onSubmit: async () => { if (await run(del, `${record.name} is deleted.`)) go(back); },
+    title: `${verb} ${record.name}?`,
+    body: [h('p', { text })],
+    submit: `${verb} ${noun}`, kind: 'danger',
+    onSubmit: act,
   });
 }
 
@@ -987,8 +1051,300 @@ function createSiteWizard() {
   d.querySelector('.adm-wizard-body input')?.focus();
 }
 
+// ---- access: people, roles, tokens, sign-in settings and the audit log
+
+const capitalised = (p) => p[0].toUpperCase() + p.slice(1);
+const badge = (label, tone) => h('span', { class: 'adm-badge' }, h('span', { class: `dot ${tone}` }), label);
+const chips = (items) => h('div', { class: 'adm-chips' }, items.map((t) => h('span', { class: 'adm-chip', text: t })));
+
+/** Capability checkboxes from GET /roles' list; checked are ticked. */
+function capabilityChoices(name, checked = []) {
+  const caps = state.access.roles?.capabilities ?? [];
+  return h('fieldset', { class: 'adm-checks' }, h('legend', { text: 'Capabilities' }),
+    caps.map((c) => h('label', { class: 'adm-check' },
+      h('input', { type: 'checkbox', name, value: c.id, checked: checked.includes(c.id) ? true : null }),
+      h('span', {}, h('code', { text: c.id }), h('small', { text: c.description })))));
+}
+
+function roleChoices(checked = []) {
+  return h('fieldset', { class: 'adm-checks' }, h('legend', { text: 'Roles' }),
+    (state.access.roles?.roles ?? []).map((r) => h('label', { class: 'adm-check' },
+      h('input', { type: 'checkbox', name: 'roles', value: r.id, checked: checked.includes(r.id) ? true : null }),
+      h('span', {}, h('strong', { text: r.name, style: 'font-weight:500' }), r.description ? h('small', { text: r.description }) : null))));
+}
+
+/**
+ * secretDialog shows a secret the server returns once (a token, or an
+ * invitation or reset code) with a button to copy it. Closing it is the
+ * last chance to see it.
+ */
+function secretDialog({ title, lead, secret, label, extra = [] }) {
+  const field = h('input', { type: 'text', readonly: true, value: secret, class: 'adm-secret', 'aria-label': label, spellcheck: 'false' });
+  const copy = btn('Copy', {
+    icon: 'copy', onclick: async () => {
+      try {
+        await navigator.clipboard.writeText(secret);
+        toast(`${label} copied.`);
+      } catch {
+        field.select();
+      }
+    },
+  });
+  dialog({
+    title, cancel: 'Done',
+    body: [h('p', { text: lead }), h('div', { class: 'adm-secret-row' }, field, copy), ...extra,
+      h('p', { class: 'adm-muted', text: "It won't be shown again." })],
+    onSubmit: () => {},
+  });
+  field.select();
+}
+
+// People
+
+function usersPage() {
+  const a = state.access;
+  const page = a.users ?? { users: [], total: 0 };
+  const roles = a.roles?.roles ?? [];
+  const reload = async () => { try { await loadSection(); } catch (err) { toast(explain(err).message, true); } render(); };
+  const search = h('label', { class: 'adm-search-box adm-header-search' }, icon('search', { size: 16 }),
+    h('input', {
+      type: 'search', placeholder: 'Search by name or email', value: a.query, 'aria-label': 'Search people',
+      onchange: (e) => { a.query = e.target.value.trim(); reload(); },
+    }));
+  const status = h('select', { 'aria-label': 'Status', class: 'adm-select', onchange: (e) => { a.status = e.target.value; reload(); } },
+    [['', 'Everyone'], ['active', 'Active'], ['invited', 'Invited'], ['disabled', 'Disabled']].map(([v, t]) => h('option', { value: v, text: t, selected: a.status === v ? true : null })));
+  const self = (u) => u.id === state.me.id;
+  const actions = (u) => moreMenu([
+    { label: 'Change roles', icon: 'shield', onclick: () => userRolesDialog(u) },
+    u.status !== 'invited' && { label: 'Reset password', icon: 'lock', onclick: () => resetDialog(u) },
+    u.status === 'disabled'
+      ? { label: 'Enable', icon: 'check', onclick: () => run(() => state.client.updateUser(u.id, u.version, { status: 'active' }), `${u.name} can sign in again.`) }
+      : !self(u) && { label: 'Disable', icon: 'close', danger: true, onclick: () => confirmDialog(u.name, 'person', () => run(() => state.client.updateUser(u.id, u.version, { status: 'disabled' }), `${u.name} can't sign in now.`), null, `${u.name} is signed out everywhere and can't sign in until enabled again. Their tokens stop working.`, 'Disable') },
+  ].filter(Boolean));
+  const list = page.users.length
+    ? table(['Person', 'Roles', 'Status', 'Last signed in', ''], page.users.map((u) => h('tr', {},
+      h('td', {}, h('div', { class: 'adm-name' }, h('span', { class: 'adm-avatar sm', 'aria-hidden': 'true', text: initials(u.name || u.email) }),
+        h('div', {}, h('strong', { text: u.name + (self(u) ? ' (you)' : ''), style: 'font-weight:500' }), h('span', { class: 'sub', text: u.email })))),
+      h('td', { text: roleNames(u.roles, roles).join(', ') || 'None' }),
+      h('td', {}, badge(capitalised(u.status), USER_TONES[u.status] ?? '')),
+      h('td', { text: u.lastSignInAt ? when(u.lastSignInAt) : 'Never' }),
+      h('td', {}, h('div', { class: 'row-actions' }, actions(u))))))
+    : empty({ icon: 'users', title: a.query || a.status ? 'No one matches' : 'No one else yet', text: a.query || a.status ? 'Clear the search or the status.' : 'Invite the people who will use Spaceweave, and choose what each may do.', bare: true });
+  return {
+    title: 'People', actions: [search, status, btn('Invite person', { kind: 'primary', icon: 'plus', onclick: inviteDialog })],
+    body: [card({ title: page.total === page.users.length ? plural(page.total, 'person').replace('persons', 'people') : `${page.users.length} of ${page.total} people` }, list)],
+  };
+}
+
+function inviteDialog() {
+  dialog({
+    title: 'Invite person', submit: 'Invite',
+    body: [h('p', { text: 'They get a code to choose a password with. It works for 72 hours.' }),
+      field('Name', input('name', '', { required: true, maxlength: MAX_NAME, autocomplete: 'off' })),
+      field('Email', input('email', '', { type: 'email', required: true, maxlength: MAX_EMAIL })),
+      roleChoices(['viewer'])],
+    onSubmit: async (v, form) => {
+      const roles = new FormData(form).getAll('roles');
+      const found = checkInvite({ ...v, roles });
+      if (found.length) return found;
+      const made = await run(() => state.client.inviteUser({ name: v.name.trim(), email: v.email.trim(), roles }), (r) => `${r.user.name} is invited.`);
+      if (!made) return false;
+      setTimeout(() => codeDialog(made.user, made.invitation, 'invitation'));
+      return [];
+    },
+  });
+}
+
+/** Shows an invitation or reset code, and the link that fills it in. */
+function codeDialog(user, code, what) {
+  const link = `${location.origin}/accept.html#code=${encodeURIComponent(code.code)}`;
+  secretDialog({
+    title: what === 'invitation' ? `Invitation for ${user.name}` : `Password reset for ${user.name}`,
+    lead: `Send ${user.email} this link, or the code on its own to enter at ${location.origin}/accept.html. It works until ${when(code.expiresAt)}.`,
+    secret: link, label: 'Link',
+    extra: [h('p', { class: 'adm-muted' }, 'Code: ', h('code', { text: code.code }))],
+  });
+}
+
+function resetDialog(u) {
+  dialog({
+    title: `Reset ${u.name}'s password?`, submit: 'Make a reset code',
+    body: [h('p', { text: 'You get a one-time code that lets them choose a new password. It works for an hour. Their current password keeps working until they use it.' })],
+    onSubmit: async () => {
+      const code = await run(() => state.client.resetPassword(u.id), '');
+      if (!code) return false;
+      setTimeout(() => codeDialog(u, code, 'reset'));
+      return [];
+    },
+  });
+}
+
+function userRolesDialog(u) {
+  dialog({
+    title: `${u.name}'s roles`, submit: 'Save roles',
+    body: [roleChoices(u.roles)],
+    onSubmit: async (_, form) => {
+      const roles = new FormData(form).getAll('roles');
+      if (!roles.length) return ['choose at least one role; disable the person to stop them signing in'];
+      return (await run(() => state.client.updateUser(u.id, u.version, { roles }), `${u.name}'s roles are saved.`)) ? [] : false;
+    },
+  });
+}
+
+// Roles
+
+function rolesPage() {
+  const list = state.access.roles?.roles ?? [];
+  const describe = new Map((state.access.roles?.capabilities ?? []).map((c) => [c.id, c.description]));
+  return {
+    title: 'Roles', actions: [btn('New role', { kind: 'primary', icon: 'plus', onclick: () => roleDialog() })],
+    body: [h('p', { class: 'adm-muted adm-lead', text: 'A role is a set of capabilities. A person may hold several roles and can do what any of them allows. The built-in roles can\'t be changed.' }),
+      h('div', { class: 'adm-role-grid' }, list.map((r) => card({
+        title: r.name, icon: 'shield',
+        actions: r.builtIn ? [h('span', { class: 'adm-badge', text: 'Built in' })]
+          : [moreMenu([{ label: 'Edit role', icon: 'pencil', onclick: () => roleDialog(r) },
+            { label: 'Delete role', icon: 'trash', danger: true, onclick: () => confirmDialog(r.name, 'role', () => run(() => state.client.deleteRole(r.id, r.version), `${r.name} is deleted.`), null, 'People who hold it lose what it allows. This can\'t be undone.') }])],
+      }, r.description ? h('p', { class: 'adm-muted', style: 'margin:0', text: r.description }) : null,
+      h('ul', { class: 'adm-caps' }, r.capabilities.map((c) => h('li', { title: describe.get(c) ?? '' }, icon('check', { size: 14 }), h('code', { text: c }), h('small', { text: describe.get(c) ?? '' })))))))],
+  };
+}
+
+function roleDialog(role) {
+  const others = (state.access.roles?.roles ?? []).filter((r) => r.id !== role?.id);
+  dialog({
+    title: role ? `Edit ${role.name}` : 'New role', submit: role ? 'Save role' : 'Create role',
+    body: [field('Name', input('name', role?.name ?? '', { required: true, maxlength: MAX_ROLE_NAME, placeholder: 'Facilities' })),
+      field('Description', input('description', role?.description ?? '', { maxlength: MAX_DESCRIPTION }), { optional: true }),
+      capabilityChoices('capabilities', role?.capabilities ?? ['plans.view'])],
+    onSubmit: async (v, form) => {
+      const capabilities = new FormData(form).getAll('capabilities');
+      const found = checkRole({ ...v, capabilities }, others);
+      if (found.length) return found;
+      const body = { name: v.name.trim(), capabilities, ...(v.description.trim() ? { description: v.description.trim() } : {}) };
+      const done = await run(() => (role ? state.client.updateRole(role.id, role.version, body) : state.client.createRole(body)), `${body.name} is saved.`);
+      return done ? [] : false;
+    },
+  });
+}
+
+// Tokens: an application's (API tokens) and the signed-in person's own.
+
+function tokenTable(tokens, revoke, { application = false } = {}) {
+  return table(['Token', application ? 'Capabilities' : 'Created', 'Last used', 'Expires', ''], tokens.map((t) => {
+    const st = tokenState(t);
+    return h('tr', {},
+      h('td', {}, h('div', { class: 'adm-name' }, h('span', { class: 'adm-name-icon' }, icon('key', { size: 16 })),
+        h('div', {}, h('strong', { text: t.name, style: 'font-weight:500' }), h('span', { class: 'sub' }, h('code', { text: `${t.hint}…` }))))),
+      h('td', {}, application ? chips(t.capabilities ?? []) : when(t.createdAt)),
+      h('td', {}, t.lastUsedAt ? when(t.lastUsedAt) : badge(st.label, st.tone)),
+      h('td', {}, t.expiresAt ? (st.label === 'Expired' ? badge('Expired', 'bad') : when(t.expiresAt)) : 'Never'),
+      h('td', {}, h('div', { class: 'row-actions' }, btn('Revoke', { small: true, kind: 'ghost-danger', onclick: () => revoke(t) }))));
+  }));
+}
+
+function tokenDialog({ title, lead, application, create }) {
+  dialog({
+    title, submit: 'Create token',
+    body: [h('p', { text: lead }),
+      field('Name', input('name', '', { required: true, maxlength: MAX_TOKEN_NAME, placeholder: application ? 'Nightly import' : 'My laptop' }), { hint: 'What it is for, so you know which to revoke.' }),
+      field('Expires after (days)', input('days', '90', { type: 'number', min: 1, max: MAX_TOKEN_DAYS, step: 1 }), { optional: true, hint: 'Leave it blank for a token that works until it is revoked.' }),
+      application ? capabilityChoices('capabilities', ['plans.view']) : null],
+    onSubmit: async (v, form) => {
+      const values = { ...v, capabilities: new FormData(form).getAll('capabilities') };
+      const found = checkToken(values, { application });
+      if (found.length) return found;
+      const issued = await run(() => create(tokenInput(values, { application })), (r) => `${r.token.name} is created.`);
+      if (!issued) return false;
+      setTimeout(() => secretDialog({
+        title: `${issued.token.name} is ready`, label: 'Token', secret: issued.secret,
+        lead: application ? 'Give it to the tool as a bearer token: Authorization: Bearer <token>.' : 'Paste it into spaceweavectl login, or send it as Authorization: Bearer <token>.',
+      }));
+      return [];
+    },
+  });
+}
+
+function revokeToken(t, revoke) {
+  confirmDialog(t.name, 'token', () => run(() => revoke(t.id), `${t.name} is revoked.`), null, 'Anything using it stops working at once. This can\'t be undone.', 'Revoke');
+}
+
+function appTokensPage() {
+  const tokens = state.access.tokens ?? [];
+  const create = () => tokenDialog({
+    title: 'New API token', application: true, create: (b) => state.client.createApplicationToken(b),
+    lead: 'An API token acts as itself, with the capabilities you choose, not as any person. Use one for scripts and integrations.',
+  });
+  return {
+    title: 'API tokens', actions: [btn('New API token', { kind: 'primary', icon: 'plus', onclick: create })],
+    body: [card({}, tokens.length ? tokenTable(tokens, (t) => revokeToken(t, (id) => state.client.revokeApplicationToken(id)), { application: true })
+      : empty({ icon: 'key', title: 'No API tokens', text: 'Scripts and integrations use an API token, with only the capabilities they need.', actions: [btn('New API token', { kind: 'primary', icon: 'plus', onclick: create })], bare: true }))],
+  };
+}
+
+function myTokensPage() {
+  const tokens = state.access.mine ?? [];
+  const create = () => tokenDialog({
+    title: 'New personal token', create: (b) => api.createMyToken(b),
+    lead: 'A personal token acts as you, with your roles, for spaceweavectl and your own scripts. It stops working if you are disabled.',
+  });
+  return {
+    title: 'Your tokens', actions: [btn('New token', { kind: 'primary', icon: 'plus', onclick: create })],
+    body: [card({}, tokens.length ? tokenTable(tokens, (t) => revokeToken(t, (id) => api.revokeMyToken(id)))
+      : empty({ icon: 'key', title: 'No personal tokens', text: 'Make one to use spaceweavectl or a script as yourself.', actions: [btn('New token', { kind: 'primary', icon: 'plus', onclick: create })], bare: true }))],
+  };
+}
+
+// Sign-in settings
+
+function signInPage() {
+  const s = state.access.settings;
+  if (!s) return { title: 'Sign-in settings', body: [] };
+  const anon = h('label', { class: 'adm-check' }, h('input', { type: 'checkbox', name: 'anonymousViewing', checked: s.anonymousViewing ? true : null }),
+    h('span', {}, 'Let anyone view floor plans without signing in', h('small', { class: 'hint', text: 'They can look, but not import, edit or review. Administration still needs sign-in.' })));
+  return {
+    title: 'Sign-in settings',
+    body: [h('div', { class: 'adm-narrow' }, editCard('Sessions and viewing', [
+      anon,
+      h('div', { class: 'adm-row' },
+        field('Sign out when idle for (minutes)', input('sessionIdleMinutes', s.sessionIdleMinutes, { type: 'number', min: 5, step: 1, required: true })),
+        field('Sign out after (hours) in all', input('sessionMaxHours', s.sessionMaxHours, { type: 'number', min: 1, step: 1, required: true }))),
+    ], {
+      check: checkSettings,
+      send: (v) => state.client.updateAccessSettings(s.version, {
+        anonymousViewing: v.anonymousViewing === 'on', sessionIdleMinutes: Number(v.sessionIdleMinutes), sessionMaxHours: Number(v.sessionMaxHours),
+      }),
+      done: 'The sign-in settings are saved. New sessions use them.',
+    }))],
+  };
+}
+
+// Audit log
+
+function auditPage() {
+  const entries = state.access.audit ?? [];
+  const names = new Map((state.access.users?.users ?? []).map((u) => [`user:${u.id}`, u.name]));
+  const who = (ref) => names.get(ref) ?? ref ?? '';
+  return {
+    title: 'Audit log',
+    body: [card({ title: 'Recent changes to access' }, entries.length
+      ? table(['When', 'Who', 'What', 'To'], entries.map((e) => h('tr', {},
+        h('td', { text: when(e.at) }), h('td', { text: who(e.actor) }), h('td', {}, h('code', { text: e.action })),
+        h('td', { text: [who(e.target), e.detail].filter(Boolean).join(' · ') }))))
+      : empty({ icon: 'history', title: 'Nothing yet', text: 'Sign-ins, invitations, role changes and tokens are recorded here.', bare: true }))],
+  };
+}
+
+function nothingPage() {
+  return {
+    title: 'Administration',
+    body: [card({}, empty({
+      icon: 'lock', title: 'Nothing here for you yet',
+      text: 'Your roles don\'t include managing places or access. An administrator can give you a role that does.',
+      actions: [linkBtn('Open floor plans', './', 'external')], bare: true,
+    }))],
+  };
+}
+
 // ---- start
 
-const saved = sessionStorage.getItem(TOKEN_KEY);
-if (saved) unlock(saved);
-else lock();
+start();
