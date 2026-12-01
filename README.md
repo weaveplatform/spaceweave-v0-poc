@@ -410,8 +410,9 @@ and [Exchange synchronisation](docs/adr/0004-synchronise-room-bookings-bidirecti
 
 The product contract is `/api/v1`; the separate installation contract is
 `/operator/v1`. The operator surface reports runtime configuration and
-plan-state counts, and changes installation settings (the brand), never
-floorplans. Both have bundled OpenAPI specs,
+plan-state counts, and administers the installation (the brand, and the
+sites, buildings and floors plans belong to); it never changes a floorplan
+itself. Both have bundled OpenAPI specs,
 generated Go clients and a public [SDK](pkg/README.md).
 
 `spaceweavectl` calls those REST contracts remotely; `spaceweave` retains local
@@ -453,6 +454,33 @@ spaceweavectl branding reset
 Colours, fonts and sizes are checked strictly before they reach the
 stylesheet, and logos (PNG, WebP, ICO or SVG, up to 512 KiB) are served with a
 sandboxing Content-Security-Policy, so an SVG cannot run script.
+
+## Places
+
+Floor plans belong to places, following the common domain model: an
+**organisation** (one per installation for now) owns **sites**, a site has
+**buildings**, and a building has **floors**, ordered by an ordinal (0 is the
+ground floor). An imported floor plan is a revision of a floor: a floor keeps
+every plan put on it, newest first, and one of them is **current**, the plan
+people see. Only an approved plan can be current.
+
+Operators lay places out with the operator credential; people browsing plans
+read them from `GET /api/v1/places`, which shows each floor's current plan only
+while it is approved:
+
+```sh
+spaceweavectl sites create --name HQ --timezone Europe/London
+spaceweavectl buildings create SITE_ID --name "Tower A"
+spaceweavectl floors create BUILDING_ID --name "Level 1" --ordinal 1
+spaceweavectl floors assign FLOOR_ID PLAN_ID --current
+spaceweavectl places list                     # every place, with versions
+```
+
+Every change names the version it was made against (`--based-on`, by default
+the current one) and is refused if the record has changed since. Deletes refuse
+a site with buildings, a building with floors and a floor with plans, rather
+than removing them too; unassigning a plan keeps the plan. The places are kept
+in `<output>/.workplace.json`.
 
 ## Floor rendering
 

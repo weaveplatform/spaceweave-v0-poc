@@ -109,6 +109,11 @@ func New(app App) *cobra.Command {
 		floorplans(client),
 		profiles(client),
 		branding(client),
+		places(client),
+		organisation(client),
+		sites(client),
+		buildings(client),
+		floors(client),
 		operator(client),
 	)
 	return root

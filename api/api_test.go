@@ -3,6 +3,7 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -48,18 +49,24 @@ func TestCommittedContracts(t *testing.T) {
 						operation.Responses.Status(400) == nil {
 						t.Fatalf("missing problem responses: %s", path)
 					}
-					// The operator API reads diagnostics and changes only
-					// installation settings (the brand), never floorplans.
-					if tc.name == "operator" && method != "GET" && !strings.HasPrefix(path, "/branding") {
-						t.Fatalf("operator writes are installation settings only: %s %s", method, path)
+					// The operator API reads diagnostics and administers the
+					// installation (the brand and the places plans belong
+					// to); it never changes a floorplan itself.
+					if tc.name == "operator" && method != "GET" && !slices.ContainsFunc(operatorWrites, func(p string) bool {
+						return path == p || strings.HasPrefix(path, p+"/")
+					}) {
+						t.Fatalf("operator writes are administration only: %s %s", method, path)
 					}
 				}
 			}
 			operatorOps := []string{
 				"getRuntime", "getOperatorBranding", "saveBranding", "resetBranding", "putBrandingLogo", "removeBrandingLogo",
+				"getOperatorPlaces", "updateOrganisation", "createSite", "updateSite", "deleteSite",
+				"createBuilding", "updateBuilding", "deleteBuilding", "createFloor", "updateFloor", "deleteFloor",
+				"assignFloorPlan", "unassignFloorPlan",
 			}
 			if tc.name == "operator" && len(seen) != len(operatorOps) {
-				t.Fatalf("operator API has operations beyond diagnostics and settings: %v", seen)
+				t.Fatalf("operator API has operations beyond diagnostics and administration: %v", seen)
 			}
 			for _, op := range operatorOps {
 				if tc.name == "operator" && !seen[op] {
@@ -69,6 +76,9 @@ func TestCommittedContracts(t *testing.T) {
 		})
 	}
 }
+
+// operatorWrites are the path prefixes operator writes may use.
+var operatorWrites = []string{"/branding", "/organisation", "/sites", "/buildings", "/floors"}
 
 func TestProductMutationHeaderIsPartOfContract(t *testing.T) {
 	doc, err := openapi3.NewLoader().LoadFromData(api.Product)
