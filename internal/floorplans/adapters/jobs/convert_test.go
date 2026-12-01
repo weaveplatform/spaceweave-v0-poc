@@ -31,7 +31,7 @@ func ingestDrawing(t *testing.T, name string, b []byte) (*catalog.Store, catalog
 	return store, e
 }
 
-func TestDrawingIsConvertedThenTracedWithItsScale(t *testing.T) {
+func TestUnitDrawingIsConvertedThenTracedWithItsScale(t *testing.T) {
 	store, e := ingestDrawing(t, "Office.dxf", dxftest.Plan().Bytes())
 	var jobs []trace.Job
 	w := &Worker{
@@ -97,7 +97,7 @@ func TestDrawingIsConvertedThenTracedWithItsScale(t *testing.T) {
 // A DWG goes the same way as a DXF: its original kept beside the image,
 // and the job told the scale and handed the original and its view, which
 // is what lets the CAD tracer read the entities.
-func TestDWGIsConvertedThenTracedWithItsScale(t *testing.T) {
+func TestUnitDWGIsConvertedThenTracedWithItsScale(t *testing.T) {
 	store, e := ingestDrawing(t, "Office.dwg", dwgtest.Office("AC1018"))
 	var job trace.Job
 	w := &Worker{
@@ -124,7 +124,7 @@ func TestDWGIsConvertedThenTracedWithItsScale(t *testing.T) {
 	}
 }
 
-func TestBadDrawingFailsWithoutTracing(t *testing.T) {
+func TestUnitBadDrawingFailsWithoutTracing(t *testing.T) {
 	store, e := ingestDrawing(t, "empty.dxf", dxftest.New(4).Bytes())
 	w := &Worker{
 		Store: store,
@@ -143,7 +143,7 @@ func TestBadDrawingFailsWithoutTracing(t *testing.T) {
 	}
 }
 
-func TestShutdownDuringConversionRequeues(t *testing.T) {
+func TestUnitShutdownDuringConversionRequeues(t *testing.T) {
 	store, e := ingestDrawing(t, "Office.dxf", dxftest.Plan().Bytes())
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -156,7 +156,7 @@ func TestShutdownDuringConversionRequeues(t *testing.T) {
 	}
 }
 
-func TestReadConversion(t *testing.T) {
+func TestUnitReadConversion(t *testing.T) {
 	dir := t.TempDir()
 	if readConversion(filepath.Join(dir, "absent.json")) != nil {
 		t.Fatal("no report, no conversion")

@@ -69,7 +69,7 @@ var (
 	white = vector.Color{R: 255, G: 255, B: 255}
 )
 
-func TestReadErrors(t *testing.T) {
+func TestUnitReadErrors(t *testing.T) {
 	cases := []struct {
 		name, doc string
 		want      error
@@ -91,7 +91,7 @@ func TestReadErrors(t *testing.T) {
 	}
 }
 
-func TestReadDepthLimitBoundary(t *testing.T) {
+func TestUnitReadDepthLimitBoundary(t *testing.T) {
 	// The root and maxDepth-1 groups below it are maxDepth open elements,
 	// the most the parser allows; the rectangle at the bottom is one too many.
 	inner := strings.Repeat("<g>", maxDepth-1) + strings.Repeat("</g>", maxDepth-1)
@@ -110,7 +110,7 @@ func TestReadDepthLimitBoundary(t *testing.T) {
 	}
 }
 
-func TestReadTooBig(t *testing.T) {
+func TestUnitReadTooBig(t *testing.T) {
 	if testing.Short() {
 		t.Skip("parses two million elements")
 	}
@@ -127,14 +127,14 @@ func TestReadTooBig(t *testing.T) {
 	}
 }
 
-func TestReadKeepsWhatCameBeforeAnError(t *testing.T) {
+func TestUnitReadKeepsWhatCameBeforeAnError(t *testing.T) {
 	d := readDoc(t, `<svg><rect width="1" height="1"/><`)
 	if len(d.Items) != 1 {
 		t.Fatalf("got %d items, want the rectangle before the error", len(d.Items))
 	}
 }
 
-func TestReadDeclaredCharset(t *testing.T) {
+func TestUnitReadDeclaredCharset(t *testing.T) {
 	// Exporters declare legacy charsets; without a CharsetReader the
 	// decoder refuses them outright.
 	d := readDoc(t, `<?xml version="1.0" encoding="windows-1252"?><svg><text>Cafe</text></svg>`)
@@ -143,7 +143,7 @@ func TestReadDeclaredCharset(t *testing.T) {
 	}
 }
 
-func TestReadLegacyCharsetBytes(t *testing.T) {
+func TestUnitReadLegacyCharsetBytes(t *testing.T) {
 	d := readDoc(
 		t,
 		`<?xml version="1.0" encoding="windows-1252"?><svg><text>Caf`+"\xe9"+`</text><rect width="1" height="1"/></svg>`,
@@ -156,7 +156,7 @@ func TestReadLegacyCharsetBytes(t *testing.T) {
 	}
 }
 
-func TestPaperUnits(t *testing.T) {
+func TestUnitPaperUnits(t *testing.T) {
 	cases := []struct {
 		name, attrs string
 		unit        float64
@@ -190,7 +190,7 @@ func TestPaperUnits(t *testing.T) {
 	}
 }
 
-func TestYFlip(t *testing.T) {
+func TestUnitYFlip(t *testing.T) {
 	d := read(t, `<circle cx="10" cy="10" r="1"/><circle cx="10" cy="90" r="1"/>`)
 	ps := pathsOf(t, d)
 	if len(ps) != 2 {
@@ -206,7 +206,7 @@ func TestYFlip(t *testing.T) {
 	}
 }
 
-func TestViewBoxOrigin(t *testing.T) {
+func TestUnitViewBoxOrigin(t *testing.T) {
 	d := readDoc(
 		t,
 		`<svg viewBox="100 200 50 50"><rect x="100" y="200" width="10" height="20"/></svg>`,
@@ -214,7 +214,7 @@ func TestViewBoxOrigin(t *testing.T) {
 	checkBounds(t, onePath(t, d), pt(0, -20), pt(10, 0))
 }
 
-func TestShapes(t *testing.T) {
+func TestUnitShapes(t *testing.T) {
 	cases := []struct {
 		name, body string
 		segs       int
@@ -284,7 +284,7 @@ func TestShapes(t *testing.T) {
 	}
 }
 
-func TestShapesThatDrawNothing(t *testing.T) {
+func TestUnitShapesThatDrawNothing(t *testing.T) {
 	cases := map[string]string{
 		"zero width rect":   `<rect width="0" height="5"/>`,
 		"zero radius":       `<circle r="0"/>`,
@@ -307,7 +307,7 @@ func TestShapesThatDrawNothing(t *testing.T) {
 	}
 }
 
-func TestFillAndStroke(t *testing.T) {
+func TestUnitFillAndStroke(t *testing.T) {
 	t.Run("default is a black fill", func(t *testing.T) {
 		p := onePath(t, read(t, `<rect width="1" height="1"/>`))
 		if !p.Fill || p.Stroke || p.Color != vector.Black {
@@ -386,7 +386,7 @@ func TestFillAndStroke(t *testing.T) {
 	})
 }
 
-func TestCurrentColor(t *testing.T) {
+func TestUnitCurrentColor(t *testing.T) {
 	d := read(t, `<g color="red">
 		<rect width="1" height="1" fill="currentColor"/>
 		<rect width="1" height="1" fill="currentColor" color="BLUE"/>
@@ -405,7 +405,7 @@ func TestCurrentColor(t *testing.T) {
 	}
 }
 
-func TestCSSPrecedence(t *testing.T) {
+func TestUnitCSSPrecedence(t *testing.T) {
 	d := read(t, `<style>
 		/* tag, then class, then id, then the style attribute, whatever the sheet order */
 		#b { fill: blue }
@@ -438,7 +438,7 @@ func TestCSSPrecedence(t *testing.T) {
 	}
 }
 
-func TestHiding(t *testing.T) {
+func TestUnitHiding(t *testing.T) {
 	cases := []struct {
 		name, body string
 		paths      int
@@ -491,7 +491,7 @@ func TestHiding(t *testing.T) {
 	})
 }
 
-func TestUse(t *testing.T) {
+func TestUnitUse(t *testing.T) {
 	defs := `<defs>
 		<rect id="r" width="10" height="10"/>
 		<rect id="moved" transform="translate(100 0)" width="1" height="1"/>
@@ -555,7 +555,7 @@ func useChain(n int) string {
 	return b.String()
 }
 
-func TestUseLimits(t *testing.T) {
+func TestUnitUseLimits(t *testing.T) {
 	t.Run("self reference ends", func(t *testing.T) {
 		if d := read(t, `<use id="u" href="#u"/>`); len(d.Items) != 0 {
 			t.Fatalf("drew %d items", len(d.Items))
@@ -597,7 +597,7 @@ func TestUseLimits(t *testing.T) {
 	})
 }
 
-func TestUseFanOutIsBounded(t *testing.T) {
+func TestUnitUseFanOutIsBounded(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -615,7 +615,7 @@ func TestUseFanOutIsBounded(t *testing.T) {
 	}
 }
 
-func TestText(t *testing.T) {
+func TestUnitText(t *testing.T) {
 	d := read(t, `<text x="10 20 30" y="20" font-size="10px" fill="red">
 		Hello   there
 		<tspan dx="5" font-size="20">World</tspan>
@@ -657,7 +657,7 @@ func TestText(t *testing.T) {
 	}
 }
 
-func TestTextScales(t *testing.T) {
+func TestUnitTextScales(t *testing.T) {
 	d := read(t, `<g transform="scale(2)"><text font-size="10">x</text></g>`)
 	if tx, ok := d.Items[0].(*vector.Text); !ok || !near(tx.Height, 14) {
 		t.Fatalf("got %+v, want a text 14 high", d.Items[0])
@@ -675,7 +675,7 @@ func pngDataURI(t *testing.T, w, h int) string {
 	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
 }
 
-func TestImage(t *testing.T) {
+func TestUnitImage(t *testing.T) {
 	uri := pngDataURI(t, 4, 2)
 	t.Run("sized", func(t *testing.T) {
 		d := read(t, `<image x="10" y="20" width="8" height="6" href="`+uri+`"/>`)
@@ -715,7 +715,7 @@ func TestImage(t *testing.T) {
 	})
 }
 
-func TestReadUnknownCharsetAsIs(t *testing.T) {
+func TestUnitReadUnknownCharsetAsIs(t *testing.T) {
 	d := readDoc(
 		t,
 		`<?xml version="1.0" encoding="x-made-up"?><svg><rect width="1" height="1"/></svg>`,
@@ -725,7 +725,7 @@ func TestReadUnknownCharsetAsIs(t *testing.T) {
 	}
 }
 
-func TestOneLinkedImageNote(t *testing.T) {
+func TestUnitOneLinkedImageNote(t *testing.T) {
 	d := read(t, `<image href="plan.png" width="1" height="1"/>`)
 	if len(d.Notes) != 1 ||
 		d.Notes[0] != "1 linked image was left out; only embedded ones are drawn." {

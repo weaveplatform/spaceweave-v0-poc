@@ -22,7 +22,7 @@ import (
 // columns as circles, and a space-management export of outlines and
 // written areas over units that are wrong.
 
-func TestUniclassAndStructureLayers(t *testing.T) {
+func TestUnitUniclassAndStructureLayers(t *testing.T) {
 	for name, want := range map[string]role{
 		"AR_EF_25_10-X_Existing Walls Internal": roleWall,
 		"Ss_25_10_35_35_Glazed Screen System":   roleGlass,
@@ -55,7 +55,7 @@ func wallNear(in floorgraph.Input, a, b point, tol float64) (floorgraph.Segment,
 	return findWall(in, a, b, tol)
 }
 
-func TestWallDrawnAsABundleOfLines(t *testing.T) {
+func TestUnitWallDrawnAsABundleOfLines(t *testing.T) {
 	const layer = "AR_EF_25_10-X_Walls"
 	d := dxftest.New(4).Layer(layer, 7, 0)
 	// Finish, board, stud, board, finish: no two neighbours a wall apart,
@@ -82,7 +82,7 @@ func TestWallDrawnAsABundleOfLines(t *testing.T) {
 	}
 }
 
-func TestCurtainWallOnAWindowLayer(t *testing.T) {
+func TestUnitCurtainWallOnAWindowLayer(t *testing.T) {
 	const wall, win = "AR_EF_25_10-X_Walls", "AR_EF_25_30-X_Window"
 	d := dxftest.New(4).Layer(wall, 7, 0).Layer(win, 4, 0)
 	// A room's three solid sides; the fourth, 8 m, is curtain walling:
@@ -120,7 +120,7 @@ func TestCurtainWallOnAWindowLayer(t *testing.T) {
 	}
 }
 
-func TestEllipticalSwingIsADoor(t *testing.T) {
+func TestUnitEllipticalSwingIsADoor(t *testing.T) {
 	const wall, door = "AR_EF_25_10-X_Walls", "AR_EF_25_30-M_Internal Door"
 	d := dxftest.New(4).Layer(wall, 7, 0).Layer(door, 3, 0)
 	// A 100 mm partition along y = 0 with a 900 mm doorway at 2000–2900.
@@ -153,7 +153,7 @@ func TestEllipticalSwingIsADoor(t *testing.T) {
 	t.Errorf("no door hinged at the ellipse's centre: %v", in.Openings)
 }
 
-func TestNarrowLeafOnADoorLayer(t *testing.T) {
+func TestUnitNarrowLeafOnADoorLayer(t *testing.T) {
 	const wall, door = "A-WALL", "A-DOOR"
 	d := dxftest.New(4).Layer(wall, 7, 0).Layer(door, 3, 0)
 	for _, y := range []float64{-50, 50} {
@@ -170,7 +170,7 @@ func TestNarrowLeafOnADoorLayer(t *testing.T) {
 	t.Errorf("no 500 mm door: %v", in.Openings)
 }
 
-func TestRoundColumnsAndBridgedGaps(t *testing.T) {
+func TestUnitRoundColumnsAndBridgedGaps(t *testing.T) {
 	const wall, cols = "A-WALL", "S-COLS"
 	d := dxftest.New(4).Layer(wall, 7, 0).Layer(cols, 1, 0)
 	// A wall broken for 300 mm by a riser: no door, so one wall.
@@ -202,7 +202,7 @@ func TestRoundColumnsAndBridgedGaps(t *testing.T) {
 	}
 }
 
-func TestStatedArea(t *testing.T) {
+func TestUnitStatedArea(t *testing.T) {
 	for s, want := range map[string]float64{
 		"16.8 sf":     16.8 * sqFt,
 		"1,204 SF":    1204 * sqFt,
@@ -252,7 +252,7 @@ func areaPlan(withDesks bool) *dxftest.Doc {
 	return d
 }
 
-func TestAreaPlanCorrectsItsUnitsAndHasRooms(t *testing.T) {
+func TestUnitAreaPlanCorrectsItsUnitsAndHasRooms(t *testing.T) {
 	in, o := read(t, areaPlan(true))
 	// The header's inches would make 1 unit 25.4 mm; the written areas
 	// say millimetres.
@@ -302,7 +302,7 @@ func TestAreaPlanCorrectsItsUnitsAndHasRooms(t *testing.T) {
 	}
 }
 
-func TestAreaPlanOnlyWithoutWalls(t *testing.T) {
+func TestUnitAreaPlanOnlyWithoutWalls(t *testing.T) {
 	// A drawing with walls keeps its own: outlines on an area layer are
 	// not walls there, and areas that agree with the units change nothing.
 	d := dxftest.Office(4)
@@ -324,7 +324,7 @@ func TestAreaPlanOnlyWithoutWalls(t *testing.T) {
 	}
 }
 
-func TestUncovered(t *testing.T) {
+func TestUnitUncovered(t *testing.T) {
 	got := uncovered(0, 10, [][2]float64{{6, 8}, {1, 3}, {2, 4}})
 	want := [][2]float64{{0, 1}, {4, 6}, {8, 10}}
 	if len(got) != len(want) {
@@ -346,7 +346,7 @@ func segDist(p, a, b point) float64 {
 	return p.Sub(a.Add(d.Mul(f))).Len()
 }
 
-func TestAreaPlanIsDeterministic(t *testing.T) {
+func TestUnitAreaPlanIsDeterministic(t *testing.T) {
 	a, _ := read(t, areaPlan(true))
 	b, _ := read(t, areaPlan(true))
 	if !reflect.DeepEqual(a, b) {
@@ -387,7 +387,7 @@ func FuzzRead(f *testing.F) {
 	})
 }
 
-func TestPartlyPairedWallKeepsItsSingleLineContinuation(t *testing.T) {
+func TestUnitPartlyPairedWallKeepsItsSingleLineContinuation(t *testing.T) {
 	const layer = "A-WALL"
 	d := dxftest.New(4).Layer(layer, 7, 0)
 	d.Add(dxftest.Line(layer, 0, 0, 6000, 0), dxftest.Line(layer, 0, 100, 2000, 100))
@@ -398,7 +398,7 @@ func TestPartlyPairedWallKeepsItsSingleLineContinuation(t *testing.T) {
 	}
 }
 
-func TestPairedContinuationStillRecognizesADoorLeaf(t *testing.T) {
+func TestUnitPairedContinuationStillRecognizesADoorLeaf(t *testing.T) {
 	const layer = "A-WALL"
 	d := dxftest.New(4).Layer(layer, 7, 0)
 	for _, y := range []float64{-50, 50} {

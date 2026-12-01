@@ -132,11 +132,11 @@ func uploadDWG(t *testing.T, name string, data []byte) (catalog.Entry, []byte) {
 	return e, planJSON
 }
 
-// TestDWGUploadNeedsNoKey uploads the office drawing as DWG, in the newest
+// TestAccDWGUploadNeedsNoKey uploads the office drawing as DWG, in the newest
 // and oldest formats the reader takes, to a site with no API key, and
 // checks the draft has the drawing's exact scale and its named rooms, and
 // that a second site traces it to the same bytes.
-func TestDWGUploadNeedsNoKey(t *testing.T) {
+func TestAccDWGUploadNeedsNoKey(t *testing.T) {
 	for _, version := range []string{"AC1032", "AC1015"} {
 		t.Run(version, func(t *testing.T) {
 			data := dwgtest.Office(version)
@@ -188,7 +188,7 @@ func TestDWGUploadNeedsNoKey(t *testing.T) {
 
 // A DWG in a format the reader doesn't take is refused at the upload, with
 // the release it is and what to save it as.
-func TestDWGUploadRefusesR2007(t *testing.T) {
+func TestAccDWGUploadRefusesR2007(t *testing.T) {
 	v := serve(t, newAutoSite(t))
 	code, body := v.upload(t, "old.dwg", []byte("AC1021\x00\x00\x00\x00\x00\x06\x01"))
 	if code != http.StatusUnsupportedMediaType ||

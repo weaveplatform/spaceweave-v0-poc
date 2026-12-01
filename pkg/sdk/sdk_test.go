@@ -35,7 +35,7 @@ func jsonReply(w http.ResponseWriter, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
-func TestPublicOperationsAndCredentialIsolation(t *testing.T) {
+func TestUnitPublicOperationsAndCredentialIsolation(t *testing.T) {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -225,7 +225,7 @@ func assertBody(t *testing.T, response *http.Response, err error, want string) {
 	}
 }
 
-func TestMultipartStreaming(t *testing.T) {
+func TestUnitMultipartStreaming(t *testing.T) {
 	router := chi.NewRouter()
 	var calls atomic.Int32
 	router.Post(APIPrefix+"/floorplans", func(w http.ResponseWriter, r *http.Request) {
@@ -314,7 +314,7 @@ func checkMultipart(t *testing.T, r *http.Request, field, filename, contents, ro
 	}
 }
 
-func TestProblemsAndDecodingFailures(t *testing.T) {
+func TestUnitProblemsAndDecodingFailures(t *testing.T) {
 	cases := []struct {
 		name, body string
 		status     int
@@ -361,7 +361,7 @@ func TestProblemsAndDecodingFailures(t *testing.T) {
 	}
 }
 
-func TestGetRetriesNeverRepeatMutations(t *testing.T) {
+func TestUnitGetRetriesNeverRepeatMutations(t *testing.T) {
 	router := chi.NewRouter()
 	var gets, posts atomic.Int32
 	router.Get(APIPrefix+"/info", func(w http.ResponseWriter, _ *http.Request) {
@@ -392,7 +392,7 @@ func TestGetRetriesNeverRepeatMutations(t *testing.T) {
 	}
 }
 
-func TestRetryAfterBoundsAndContextCancellation(t *testing.T) {
+func TestUnitRetryAfterBoundsAndContextCancellation(t *testing.T) {
 	for _, value := range []string{"3600", time.Now().Add(time.Hour).UTC().Format(http.TimeFormat), "9223372036854775807"} {
 		t.Run(value, func(t *testing.T) {
 			var calls atomic.Int32
@@ -425,7 +425,7 @@ func TestRetryAfterBoundsAndContextCancellation(t *testing.T) {
 	}
 }
 
-func TestCursorIterationAndEarlyStop(t *testing.T) {
+func TestUnitCursorIterationAndEarlyStop(t *testing.T) {
 	var calls atomic.Int32
 	router := chi.NewRouter()
 	router.Get(APIPrefix+"/floorplans", func(w http.ResponseWriter, r *http.Request) {
@@ -477,7 +477,7 @@ func TestCursorIterationAndEarlyStop(t *testing.T) {
 	}
 }
 
-func TestRedirectsConfineSecretsAndWrites(t *testing.T) {
+func TestUnitRedirectsConfineSecretsAndWrites(t *testing.T) {
 	var leaked atomic.Int32
 	outside := chi.NewRouter()
 	outside.Handle("/*", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -524,7 +524,7 @@ func TestRedirectsConfineSecretsAndWrites(t *testing.T) {
 	}
 }
 
-func TestClientConfigurationAndScope(t *testing.T) {
+func TestUnitClientConfigurationAndScope(t *testing.T) {
 	for _, endpoint := range []string{"not a URL", "ftp://example.com", "http://name:secret@example.com", "http://example.com/path", "http://example.com?", "http://example.com#fragment"} {
 		t.Run(endpoint, func(t *testing.T) {
 			if _, err := New(endpoint); !errors.Is(err, ErrEndpoint) {
@@ -564,7 +564,7 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
-func TestTransportFailureRetriesOnlyReads(t *testing.T) {
+func TestUnitTransportFailureRetriesOnlyReads(t *testing.T) {
 	for _, method := range []string{http.MethodGet, http.MethodPost} {
 		t.Run(method, func(t *testing.T) {
 			var count int

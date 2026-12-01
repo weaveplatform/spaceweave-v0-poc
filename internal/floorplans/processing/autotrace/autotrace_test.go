@@ -118,7 +118,7 @@ func readTrace(t *testing.T, name string) *plan.Trace {
 	return &tr
 }
 
-func TestDrawingIsReadAsEntities(t *testing.T) {
+func TestUnitDrawingIsReadAsEntities(t *testing.T) {
 	job := drawingJob(t, dxftest.Office(4).Bytes())
 	opts := trace.Options{Validator: validator(t)}
 	res, err := Run(context.Background(), opts, job)
@@ -183,7 +183,7 @@ func TestDrawingIsReadAsEntities(t *testing.T) {
 	}
 }
 
-func TestImageIsReadFromPixels(t *testing.T) {
+func TestUnitImageIsReadFromPixels(t *testing.T) {
 	job, want := imageJob(t, "office")
 	res, err := Run(context.Background(), trace.Options{Validator: validator(t)}, job)
 	if err != nil {
@@ -198,7 +198,7 @@ func TestImageIsReadFromPixels(t *testing.T) {
 	}
 }
 
-func TestExactScaleReachesTheImageReader(t *testing.T) {
+func TestUnitExactScaleReachesTheImageReader(t *testing.T) {
 	job, _ := imageJob(t, "office")
 	job.Drawing = &trace.Drawing{Format: "SVG", PxPerMetre: 40}
 	res, err := Run(context.Background(), trace.Options{Validator: verdict{}}, job)
@@ -210,7 +210,7 @@ func TestExactScaleReachesTheImageReader(t *testing.T) {
 	}
 }
 
-func TestFeedbackIsAcknowledged(t *testing.T) {
+func TestUnitFeedbackIsAcknowledged(t *testing.T) {
 	job, _ := imageJob(t, "office")
 	job.Feedback = "the kitchen is missing"
 	res, err := Run(context.Background(), trace.Options{Validator: verdict{}}, job)
@@ -222,7 +222,7 @@ func TestFeedbackIsAcknowledged(t *testing.T) {
 	}
 }
 
-func TestFailures(t *testing.T) {
+func TestUnitFailures(t *testing.T) {
 	ctx := context.Background()
 	ok := trace.Options{Validator: verdict{}}
 	if res, err := Run(ctx, ok, trace.Job{}); err == nil || res == nil {

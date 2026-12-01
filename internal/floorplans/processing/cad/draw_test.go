@@ -83,7 +83,7 @@ func hasNote(d *vector.Drawing, sub string) bool {
 	return false
 }
 
-func TestDrawInsertTransform(t *testing.T) {
+func TestUnitDrawInsertTransform(t *testing.T) {
 	tests := []struct {
 		name   string
 		base   Point
@@ -139,7 +139,7 @@ func TestDrawInsertTransform(t *testing.T) {
 	}
 }
 
-func TestDrawNestedInsert(t *testing.T) {
+func TestUnitDrawNestedInsert(t *testing.T) {
 	// The inner insert's transform applies first, then the outer one's.
 	doc := metricDoc(&Insert{Block: "outer", At: Point{X: 100, Y: 0}, Scale: Point{X: 10, Y: 10}})
 	doc.Blocks["outer"] = &Block{Name: "outer", Entities: []Entity{
@@ -150,7 +150,7 @@ func TestDrawNestedInsert(t *testing.T) {
 	checkBounds(t, "nested", d.Bounds(), Point{X: 110, Y: 0}, Point{X: 110, Y: 10})
 }
 
-func TestDrawMInsertArray(t *testing.T) {
+func TestUnitDrawMInsertArray(t *testing.T) {
 	doc := metricDoc(
 		&Insert{
 			Block:     "B",
@@ -192,7 +192,7 @@ func TestDrawMInsertArray(t *testing.T) {
 	checkBounds(t, "rotated array", d.Bounds(), Point{X: 0, Y: 0}, Point{X: 0, Y: 11})
 }
 
-func TestDrawSelfInsertIsCycle(t *testing.T) {
+func TestUnitDrawSelfInsertIsCycle(t *testing.T) {
 	doc := metricDoc(&Insert{Block: "A"})
 	doc.Blocks["A"] = &Block{Name: "A", Entities: []Entity{
 		line(0, 0, 1, 0),
@@ -217,7 +217,7 @@ func TestDrawSelfInsertIsCycle(t *testing.T) {
 	}
 }
 
-func TestDrawMaxDepth(t *testing.T) {
+func TestUnitDrawMaxDepth(t *testing.T) {
 	const chain = MaxDepth + 4
 	doc := metricDoc(&Insert{Block: "b0"})
 	for i := range chain {
@@ -240,7 +240,7 @@ func TestDrawMaxDepth(t *testing.T) {
 	}
 }
 
-func TestDrawTooBig(t *testing.T) {
+func TestUnitDrawTooBig(t *testing.T) {
 	// The array is refused from its size alone, before a single copy is
 	// drawn, so this costs nothing to run.
 	huge := &Insert{Block: "B", Columns: 2001, Rows: 1000}
@@ -260,7 +260,7 @@ func TestDrawTooBig(t *testing.T) {
 	}
 }
 
-func TestDrawLayerVisibility(t *testing.T) {
+func TestUnitDrawLayerVisibility(t *testing.T) {
 	doc := metricDoc(
 		&Line{Common: Common{Layer: "off"}, B: Point{X: 1}},
 		&Line{Common: Common{Layer: "frozen"}, B: Point{X: 1}},
@@ -285,7 +285,7 @@ func TestDrawLayerVisibility(t *testing.T) {
 	checkBounds(t, "visible", d.Bounds(), Point{X: 0, Y: 0}, Point{X: 6, Y: 10})
 }
 
-func TestDrawColours(t *testing.T) {
+func TestUnitDrawColours(t *testing.T) {
 	cyanRGB := vector.Color{R: 1, G: 2, B: 3}
 	layerRGB := vector.Color{R: 9, G: 8, B: 7}
 	doc := metricDoc()
@@ -375,7 +375,7 @@ func TestDrawColours(t *testing.T) {
 	}
 }
 
-func TestDrawPaperFallback(t *testing.T) {
+func TestUnitDrawPaperFallback(t *testing.T) {
 	doc := metricDoc(&Line{Common: Common{Invisible: true}, B: Point{X: 1}})
 	doc.Paper = []Entity{line(0, 0, 3, 0)}
 	d := mustDraw(t, doc)
@@ -399,7 +399,7 @@ func TestDrawPaperFallback(t *testing.T) {
 	}
 }
 
-func TestDrawNotes(t *testing.T) {
+func TestUnitDrawNotes(t *testing.T) {
 	doc := metricDoc(line(0, 0, 1, 0))
 	doc.Skipped = 3
 	doc.Notes = []string{"reader note"}
@@ -409,7 +409,7 @@ func TestDrawNotes(t *testing.T) {
 	}
 }
 
-func TestDrawUnits(t *testing.T) {
+func TestUnitDrawUnits(t *testing.T) {
 	tests := []struct {
 		name    string
 		units   Units
@@ -468,7 +468,7 @@ func TestDrawUnits(t *testing.T) {
 	}
 }
 
-func TestDrawText(t *testing.T) {
+func TestUnitDrawText(t *testing.T) {
 	tests := []struct {
 		name   string
 		in     Text
@@ -539,7 +539,7 @@ func TestDrawText(t *testing.T) {
 	}
 }
 
-func TestDrawTextInInsertAndMirrored(t *testing.T) {
+func TestUnitDrawTextInInsertAndMirrored(t *testing.T) {
 	doc := metricDoc(&Insert{
 		Block:    "B",
 		At:       Point{X: 10, Y: 0},
@@ -586,7 +586,7 @@ func TestDrawTextInInsertAndMirrored(t *testing.T) {
 	}
 }
 
-func TestDrawMText(t *testing.T) {
+func TestUnitDrawMText(t *testing.T) {
 	const gap = 5.0 / 3 // MTEXT's line spacing for a height of 1
 	tests := []struct {
 		name   string
@@ -662,7 +662,7 @@ func TestDrawMText(t *testing.T) {
 	}
 }
 
-func TestDrawHatchAndSolid(t *testing.T) {
+func TestUnitDrawHatchAndSolid(t *testing.T) {
 	var boundary vector.Path
 	boundary.Polyline([]Point{{X: 0, Y: 0}, {X: 4, Y: 0}, {X: 4, Y: 3}}, true)
 	solid := &Hatch{Common: Common{Color: 1}, Solid: true, Boundary: boundary}
@@ -701,7 +701,7 @@ func TestDrawHatchAndSolid(t *testing.T) {
 	}
 }
 
-func TestDrawCurves(t *testing.T) {
+func TestUnitDrawCurves(t *testing.T) {
 	tests := []struct {
 		name   string
 		e      Entity
@@ -787,7 +787,7 @@ func TestDrawCurves(t *testing.T) {
 	}
 }
 
-func TestDrawPolylineAndSplineDetails(t *testing.T) {
+func TestUnitDrawPolylineAndSplineDetails(t *testing.T) {
 	doc := metricDoc(&Insert{Block: "B", Scale: Point{X: 2, Y: 2}})
 	doc.Blocks["B"] = &Block{Name: "B", Entities: []Entity{
 		&Polyline{
@@ -826,7 +826,7 @@ func TestDrawPolylineAndSplineDetails(t *testing.T) {
 	}
 }
 
-func TestDrawDimension(t *testing.T) {
+func TestUnitDrawDimension(t *testing.T) {
 	doc := metricDoc(
 		&Dimension{Common: Common{Layer: "dims", Color: ByLayer}, Block: "*D1"},
 		&Dimension{Block: "missing"},
@@ -850,7 +850,7 @@ func TestDrawDimension(t *testing.T) {
 // strange is an entity type Draw doesn't know, as a future reader might add.
 type strange struct{ Common }
 
-func TestDrawSkipsUnknownAndMissing(t *testing.T) {
+func TestUnitDrawSkipsUnknownAndMissing(t *testing.T) {
 	d := mustDraw(t, metricDoc(
 		&strange{},
 		&Insert{Block: "nowhere"},

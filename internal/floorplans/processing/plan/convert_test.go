@@ -78,7 +78,7 @@ func itoa(i int) string { b, _ := json.Marshal(i); return string(b) }
 // convert back to their own data within a centimetre and a tenth of a degree.
 // Corporate is the squashed image: it exercises the per-axis scale and the
 // conversion of angles.
-func TestConvertGolden(t *testing.T) {
+func TestUnitConvertGolden(t *testing.T) {
 	for _, name := range []string{"office", "corporate"} {
 		t.Run(name, func(t *testing.T) {
 			var tr Trace
@@ -122,7 +122,7 @@ func TestConvertGolden(t *testing.T) {
 	}
 }
 
-func TestConvertSource(t *testing.T) {
+func TestUnitConvertSource(t *testing.T) {
 	tr := &Trace{
 		Title:       "Squashed",
 		Calibration: Calibration{PxPerMetre: [2]float64{40, 50}},
@@ -156,7 +156,7 @@ func TestConvertSource(t *testing.T) {
 	}
 }
 
-func TestConvertErrors(t *testing.T) {
+func TestUnitConvertErrors(t *testing.T) {
 	for _, c := range [][2]float64{{0, 40}, {40, -1}, {math.Inf(1), 40}, {math.NaN(), 40}} {
 		tr := &Trace{Calibration: Calibration{PxPerMetre: c}, Walls: []Wall{{}}}
 		if _, err := Convert(tr, Meta{}); !errors.Is(err, ErrNoCalibration) {
@@ -177,7 +177,7 @@ func TestConvertErrors(t *testing.T) {
 // On a squashed image a wall that looks horizontal in pixels can be mostly
 // vertical in metres; its openings must land on the metre axis, in order, with
 // the hinge still on the same physical end.
-func TestConvertOpeningSwitchesAxis(t *testing.T) {
+func TestUnitConvertOpeningSwitchesAxis(t *testing.T) {
 	tr := &Trace{
 		Calibration: Calibration{PxPerMetre: [2]float64{100, 10}},
 		Walls: []Wall{
@@ -212,7 +212,7 @@ func TestConvertOpeningSwitchesAxis(t *testing.T) {
 	}
 }
 
-func TestConvertZeroSpanOpening(t *testing.T) {
+func TestUnitConvertZeroSpanOpening(t *testing.T) {
 	tr := &Trace{
 		Calibration: Calibration{PxPerMetre: [2]float64{10, 10}},
 		Walls: []Wall{
@@ -234,7 +234,7 @@ func TestConvertZeroSpanOpening(t *testing.T) {
 	}
 }
 
-func TestConvertItemDefaultsAndAngles(t *testing.T) {
+func TestUnitConvertItemDefaultsAndAngles(t *testing.T) {
 	f := func(v float64) *float64 { return &v }
 	steps := 12
 	s := scale{sx: 1, sy: 2}
@@ -289,7 +289,7 @@ func TestConvertItemDefaultsAndAngles(t *testing.T) {
 	}
 }
 
-func TestDescribe(t *testing.T) {
+func TestUnitDescribe(t *testing.T) {
 	p := &Plan{
 		Width: 12.345,
 		Depth: 6,
@@ -307,7 +307,7 @@ func TestDescribe(t *testing.T) {
 }
 
 // Voids go into metres like rooms, and leave the plan's size to the walls.
-func TestConvertVoids(t *testing.T) {
+func TestUnitConvertVoids(t *testing.T) {
 	tr := validTrace()
 	tr.Voids = [][][2]float64{{{20, 20}, {40, 20}, {40, 40}}}
 	p, err := Convert(tr, Meta{})
@@ -321,7 +321,7 @@ func TestConvertVoids(t *testing.T) {
 
 // A zone stays a zone in plan.json; a room that doesn't say keeps no kind,
 // so plans traced before zones existed convert byte for byte as they did.
-func TestConvertKinds(t *testing.T) {
+func TestUnitConvertKinds(t *testing.T) {
 	tr := validTrace()
 	tr.Rooms[1].Kind = KindZone
 	p, err := Convert(tr, Meta{})
@@ -337,7 +337,7 @@ func TestConvertKinds(t *testing.T) {
 	}
 }
 
-func TestConvertFootprint(t *testing.T) {
+func TestUnitConvertFootprint(t *testing.T) {
 	tr := validTrace()
 	tr.Calibration.PxPerMetre = [2]float64{10, 20}
 	tr.Footprint = [][][][2]float64{
@@ -365,7 +365,7 @@ func TestConvertFootprint(t *testing.T) {
 
 // Every converted item carries its trace-order id, and the new types get
 // their defaults, so a locker or tree drawn without sizes still renders.
-func TestConvertNamesItemsAndFillsNewTypes(t *testing.T) {
+func TestUnitConvertNamesItemsAndFillsNewTypes(t *testing.T) {
 	tr := validTrace()
 	tr.Furniture = append(tr.Furniture,
 		Item{Type: "locker", X: 40, Y: 40},

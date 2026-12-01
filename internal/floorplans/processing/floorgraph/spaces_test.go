@@ -31,7 +31,7 @@ func areaM(rm plan.Room) float64 { return polyArea(rm.Polygon) / (50 * 50) }
 
 func near(got, want, tol float64) bool { return math.Abs(got-want) <= tol }
 
-func TestSpacesOffice(t *testing.T) {
+func TestUnitSpacesOffice(t *testing.T) {
 	r := mustBuild(t, officeFloor())
 	office := roomNamed(t, r, "Office")
 	if office.Kind == plan.KindZone || !near(areaM(office), 16, 0.3) {
@@ -49,7 +49,7 @@ func TestSpacesOffice(t *testing.T) {
 
 // A partition drawn 0.2 m short of the façade leaves a gap no face closes;
 // the seal does, and the office keeps to its walls.
-func TestSpacesSmallWallGap(t *testing.T) {
+func TestUnitSpacesSmallWallGap(t *testing.T) {
 	in := officeFloor()
 	in.Walls[5] = wall(200, 13, 200, 80)
 	r := mustBuild(t, in)
@@ -65,7 +65,7 @@ func TestSpacesSmallWallGap(t *testing.T) {
 
 // A gap wider than a door closes when the front end found a doorway in it
 // (door ink, a leaf), and is a walkway, joining the floor, when not.
-func TestSpacesDoorwayAndWalkway(t *testing.T) {
+func TestUnitSpacesDoorwayAndWalkway(t *testing.T) {
 	in := officeFloor()
 	in.Walls[5], in.Walls[6] = wall(200, 0, 200, 40), wall(200, 120, 200, 200)
 	in.Labels = nil
@@ -103,7 +103,7 @@ func TestSpacesDoorwayAndWalkway(t *testing.T) {
 
 // Two names in one walled room: no wall is invented between them; the room
 // takes the better and a caveat lists the other.
-func TestSpacesTwoLabelsOneRoom(t *testing.T) {
+func TestUnitSpacesTwoLabelsOneRoom(t *testing.T) {
 	in := officeFloor()
 	in.Labels = append(in.Labels, Label{At: P(60, 160), Text: "Print", Height: 5, Kind: LabelName})
 	r := mustBuild(t, in)
@@ -117,7 +117,7 @@ func TestSpacesTwoLabelsOneRoom(t *testing.T) {
 }
 
 // An unlabelled cupboard is numbered; a sliver behind it is not a room.
-func TestSpacesUnlabelledCupboard(t *testing.T) {
+func TestUnitSpacesUnlabelledCupboard(t *testing.T) {
 	in := officeFloor()
 	in.Walls = append(in.Walls,
 		wall(400, 0, 400, 50), wall(400, 50, 450, 50), wall(450, 50, 450, 0))
@@ -133,7 +133,7 @@ func TestSpacesUnlabelledCupboard(t *testing.T) {
 
 // A label in the open floor names the zone; a core standing in it is a
 // room of its own, and the zone goes round it.
-func TestSpacesZoneNamedByLabel(t *testing.T) {
+func TestUnitSpacesZoneNamedByLabel(t *testing.T) {
 	in := officeFloor()
 	in.Walls = append(in.Walls, box(500, 300, 700, 500)...)
 	in.Labels = append(in.Labels,
@@ -150,7 +150,7 @@ func TestSpacesZoneNamedByLabel(t *testing.T) {
 }
 
 // The same evidence with its labels in another order builds the same bytes.
-func TestSpacesDeterministic(t *testing.T) {
+func TestUnitSpacesDeterministic(t *testing.T) {
 	in := officeFloor()
 	in.Walls = append(in.Walls, box(500, 300, 700, 500)...)
 	in.Labels = append(in.Labels,

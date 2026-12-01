@@ -15,7 +15,7 @@ func near(a, b float64) bool { return math.Abs(a-b) < eps }
 
 func nearPt(a, b Point) bool { return near(a.X, b.X) && near(a.Y, b.Y) }
 
-func TestUnits(t *testing.T) {
+func TestUnitUnits(t *testing.T) {
 	tests := []struct {
 		u      Units
 		metres float64
@@ -47,7 +47,7 @@ func TestUnits(t *testing.T) {
 	}
 }
 
-func TestNewDocumentHasLayerZero(t *testing.T) {
+func TestUnitNewDocumentHasLayerZero(t *testing.T) {
 	doc := NewDocument()
 	l := doc.Layers["0"]
 	if l == nil || l.Name != "0" || l.Color != 7 {
@@ -63,7 +63,7 @@ func TestNewDocumentHasLayerZero(t *testing.T) {
 	}
 }
 
-func TestBaseReturnsCommon(t *testing.T) {
+func TestUnitBaseReturnsCommon(t *testing.T) {
 	l := &Line{Common: Common{Layer: "walls"}}
 	var e Entity = l
 	if e.Base() != &l.Common {

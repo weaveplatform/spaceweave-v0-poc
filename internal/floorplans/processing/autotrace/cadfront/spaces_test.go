@@ -71,10 +71,10 @@ func checkOfficeSpaces(t *testing.T, spaces []floorgraph.Space, o Options, tol f
 	}
 }
 
-// TestReadSpacesSharedCoordinates is the usual package: the space plan
+// TestUnitReadSpacesSharedCoordinates is the usual package: the space plan
 // drawn in the drawing's own coordinates and units, which is believed as
 // it is.
-func TestReadSpacesSharedCoordinates(t *testing.T) {
+func TestUnitReadSpacesSharedCoordinates(t *testing.T) {
 	arch, o := read(t, dxftest.Office(4))
 	path := writeDoc(t, "office spaces.dxf", dxftest.OfficeSpaces(4, same).Bytes())
 	spaces, reg, err := ReadSpaces(path, o, arch)
@@ -91,11 +91,11 @@ func TestReadSpacesSharedCoordinates(t *testing.T) {
 	checkOfficeSpaces(t, spaces, o, 0.01)
 }
 
-// TestReadSpacesFitted is a space plan exported apart from the drawing:
+// TestUnitReadSpacesFitted is a space plan exported apart from the drawing:
 // in centimetres from its own origin, turned a little, with a header that
 // says inches. The written areas settle the units, and fitting its corners
 // to the walls puts it back over the office.
-func TestReadSpacesFitted(t *testing.T) {
+func TestUnitReadSpacesFitted(t *testing.T) {
 	arch, o := read(t, dxftest.Office(4))
 	turn := 1.5 * math.Pi / 180
 	moved := vector.Scale(0.1, 0.1).Then(vector.Rotate(turn)).Then(vector.Translate(52000, -31000))
@@ -124,9 +124,9 @@ func TestReadSpacesFitted(t *testing.T) {
 	checkOfficeSpaces(t, spaces, o, 0.2)
 }
 
-// TestReadSpacesPoor is space plans that don't fit the drawing: they are
+// TestUnitReadSpacesPoor is space plans that don't fit the drawing: they are
 // said to be poorly placed rather than handed over as if they were right.
-func TestReadSpacesPoor(t *testing.T) {
+func TestUnitReadSpacesPoor(t *testing.T) {
 	arch, o := read(t, dxftest.Office(4))
 	// Stretched and turned on its side: however it is turned and moved at
 	// the scale its written areas give, too few corners meet a wall.
@@ -175,11 +175,11 @@ func TestReadSpacesPoor(t *testing.T) {
 	}
 }
 
-// TestReadSpacesUnits is a space plan that states no units and writes no
+// TestUnitReadSpacesUnits is a space plan that states no units and writes no
 // areas: each common unit is tried, and the one whose outlines land on
 // the walls is taken; and a drawing of unknown scale takes the space
 // plan's.
-func TestReadSpacesUnits(t *testing.T) {
+func TestUnitReadSpacesUnits(t *testing.T) {
 	arch, o := read(t, dxftest.Office(4))
 	d := dxftest.New(-1).Layer("A-AREA", 3, 0)
 	for _, s := range dxftest.OfficeSpaceList {
@@ -222,7 +222,7 @@ func TestReadSpacesUnits(t *testing.T) {
 	}
 }
 
-func TestFitTurn(t *testing.T) {
+func TestUnitFitTurn(t *testing.T) {
 	want := vector.Scale(2, 2).Then(vector.Rotate(0.3)).Then(vector.Translate(5, -7))
 	from := []point{{X: 0, Y: 0}, {X: 10, Y: 0}, {X: 0, Y: 5}}
 	to := make([]point, len(from))
@@ -250,7 +250,7 @@ func TestFitTurn(t *testing.T) {
 	}
 }
 
-func TestReadSpacesErrors(t *testing.T) {
+func TestUnitReadSpacesErrors(t *testing.T) {
 	arch, o := read(t, dxftest.Office(4))
 	if _, _, err := ReadSpaces(filepath.Join(t.TempDir(), "missing.dxf"), o, arch); err == nil {
 		t.Fatal("a missing file")

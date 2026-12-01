@@ -12,7 +12,7 @@ import (
 	"github.com/weaveplatform/spaceweave/pkg/client/operator"
 )
 
-func TestBranding(t *testing.T) {
+func TestUnitBranding(t *testing.T) {
 	router := chi.NewRouter()
 	reply := func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v1/branding" && r.Header.Get("Authorization") != "Bearer op" {

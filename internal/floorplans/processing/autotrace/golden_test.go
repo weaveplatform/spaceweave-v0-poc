@@ -55,7 +55,7 @@ func golden(t *testing.T) map[string]trace.Job {
 	return jobs
 }
 
-func TestGoldenHashes(t *testing.T) {
+func TestUnitGoldenHashes(t *testing.T) {
 	got := map[string]string{}
 	for name, job := range golden(t) {
 		res, err := Run(context.Background(), trace.Options{Validator: verdict{}}, job)

@@ -32,7 +32,7 @@ func hasNote(in floorgraph.Input, s string) bool {
 	return false
 }
 
-func TestReadErrors(t *testing.T) {
+func TestUnitReadErrors(t *testing.T) {
 	if _, err := Read(nil, Options{}); !errors.Is(err, ErrNoImage) {
 		t.Errorf("nil source: %v", err)
 	}
@@ -53,7 +53,7 @@ func TestReadErrors(t *testing.T) {
 	}
 }
 
-func TestReadDegenerateImages(t *testing.T) {
+func TestUnitReadDegenerateImages(t *testing.T) {
 	noise := gray(120, 90, 255)
 	rng := rand.New(rand.NewPCG(1, 2))
 	for i := range noise.Pix {
@@ -87,7 +87,7 @@ func TestReadDegenerateImages(t *testing.T) {
 
 // A plan drawn only in hairlines has no walls this front end can read; it
 // says so rather than failing.
-func TestReadHairlinesOnly(t *testing.T) {
+func TestUnitReadHairlinesOnly(t *testing.T) {
 	tr := synth.New(40).
 		Wall("glass", [2]float64{40, 40}, [2]float64{400, 40}).
 		Wall("glass", [2]float64{400, 40}, [2]float64{400, 300}).
@@ -102,7 +102,7 @@ func TestReadHairlinesOnly(t *testing.T) {
 	}
 }
 
-func TestReadIsDeterministic(t *testing.T) {
+func TestUnitReadIsDeterministic(t *testing.T) {
 	src := raster.NewSource(synth.Render(fixture(t, "office"), everything))
 	a, err := Read(src, Options{})
 	if err != nil {
@@ -136,7 +136,7 @@ func room(ppm [2]float64) *plan.Trace {
 
 func ptr(v float64) *float64 { return &v }
 
-func TestReadRoom(t *testing.T) {
+func TestUnitReadRoom(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		ppm  [2]float64
@@ -189,7 +189,7 @@ func near(p floorgraph.Point, x, y float64) bool {
 	return math.Abs(p.X-x) <= 2 && math.Abs(p.Y-y) <= 2
 }
 
-func TestSqDistMatchesBruteForce(t *testing.T) {
+func TestUnitSqDistMatchesBruteForce(t *testing.T) {
 	rng := rand.New(rand.NewPCG(3, 4))
 	w, h := 13, 9
 	target := make([]bool, w*h)
@@ -221,7 +221,7 @@ func TestSqDistMatchesBruteForce(t *testing.T) {
 	envelope(nil, nil, nil, nil) // an empty line is a no-op
 }
 
-func TestIsqrt(t *testing.T) {
+func TestUnitIsqrt(t *testing.T) {
 	for _, n := range []int{0, 1, 2, 3, 4, 15, 16, 17, 1 << 40, 1<<52 + 12345} {
 		r := isqrt(n)
 		if r*r > n || (r+1)*(r+1) <= n {
@@ -232,7 +232,7 @@ func TestIsqrt(t *testing.T) {
 
 // Walls of eight widths in equal measure leave no width with the share the
 // thinnest needs; the commonest stands in.
-func TestWallBandSpread(t *testing.T) {
+func TestUnitWallBandSpread(t *testing.T) {
 	w, h := 260, 220
 	ink := make([]bool, w*h)
 	y := 4
@@ -250,7 +250,7 @@ func TestWallBandSpread(t *testing.T) {
 	}
 }
 
-func TestMergeJoinsCollinearPieces(t *testing.T) {
+func TestUnitMergeJoinsCollinearPieces(t *testing.T) {
 	ps := merge([]piece{
 		{ax: horizontal, lo: 30, hi: 60, a0: 10, a1: 13, solid: 1},
 		{ax: horizontal, lo: 0, hi: 28, a0: 10, a1: 13, solid: 0.5},

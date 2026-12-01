@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestFurnished(t *testing.T) {
+func TestUnitFurnished(t *testing.T) {
 	doc, n := count(t, Furnished())
 	want := map[string]int{"Insert": 17, "Text": 7}
 	if !reflect.DeepEqual(n, want) {

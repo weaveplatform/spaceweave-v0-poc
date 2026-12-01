@@ -34,13 +34,13 @@ func must[T any](t *testing.T) func(T, error) T {
 	}
 }
 
-func TestNewChecksTheOrganisation(t *testing.T) {
+func TestUnitNewChecksTheOrganisation(t *testing.T) {
 	if _, err := New(t.TempDir(), api.OrganisationInput{}); !errors.Is(err, api.ErrInvalid) {
 		t.Fatal(err)
 	}
 }
 
-func TestPlacesBeforeAnyChange(t *testing.T) {
+func TestUnitPlacesBeforeAnyChange(t *testing.T) {
 	p := must[api.Places](t)(open(t).Places(ctx))
 	if p.Organisation.ID != api.OrganisationID || p.Organisation.Name != "Acme" || p.Organisation.Version != 1 ||
 		p.Sites == nil || p.Buildings == nil || p.Floors == nil {
@@ -48,7 +48,7 @@ func TestPlacesBeforeAnyChange(t *testing.T) {
 	}
 }
 
-func TestHierarchy(t *testing.T) {
+func TestUnitHierarchy(t *testing.T) {
 	s := open(t)
 	org := must[api.Organisation](t)(s.UpdateOrganisation(ctx, 1, api.OrganisationInput{Name: "Acme Ltd", Region: "eu-west"}))
 	if org.Version != 2 || org.Name != "Acme Ltd" {
@@ -103,7 +103,7 @@ func TestHierarchy(t *testing.T) {
 	}
 }
 
-func TestPlans(t *testing.T) {
+func TestUnitPlans(t *testing.T) {
 	s := open(t)
 	site := must[api.Site](t)(s.CreateSite(ctx, api.SiteInput{Name: "HQ", Timezone: "UTC"}))
 	b := must[api.Building](t)(s.CreateBuilding(ctx, site.ID, api.BuildingInput{Name: "A"}))
@@ -147,7 +147,7 @@ func TestPlans(t *testing.T) {
 	}
 }
 
-func TestFloorPlanLimit(t *testing.T) {
+func TestUnitFloorPlanLimit(t *testing.T) {
 	s := open(t)
 	site := must[api.Site](t)(s.CreateSite(ctx, api.SiteInput{Name: "HQ", Timezone: "UTC"}))
 	b := must[api.Building](t)(s.CreateBuilding(ctx, site.ID, api.BuildingInput{Name: "A"}))
@@ -164,7 +164,7 @@ func TestFloorPlanLimit(t *testing.T) {
 	}
 }
 
-func TestRefusals(t *testing.T) {
+func TestUnitRefusals(t *testing.T) {
 	s := open(t)
 	site := must[api.Site](t)(s.CreateSite(ctx, api.SiteInput{Name: "HQ", Timezone: "UTC"}))
 	b := must[api.Building](t)(s.CreateBuilding(ctx, site.ID, api.BuildingInput{Name: "A"}))
@@ -206,7 +206,7 @@ func TestRefusals(t *testing.T) {
 
 func second[T any](_ T, err error) error { return err }
 
-func TestBrokenFile(t *testing.T) {
+func TestUnitBrokenFile(t *testing.T) {
 	s := open(t)
 	for content, want := range map[string]string{
 		"{":                          "unexpected end",
@@ -245,7 +245,7 @@ func TestBrokenFile(t *testing.T) {
 	}
 }
 
-func TestSaveFailures(t *testing.T) {
+func TestUnitSaveFailures(t *testing.T) {
 	s := open(t)
 	s.path = filepath.Join(t.TempDir(), "missing", File)
 	if _, err := s.CreateSite(ctx, api.SiteInput{Name: "HQ", Timezone: "UTC"}); err == nil || !strings.Contains(err.Error(), "save places") {

@@ -7,7 +7,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/app/config"
 )
 
-func TestOpenWorkplace(t *testing.T) {
+func TestUnitOpenWorkplace(t *testing.T) {
 	c := config.Default()
 	c.Output = t.TempDir()
 	c.Organisation.Name = "Acme"

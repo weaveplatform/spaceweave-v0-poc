@@ -28,7 +28,7 @@ func angleNear(a, b, tol float64) bool {
 	return math.Min(d, 360-d) <= tol
 }
 
-func TestFurnishedByShape(t *testing.T) {
+func TestUnitFurnishedByShape(t *testing.T) {
 	in, o := read(t, dxftest.Furnished())
 	ppm := o.PxPerMetre
 	tol := 0.03 * ppm
@@ -173,9 +173,9 @@ func TestFurnishedByShape(t *testing.T) {
 	}
 }
 
-// TestFurnishedIsStable reads the fixture with its entities reversed:
+// TestUnitFurnishedIsStable reads the fixture with its entities reversed:
 // nested blocks expand the same, in the same order.
-func TestFurnishedIsStable(t *testing.T) {
+func TestUnitFurnishedIsStable(t *testing.T) {
 	a, _ := read(t, dxftest.Furnished())
 	doc := parse(t, dxftest.Furnished())
 	slices.Reverse(doc.Model)
@@ -192,7 +192,7 @@ func TestFurnishedIsStable(t *testing.T) {
 	}
 }
 
-func TestNameNumbers(t *testing.T) {
+func TestUnitNameNumbers(t *testing.T) {
 	cases := []struct {
 		name  string
 		sizes []float64
@@ -220,7 +220,7 @@ func TestNameNumbers(t *testing.T) {
 	}
 }
 
-func TestFurnitureWords(t *testing.T) {
+func TestUnitFurnitureWords(t *testing.T) {
 	types := map[string]string{
 		"Armario_2P": "cabinet", "PED-3": "cabinet", "Spind": "storage", "LKR_6": "storage",
 		"Poltrona": "armchair", "Loveseat": "sofa", "Pouf": "stool", "Sedia": "chair",
@@ -269,7 +269,7 @@ func furnDoc(name, layer string, ents ...cad.Entity) *cad.Document {
 	return doc
 }
 
-func TestFurnitureRules(t *testing.T) {
+func TestUnitFurnitureRules(t *testing.T) {
 	box := func(w, d float64) cad.Entity { return pl("0", true, 0, 0, 0, w, 0, w, d, 0, d) }
 	circle := func(r float64) cad.Entity { return &cad.Circle{Common: cad.Common{Layer: "0"}, Radius: r} }
 	strokes := func(n int, w, d float64) []cad.Entity {
@@ -405,9 +405,9 @@ func TestFurnitureRules(t *testing.T) {
 	}
 }
 
-// TestFurnitureUnitless: in a drawing whose units aren't known, shape says
+// TestUnitFurnitureUnitless: in a drawing whose units aren't known, shape says
 // nothing (a chair's size is meaningless), so unnamed blocks stay out.
-func TestFurnitureUnitless(t *testing.T) {
+func TestUnitFurnitureUnitless(t *testing.T) {
 	doc := furnDoc("A$C1", "A-FURN", pl("0", true, 0, 0, 0, 1600, 0, 1600, 800, 0, 800))
 	doc.Units = cad.Unitless
 	in, err := Read(doc, Options{View: metricView, PxPerMetre: 100})
@@ -419,7 +419,7 @@ func TestFurnitureUnitless(t *testing.T) {
 	}
 }
 
-func TestFurnitureDrawings(t *testing.T) {
+func TestUnitFurnitureDrawings(t *testing.T) {
 	box := func(w, d float64) cad.Entity { return pl("0", true, 0, 0, 0, w, 0, w, d, 0, d) }
 	bulged := pl("0", true, 0, -0.5, 0, 0.5, 0)
 	bulged.Vertices[0].Bulge, bulged.Vertices[1].Bulge = 1, 1

@@ -2,7 +2,7 @@ package floorgraph
 
 import "testing"
 
-func TestObservedDoorWinsOverWeakOverlap(t *testing.T) {
+func TestUnitObservedDoorWinsOverWeakOverlap(t *testing.T) {
 	in := officeFloor()
 	in.Openings[0].Leafed = true
 	in.Openings[0].Leaf = P(220, 100)

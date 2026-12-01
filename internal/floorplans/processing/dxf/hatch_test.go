@@ -59,7 +59,7 @@ const (
 	cl = vector.Close
 )
 
-func TestHatchSolidFlag(t *testing.T) {
+func TestUnitHatchSolidFlag(t *testing.T) {
 	if h := hatch(t, hatchHead(1)...); !h.Solid || len(h.Boundary.Segs) != 0 {
 		t.Errorf("solid hatch %+v", h)
 	}
@@ -68,7 +68,7 @@ func TestHatchSolidFlag(t *testing.T) {
 	}
 }
 
-func TestHatchPolylineLoop(t *testing.T) {
+func TestUnitHatchPolylineLoop(t *testing.T) {
 	pairs := hatchHead(1, 91, 1,
 		92, 2, 72, 1, 73, 1, 93, 3,
 		10, 0.0, 20, 0.0, 42, 0.5,
@@ -87,7 +87,7 @@ func TestHatchPolylineLoop(t *testing.T) {
 	}
 }
 
-func TestHatchPolylineLoopWithoutBulges(t *testing.T) {
+func TestUnitHatchPolylineLoopWithoutBulges(t *testing.T) {
 	// Flags 7 (external, polyline, derived): the polyline bit decides.
 	h := hatch(t, hatchHead(1, 91, 1,
 		92, 7, 72, 0, 73, 1, 93, 3,
@@ -104,7 +104,7 @@ func TestHatchPolylineLoopWithoutBulges(t *testing.T) {
 	}
 }
 
-func TestHatchLineEdges(t *testing.T) {
+func TestUnitHatchLineEdges(t *testing.T) {
 	h := hatch(t, hatchHead(1, 91, 1,
 		92, 1, 93, 3,
 		72, 1, 10, 0.0, 20, 0.0, 11, 4.0, 21, 0.0,
@@ -124,7 +124,7 @@ func TestHatchLineEdges(t *testing.T) {
 	}
 }
 
-func TestHatchArcEdges(t *testing.T) {
+func TestUnitHatchArcEdges(t *testing.T) {
 	arc := func(start, stop float64, ccw int) vector.Path {
 		t.Helper()
 		return hatch(t, hatchHead(1, 91, 1, 92, 0, 93, 1,
@@ -168,7 +168,7 @@ func TestHatchArcEdges(t *testing.T) {
 	}
 }
 
-func TestHatchEllipseEdgeJoinsLine(t *testing.T) {
+func TestUnitHatchEllipseEdgeJoinsLine(t *testing.T) {
 	h := hatch(t, hatchHead(1, 91, 1, 92, 0, 93, 2,
 		72, 1, 10, -2.0, 20, 0.0, 11, 2.0, 21, 0.0,
 		72, 3, 10, 0.0, 20, 0.0, 11, 2.0, 21, 0.0, 40, 0.5, 50, 0.0, 51, 180.0, 73, 1,
@@ -186,7 +186,7 @@ func TestHatchEllipseEdgeJoinsLine(t *testing.T) {
 	}
 }
 
-func TestHatchSplineEdge(t *testing.T) {
+func TestUnitHatchSplineEdge(t *testing.T) {
 	h := hatch(t, hatchHead(1, 91, 1, 92, 0, 93, 2,
 		72, 4, 94, 1, 73, 1, 74, 0, 95, 4, 96, 2,
 		40, 0.0, 40, 0.0, 40, 1.0, 40, 1.0,
@@ -214,7 +214,7 @@ func TestHatchSplineEdge(t *testing.T) {
 	}
 }
 
-func TestHatchFitSplineEdge(t *testing.T) {
+func TestUnitHatchFitSplineEdge(t *testing.T) {
 	// A spline edge given only by fit points, after a line: it joins on.
 	h := hatch(t, hatchHead(1, 91, 1, 92, 0, 93, 2,
 		72, 1, 10, 0.0, 20, 0.0, 11, 1.0, 21, 1.0,
@@ -232,7 +232,7 @@ func TestHatchFitSplineEdge(t *testing.T) {
 	}
 }
 
-func TestHatchFitSplineEdgeFirst(t *testing.T) {
+func TestUnitHatchFitSplineEdgeFirst(t *testing.T) {
 	h := hatch(t, hatchHead(1, 91, 1, 92, 0, 93, 1,
 		72, 4, 94, 3, 73, 0, 74, 0, 95, 0, 96, 0, 97, 2, 11, 1.0, 21, 1.0, 11, 4.0, 21, 5.0,
 		97, 0)...)
@@ -241,7 +241,7 @@ func TestHatchFitSplineEdgeFirst(t *testing.T) {
 	}
 }
 
-func TestHatchLoopsAndSourceHandles(t *testing.T) {
+func TestUnitHatchLoopsAndSourceHandles(t *testing.T) {
 	h := hatch(t, hatchHead(0, 91, 3,
 		92, 2, 72, 0, 73, 1, 93, 2, 10, 0.0, 20, 0.0, 10, 1.0, 20, 0.0,
 		97, 2, 330, "1A", 330, "1B",
@@ -257,7 +257,7 @@ func TestHatchLoopsAndSourceHandles(t *testing.T) {
 	}
 }
 
-func TestHatchTwoLoops(t *testing.T) {
+func TestUnitHatchTwoLoops(t *testing.T) {
 	sq := []any{
 		92,
 		2,
@@ -290,7 +290,7 @@ func TestHatchTwoLoops(t *testing.T) {
 	}
 }
 
-func TestHatchCorruptCounts(t *testing.T) {
+func TestUnitHatchCorruptCounts(t *testing.T) {
 	cases := map[string][]any{
 		// A loop count far beyond what the file holds is capped by the
 		// pairs left, so this can't allocate or spin for ever.
@@ -312,7 +312,7 @@ func TestHatchCorruptCounts(t *testing.T) {
 	}
 }
 
-func TestSweep(t *testing.T) {
+func TestUnitSweep(t *testing.T) {
 	cases := []struct {
 		a0, a1 float64
 		ccw    bool
@@ -342,10 +342,10 @@ func TestSweep(t *testing.T) {
 	}
 }
 
-// TestHatchSplineEdgeWithoutFitData shows a pre-2010 spline edge, which has
+// TestUnitHatchSplineEdgeWithoutFitData shows a pre-2010 spline edge, which has
 // no fit-data count, swallowing the loop's source-object count (also code
 // 97); the 330 handles are then left unread and every later loop is lost.
-func TestHatchSplineEdgeWithoutFitData(t *testing.T) {
+func TestUnitHatchSplineEdgeWithoutFitData(t *testing.T) {
 	sq := []any{
 		92,
 		2,
@@ -382,9 +382,9 @@ func TestHatchSplineEdgeWithoutFitData(t *testing.T) {
 	}
 }
 
-// TestHatchHugeArcAngle shows sweep looping for ever when an arc edge's
+// TestUnitHatchHugeArcAngle shows sweep looping for ever when an arc edge's
 // angle is so large that adding 2π no longer changes it.
-func TestHatchHugeArcAngle(t *testing.T) {
+func TestUnitHatchHugeArcAngle(t *testing.T) {
 	data := dxftest.New(4).Add(dxftest.E("HATCH", hatchHead(1, 91, 1, 92, 0, 93, 1,
 		72, 2, 10, 0.0, 20, 0.0, 40, 1.0, 50, 1e300, 51, 0.0, 73, 1)...)).Bytes()
 	done := make(chan error, 1)

@@ -22,7 +22,7 @@ for the ordinary coverage gate. Scenario outlines execute every example row.
 Run only the features, with their step output:
 
 ```sh
-GOWORK=off go test -count=1 -run TestAcceptanceFeatures -v ./test/acceptance
+GOWORK=off go test -count=1 -run TestAccFeatures -v ./test/acceptance
 ```
 
 The existing Go acceptance tests continue to cover local watch/trace/review,

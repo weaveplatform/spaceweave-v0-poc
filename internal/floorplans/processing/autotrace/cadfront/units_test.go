@@ -10,7 +10,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/vector"
 )
 
-func TestTokens(t *testing.T) {
+func TestUnitTokens(t *testing.T) {
 	cases := map[string][]string{
 		"A-WALL-FULL":   {"A", "WALL", "FULL"},
 		"TaskChair02":   {"TASK", "CHAIR", "02"},
@@ -27,7 +27,7 @@ func TestTokens(t *testing.T) {
 	}
 }
 
-func TestLayerRole(t *testing.T) {
+func TestUnitLayerRole(t *testing.T) {
 	cases := map[string]role{
 		"A-WALL":      roleWall,
 		"S-WALL-CONC": roleWall,
@@ -61,7 +61,7 @@ func TestLayerRole(t *testing.T) {
 	}
 }
 
-func TestBlockRole(t *testing.T) {
+func TestUnitBlockRole(t *testing.T) {
 	cases := []struct {
 		block, layer string
 		want         role
@@ -83,7 +83,7 @@ func TestBlockRole(t *testing.T) {
 	}
 }
 
-func TestFurnitureType(t *testing.T) {
+func TestUnitFurnitureType(t *testing.T) {
 	cases := map[string]string{
 		"Cupboard-2door": "cabinet",
 		"Keyboard":       "",
@@ -117,7 +117,7 @@ func TestFurnitureType(t *testing.T) {
 	}
 }
 
-func TestPairRules(t *testing.T) {
+func TestUnitPairRules(t *testing.T) {
 	doc := metricDoc(
 		// Three parallel lines: one wall with a line through it (a lining,
 		// a cavity), not two walls side by side with a slit between.
@@ -151,7 +151,7 @@ func TestPairRules(t *testing.T) {
 	}
 }
 
-func TestNestedDoorBlock(t *testing.T) {
+func TestUnitNestedDoorBlock(t *testing.T) {
 	// The swing sits in a block inside the door block, and the door block
 	// in an unnamed group: the door is still the named block, whole.
 	doc := metricDoc(hwall(0, 0, 4, 0.2, [2]float64{1, 2})...)
@@ -176,7 +176,7 @@ func TestNestedDoorBlock(t *testing.T) {
 	}
 }
 
-func TestGeometryHelpers(t *testing.T) {
+func TestUnitGeometryHelpers(t *testing.T) {
 	if unit(point{}) != (point{}) {
 		t.Error("unit of zero")
 	}
@@ -233,7 +233,7 @@ func TestGeometryHelpers(t *testing.T) {
 	}
 }
 
-func TestDegenerateEntities(t *testing.T) {
+func TestUnitDegenerateEntities(t *testing.T) {
 	// Zero-length lines, a closed polyline with a repeated vertex and
 	// bulges between coincident points draw nothing a wall can be made of,
 	// and nothing breaks on them.
@@ -246,7 +246,7 @@ func TestDegenerateEntities(t *testing.T) {
 	}
 }
 
-func TestPocheAndPolylineGaps(t *testing.T) {
+func TestUnitPocheAndPolylineGaps(t *testing.T) {
 	// A solid between a wall's faces makes it surer.
 	solid := &cad.Solid{
 		Common:  cad.Common{Layer: "A-WALL"},

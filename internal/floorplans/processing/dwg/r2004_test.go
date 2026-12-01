@@ -16,11 +16,11 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/dwg/dwgtest"
 )
 
-// TestReadR2004RealFiles runs over real drawings when SPACEWEAVE_DWG_DIR
+// TestUnitReadR2004RealFiles runs over real drawings when SPACEWEAVE_DWG_DIR
 // names a directory of them. They aren't committed: customer drawings
 // can't live in the repository, and synthetic files can't prove the reader
 // agrees with AutoCAD.
-func TestReadR2004RealFiles(t *testing.T) {
+func TestUnitReadR2004RealFiles(t *testing.T) {
 	dir := os.Getenv("SPACEWEAVE_DWG_DIR")
 	if dir == "" {
 		t.Skip("set SPACEWEAVE_DWG_DIR to a directory of R2004+ .dwg files")
@@ -94,7 +94,7 @@ func r2004Sample() map[string][]byte {
 	}
 }
 
-func TestReadR2004RoundTrip(t *testing.T) {
+func TestUnitReadR2004RoundTrip(t *testing.T) {
 	want := r2004Sample()
 	for _, v := range []string{"AC1018", "AC1024", "AC1027", "AC1032"} {
 		c, err := readR2004(dwgtest.R2004(v, want))
@@ -111,7 +111,7 @@ func TestReadR2004RoundTrip(t *testing.T) {
 	}
 }
 
-func TestReadR2004Layouts(t *testing.T) {
+func TestUnitReadR2004Layouts(t *testing.T) {
 	objects := make([]byte, 64*7+10)
 	copy(objects[64:], "the first page is zero, this one is not")
 	copy(objects[64*4:], "pages two and three are zero; five and six are too")
@@ -151,7 +151,7 @@ func TestReadR2004Layouts(t *testing.T) {
 	}
 }
 
-func TestReadR2004Version(t *testing.T) {
+func TestUnitReadR2004Version(t *testing.T) {
 	data := dwgtest.R2004("AC1032", r2004Sample())
 	for _, v := range []string{"AC1021", "AC1015", "AC1014", "NOTDWG"} {
 		bad := bytes.Clone(data)
@@ -197,7 +197,7 @@ func r2004ResealPageMap(data []byte, edit func(h, body []byte)) []byte {
 	return data
 }
 
-func TestReadR2004Corrupt(t *testing.T) {
+func TestUnitReadR2004Corrupt(t *testing.T) {
 	one := func() dwgtest.R2004File {
 		return dwgtest.R2004File{Version: "AC1032", Sections: []dwgtest.R2004Section{
 			{Name: SectionHeader, Data: []byte("header variables to compress: aaaaaaaaaaaa")},
@@ -418,7 +418,7 @@ func TestReadR2004Corrupt(t *testing.T) {
 	}
 }
 
-func TestR2004Checksum(t *testing.T) {
+func TestUnitR2004Checksum(t *testing.T) {
 	// Long enough to cross the 0x15B0-byte modulus boundary several times.
 	b := bytes.Repeat([]byte{0xFF, 0x80, 0x01}, 0x15B0*2)
 	for _, seed := range []uint32{0, 1, 0xFFF0FFF0} {

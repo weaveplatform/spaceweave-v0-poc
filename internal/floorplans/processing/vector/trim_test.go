@@ -23,7 +23,7 @@ func grid(n int) []Item {
 	return items
 }
 
-func TestExtentFewItemsNotTrimmed(t *testing.T) {
+func TestUnitExtentFewItemsNotTrimmed(t *testing.T) {
 	items := append(grid(minTrim-2), square(1e6, 1e6, 1))
 	b, n := Extent(items)
 	if n != 0 {
@@ -34,7 +34,7 @@ func TestExtentFewItemsNotTrimmed(t *testing.T) {
 	}
 }
 
-func TestExtentTrimsStray(t *testing.T) {
+func TestUnitExtentTrimsStray(t *testing.T) {
 	items := append(grid(40), square(5e5, -5e5, 1))
 	b, n := Extent(items)
 	if n != 1 {
@@ -46,7 +46,7 @@ func TestExtentTrimsStray(t *testing.T) {
 	}
 }
 
-func TestExtentKeepsEdgesOfBuilding(t *testing.T) {
+func TestUnitExtentKeepsEdgesOfBuilding(t *testing.T) {
 	// A wall a building's width away from the rest is architecture, not a
 	// stray: the window is widened by its own span.
 	items := append(grid(40), square(35, 3, 1), square(-15, 3, 1))
@@ -59,7 +59,7 @@ func TestExtentKeepsEdgesOfBuilding(t *testing.T) {
 	}
 }
 
-func TestExtentLongRowKeepsNeighbours(t *testing.T) {
+func TestUnitExtentLongRowKeepsNeighbours(t *testing.T) {
 	// Thirty boxes in one row: every centre has the same y, so without the
 	// floor the y window would be zero wide and drop a box one size off it.
 	items := make([]Item, 0, 31)
@@ -76,7 +76,7 @@ func TestExtentLongRowKeepsNeighbours(t *testing.T) {
 	}
 }
 
-func TestExtentAllAtOnePoint(t *testing.T) {
+func TestUnitExtentAllAtOnePoint(t *testing.T) {
 	items := make([]Item, 0, 30)
 	for range 30 {
 		p := &Path{}
@@ -92,7 +92,7 @@ func TestExtentAllAtOnePoint(t *testing.T) {
 	}
 }
 
-func TestExtentIgnoresEmptyItems(t *testing.T) {
+func TestUnitExtentIgnoresEmptyItems(t *testing.T) {
 	// Twenty empty paths must not count towards minTrim, or a stray among
 	// a handful of real items would be trimmed on the strength of nothing.
 	items := make([]Item, 0, 40)
@@ -109,7 +109,7 @@ func TestExtentIgnoresEmptyItems(t *testing.T) {
 	}
 }
 
-func TestWindow(t *testing.T) {
+func TestUnitWindow(t *testing.T) {
 	lo, hi := window([]float64{5, 5, 5, 5}, 0)
 	if !(lo < 5 && hi > 5) {
 		t.Errorf("window around one value collapsed: %v..%v", lo, hi)
@@ -131,7 +131,7 @@ func TestWindow(t *testing.T) {
 	}
 }
 
-func TestExtentTrimsStrayFromMinTrimItems(t *testing.T) {
+func TestUnitExtentTrimsStrayFromMinTrimItems(t *testing.T) {
 	// minTrim says 20 items are enough to look for strays among, but the 98th
 	// percentile of n values only falls short of the maximum once
 	// round(0.98*(n-1)) < n-1, i.e. n ≥ 27. From 20 to 26 items the stray is

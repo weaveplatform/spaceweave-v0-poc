@@ -4,7 +4,7 @@ import "testing"
 
 // A thickness change is a junction, even when the two wall runs overlap a
 // little. Averaging their widths erases the thicker run's measured faces.
-func TestMergePreservesThicknessChange(t *testing.T) {
+func TestUnitMergePreservesThicknessChange(t *testing.T) {
 	for _, overlap := range []float64{0, 1, 10} {
 		thin := newSeg(P(0, 0), P(100, 0), P(1, 0), 0, 10, .8, false)
 		thick := newSeg(P(100-overlap, 0), P(200, 0), P(1, 0), 0, 30, .8, false)
@@ -29,7 +29,7 @@ func TestMergePreservesThicknessChange(t *testing.T) {
 	}
 }
 
-func TestTracePreservesMeasuredThickness(t *testing.T) {
+func TestUnitTracePreservesMeasuredThickness(t *testing.T) {
 	in := partitioned()
 	in.Walls[5].Thickness = 7
 	r := mustBuild(t, in)
@@ -55,7 +55,7 @@ func TestTracePreservesMeasuredThickness(t *testing.T) {
 // Thick façade faces can be over 1.2 m apart at their centrelines while
 // leaving less than 1.2 m clear. Keeping their true thickness must not turn
 // the construction's repeated bays into rooms.
-func TestThickFacadeClearWidth(t *testing.T) {
+func TestUnitThickFacadeClearWidth(t *testing.T) {
 	in := Input{
 		Walls: box(0, 0, 1000, 800), Scale: scale50, Coverage: -1,
 		Labels: []Label{{At: P(500, 400), Text: "Workspace", Height: 10}},
@@ -75,7 +75,7 @@ func TestThickFacadeClearWidth(t *testing.T) {
 	}
 }
 
-func TestFacadeGridWidthUncertainty(t *testing.T) {
+func TestUnitFacadeGridWidthUncertainty(t *testing.T) {
 	b := &builder{sc: scaleInfo{sx: 50, sy: 100}}
 	var spaces []space
 	for i := range 3 {

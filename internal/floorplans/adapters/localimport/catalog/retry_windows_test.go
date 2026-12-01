@@ -11,7 +11,7 @@ import (
 
 // A reader holding catalog.json open, as the site's poll does, made the
 // worker's claim fail outright; now the replacement waits for it.
-func TestWriteFileWaitsForAReader(t *testing.T) {
+func TestUnitWriteFileWaitsForAReader(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "catalog.json")
 	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
@@ -35,7 +35,7 @@ func TestWriteFileWaitsForAReader(t *testing.T) {
 	}
 }
 
-func TestSharingConflict(t *testing.T) {
+func TestUnitSharingConflict(t *testing.T) {
 	for err, want := range map[error]bool{
 		&os.LinkError{Op: "rename", Err: windows.ERROR_ACCESS_DENIED}:   true,
 		&os.PathError{Op: "open", Err: windows.ERROR_SHARING_VIOLATION}: true,

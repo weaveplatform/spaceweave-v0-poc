@@ -392,7 +392,7 @@ func (c *claude) opening(i int) string {
 	return c.openings[i]
 }
 
-func TestWatchApproveReject(t *testing.T) {
+func TestAccWatchApproveReject(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("stopping the daemon needs an interrupt signal")
 	}
@@ -511,7 +511,7 @@ func TestWatchApproveReject(t *testing.T) {
 	}
 }
 
-func TestOneOffTraceAndFailure(t *testing.T) {
+func TestAccOneOffTraceAndFailure(t *testing.T) {
 	refuse := func(int, fakeclaude.Request) fakeclaude.Reply {
 		return fakeclaude.Reply{
 			StopReason: "refusal",
@@ -542,10 +542,10 @@ func TestOneOffTraceAndFailure(t *testing.T) {
 	}
 }
 
-// TestServeUploadAndReview is the page's path: upload an image over HTTP,
+// TestAccServeUploadAndReview is the page's path: upload an image over HTTP,
 // watch it become a draft, open it, and approve or send it back, all against
 // the real site folder.
-func TestServeUploadAndReview(t *testing.T) {
+func TestAccServeUploadAndReview(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("stopping the server needs an interrupt signal")
 	}
@@ -737,9 +737,9 @@ func TestServeUploadAndReview(t *testing.T) {
 	}
 }
 
-// TestLive traces one image with the real API. It costs money, so it runs
+// TestAccLive traces one image with the real API. It costs money, so it runs
 // only with SPACEWEAVE_LIVE=1 and an image in SPACEWEAVE_LIVE_IMAGE.
-func TestLive(t *testing.T) {
+func TestAccLive(t *testing.T) {
 	if os.Getenv("SPACEWEAVE_LIVE") != "1" {
 		t.Skip("set SPACEWEAVE_LIVE=1 (and ANTHROPIC_API_KEY) to trace a real image")
 	}

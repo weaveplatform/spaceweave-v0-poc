@@ -13,12 +13,12 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/vector"
 )
 
-// TestRealSpaces places each floor's space plan on its architectural
-// drawing, from the same SPACEWEAVE_DWG_DIR as TestRealCAD, and reports how
+// TestUnitRealSpaces places each floor's space plan on its architectural
+// drawing, from the same SPACEWEAVE_DWG_DIR as TestUnitRealCAD, and reports how
 // well: the client's two sets of drawings share coordinates, so every floor
 // should be placed as it is, with nearly all its outlines' corners on
 // walls. Nothing about the drawings is written anywhere but the test log.
-func TestRealSpaces(t *testing.T) {
+func TestUnitRealSpaces(t *testing.T) {
 	dir := os.Getenv("SPACEWEAVE_DWG_DIR")
 	if dir == "" {
 		t.Skip("set SPACEWEAVE_DWG_DIR to a directory with arex/ and space/ drawings")

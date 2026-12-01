@@ -12,9 +12,9 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/vector"
 )
 
-// TestWallStages separates CAD extraction losses from graph construction
+// TestUnitWallStages separates CAD extraction losses from graph construction
 // losses on private drawings, without incorporating those drawings in fixtures.
-func TestWallStages(t *testing.T) {
+func TestUnitWallStages(t *testing.T) {
 	dir := os.Getenv("SPACEWEAVE_DWG_DIR")
 	if dir == "" {
 		t.Skip("private drawings required")

@@ -11,7 +11,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/platform/blob/fs"
 )
 
-func TestOpenBranding(t *testing.T) {
+func TestUnitOpenBranding(t *testing.T) {
 	dir := t.TempDir()
 	blobs, err := fs.New(filepath.Join(dir, "blobs"))
 	if err != nil {

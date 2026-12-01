@@ -10,7 +10,7 @@ import (
 	brandapi "github.com/weaveplatform/spaceweave/internal/branding/api"
 )
 
-func TestBrandingFile(t *testing.T) {
+func TestUnitBrandingFile(t *testing.T) {
 	logo := filepath.Join(t.TempDir(), "logo.svg")
 	if err := os.WriteFile(logo, []byte("<svg/>"), 0o600); err != nil {
 		t.Fatal(err)
@@ -47,7 +47,7 @@ branding:
 	}
 }
 
-func TestBrandingDefaults(t *testing.T) {
+func TestUnitBrandingDefaults(t *testing.T) {
 	c := Default()
 	if c.Branding.Brand() != nil || !c.Branding.Editable || len(c.Branding.Files()) != 0 {
 		t.Errorf("default branding %+v", c.Branding)
@@ -59,7 +59,7 @@ func TestBrandingDefaults(t *testing.T) {
 	}
 }
 
-func TestBrandingInvalid(t *testing.T) {
+func TestUnitBrandingInvalid(t *testing.T) {
 	// Load validates, so every problem comes back from it at once.
 	_, err := Load(write(t, `
 branding:

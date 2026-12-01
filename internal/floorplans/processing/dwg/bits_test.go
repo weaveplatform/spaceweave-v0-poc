@@ -10,9 +10,9 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/dwg/dwgtest"
 )
 
-// TestBitsRoundTrip writes every bit code in each of its forms and reads
+// TestUnitBitsRoundTrip writes every bit code in each of its forms and reads
 // them back.
-func TestBitsRoundTrip(t *testing.T) {
+func TestUnitBitsRoundTrip(t *testing.T) {
 	w := &dwgtest.Bits{}
 	shorts := []int16{0, 1, 255, 256, -1, 1000}
 	longs := []int32{0, 1, 255, 256, -5}
@@ -128,9 +128,9 @@ func TestBitsRoundTrip(t *testing.T) {
 	}
 }
 
-// TestBitsErrors checks each way a read can fail: it reports ErrCorrupt,
+// TestUnitBitsErrors checks each way a read can fail: it reports ErrCorrupt,
 // doesn't panic, and later reads return zero.
-func TestBitsErrors(t *testing.T) {
+func TestUnitBitsErrors(t *testing.T) {
 	ff := func(n int) *bitReader {
 		b := make([]byte, n)
 		for i := range b {
@@ -168,7 +168,7 @@ func TestBitsErrors(t *testing.T) {
 	}
 }
 
-func TestBitsUnaligned(t *testing.T) {
+func TestUnitBitsUnaligned(t *testing.T) {
 	w := &dwgtest.Bits{}
 	w.B(true)
 	w.RC('A')
@@ -180,7 +180,7 @@ func TestBitsUnaligned(t *testing.T) {
 	}
 }
 
-func TestDecode8(t *testing.T) {
+func TestUnitDecode8(t *testing.T) {
 	if got := decode8([]byte{'c', 'a', 'f', 0xe9, 0}, nil); got != "café" {
 		t.Errorf("default %q", got)
 	}

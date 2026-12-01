@@ -109,7 +109,7 @@ var everything = synth.Options{Text: true, Furniture: true, AntiAlias: true}
 
 // The office fixture is all axis-aligned walls at least 3 px thick, except
 // one glass partition, which reads as a window: everything is findable.
-func TestAccuracyOffice(t *testing.T) {
+func TestUnitAccuracyOffice(t *testing.T) {
 	tr := fixture(t, "office")
 	for _, c := range []struct {
 		name string
@@ -145,9 +145,9 @@ func TestAccuracyOffice(t *testing.T) {
 // wall and the thick slanted walls are read. The floor guards against
 // regressions, two points under what this version measures. It is
 // read once, without a scale: a given scale only sizes the door search,
-// which TestReadRoom covers, and the image is large enough to dominate the
+// which TestUnitReadRoom covers, and the image is large enough to dominate the
 // suite's time under the race detector.
-func TestAccuracyCorporate(t *testing.T) {
+func TestUnitAccuracyCorporate(t *testing.T) {
 	tr := fixture(t, "corporate")
 	r := measure(t, tr, everything, Options{})
 	t.Logf("corporate: %v", r)

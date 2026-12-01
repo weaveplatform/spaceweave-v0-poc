@@ -17,9 +17,9 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/trace"
 )
 
-// TestRasterTrials runs both unassisted and supplied-scale/label modes.
+// TestUnitRasterTrials runs both unassisted and supplied-scale/label modes.
 // Assistance is input to evidence building, never a refit during scoring.
-func TestRasterTrials(t *testing.T) {
+func TestUnitRasterTrials(t *testing.T) {
 	if os.Getenv("SPACEWEAVE_QUALITY_TRIALS") == "" {
 		t.Skip("set SPACEWEAVE_QUALITY_TRIALS=1")
 	}

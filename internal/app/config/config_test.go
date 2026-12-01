@@ -23,7 +23,7 @@ func write(t *testing.T, body string) string {
 	return p
 }
 
-func TestDefaultsWhenNoFile(t *testing.T) {
+func TestUnitDefaultsWhenNoFile(t *testing.T) {
 	c, err := Load(filepath.Join(t.TempDir(), "none.yaml"), false, env(nil))
 	if err != nil {
 		t.Fatal(err)
@@ -46,14 +46,14 @@ func TestDefaultsWhenNoFile(t *testing.T) {
 	}
 }
 
-func TestEmptyFileIsAllDefaults(t *testing.T) {
+func TestUnitEmptyFileIsAllDefaults(t *testing.T) {
 	c, err := Load(write(t, ""), true, env(nil))
 	if err != nil || !reflect.DeepEqual(c, Default()) {
 		t.Fatalf("%+v %v", c, err)
 	}
 }
 
-func TestFileThenEnvironment(t *testing.T) {
+func TestUnitFileThenEnvironment(t *testing.T) {
 	p := write(t, `
 inbox: plans/in
 workers: 2
@@ -99,7 +99,7 @@ prices:
 	}
 }
 
-func TestProfileSetting(t *testing.T) {
+func TestUnitProfileSetting(t *testing.T) {
 	p := write(t, "profile: acme\n")
 	c, err := Load(p, true, env(nil))
 	if err != nil || c.Profile != "acme" {
@@ -121,7 +121,7 @@ func TestProfileSetting(t *testing.T) {
 	}
 }
 
-func TestStrictFile(t *testing.T) {
+func TestUnitStrictFile(t *testing.T) {
 	_, err := Load(write(t, "limits:\n  maxUSD: 100\n"), true, env(nil))
 	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "maxUSD") {
 		t.Fatalf("a misspelt key must be rejected, not ignored: %v", err)
@@ -131,7 +131,7 @@ func TestStrictFile(t *testing.T) {
 	}
 }
 
-func TestBadEnvironment(t *testing.T) {
+func TestUnitBadEnvironment(t *testing.T) {
 	for _, k := range []string{"SPACEWEAVE_WORKERS", "SPACEWEAVE_MAX_USD"} {
 		if _, err := Load(
 			"none",
@@ -146,7 +146,7 @@ func TestBadEnvironment(t *testing.T) {
 	}
 }
 
-func TestValidate(t *testing.T) {
+func TestUnitValidate(t *testing.T) {
 	cases := map[string]func(*Config){
 		"missing path": func(c *Config) { c.Validator = "" },
 		"workers":      func(c *Config) { c.Workers = 0 },
@@ -166,14 +166,14 @@ func TestValidate(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if len(Env) != 10+22 { // 22 blob variables, checked in TestBlobEnvironment
+	if len(Env) != 10+22 { // 22 blob variables, checked in TestUnitBlobEnvironment
 		t.Fatal("Env documents every variable applyEnv reads")
 	}
 }
 
 // The example file documents every key with its default; this keeps it
 // from drifting when a default changes.
-func TestExampleFileIsTheDefaults(t *testing.T) {
+func TestUnitExampleFileIsTheDefaults(t *testing.T) {
 	c, err := Load(filepath.Join("..", "..", "..", "spaceweave.example.yaml"), true, env(nil))
 	if err != nil || !reflect.DeepEqual(c, Default()) {
 		t.Fatalf("spaceweave.example.yaml: %+v %v", c, err)

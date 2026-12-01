@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestPlainText(t *testing.T) {
+func TestUnitPlainText(t *testing.T) {
 	tests := []struct{ in, want string }{
 		{in: "", want: ""},
 		{in: "Kitchen", want: "Kitchen"},
@@ -41,7 +41,7 @@ func TestPlainText(t *testing.T) {
 	}
 }
 
-func TestMTextLines(t *testing.T) {
+func TestUnitMTextLines(t *testing.T) {
 	tests := []struct {
 		in   string
 		want []string

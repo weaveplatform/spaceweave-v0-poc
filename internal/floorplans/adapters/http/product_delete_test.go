@@ -8,7 +8,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
 )
 
-func TestProductDeleteFloorplan(t *testing.T) {
+func TestUnitProductDeleteFloorplan(t *testing.T) {
 	f := productFixture(t)
 	e := productUpload(t, f, "office.png", 1)
 	for _, to := range []api.Status{api.Tracing, api.Draft, api.Approved} {

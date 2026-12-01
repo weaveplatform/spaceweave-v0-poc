@@ -80,7 +80,7 @@ func readJSON(t *testing.T, path string, v any) {
 	}
 }
 
-func TestDraftIsPublished(t *testing.T) {
+func TestUnitDraftIsPublished(t *testing.T) {
 	store, ingested := setup(t)
 	var got trace.Job
 	var opts trace.Options
@@ -141,7 +141,7 @@ func TestDraftIsPublished(t *testing.T) {
 	}
 }
 
-func TestRejectedPlanStartsFromItsTrace(t *testing.T) {
+func TestUnitRejectedPlanStartsFromItsTrace(t *testing.T) {
 	store, e := setup(t)
 	w := &Worker{
 		Store: store,
@@ -198,7 +198,7 @@ func TestRejectedPlanStartsFromItsTrace(t *testing.T) {
 	}
 }
 
-func TestFailures(t *testing.T) {
+func TestUnitFailures(t *testing.T) {
 	cases := []struct {
 		name  string
 		setup func(t *testing.T, s *catalog.Store, e catalog.Entry)
@@ -294,7 +294,7 @@ func TestFailures(t *testing.T) {
 	}
 }
 
-func TestShutdownRequeues(t *testing.T) {
+func TestUnitShutdownRequeues(t *testing.T) {
 	store, e := setup(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	w := &Worker{
@@ -313,7 +313,7 @@ func TestShutdownRequeues(t *testing.T) {
 	}
 }
 
-func TestRunRecoversAndWakes(t *testing.T) {
+func TestUnitRunRecoversAndWakes(t *testing.T) {
 	store, first := setup(t)
 	claim(t, store) // left tracing, as if the last daemon died mid-run
 
@@ -367,7 +367,7 @@ func TestRunRecoversAndWakes(t *testing.T) {
 	}
 }
 
-func TestCatalogErrors(t *testing.T) {
+func TestUnitCatalogErrors(t *testing.T) {
 	store, _ := setup(t)
 	if err := os.WriteFile(
 		filepath.Join(store.Dir, "catalog.json"),
@@ -385,7 +385,7 @@ func TestCatalogErrors(t *testing.T) {
 	}
 }
 
-func TestRunLogsAndCarriesOn(t *testing.T) {
+func TestUnitRunLogsAndCarriesOn(t *testing.T) {
 	store, e := setup(t)
 	var logs bytes.Buffer
 	var mu sync.Mutex
@@ -440,7 +440,7 @@ func waitFor(t *testing.T, cond func() bool) {
 }
 
 // A progress update that can't be saved is logged; the trace carries on.
-func TestProgressFailureIsOnlyLogged(t *testing.T) {
+func TestUnitProgressFailureIsOnlyLogged(t *testing.T) {
 	store, ingested := setup(t)
 	var log bytes.Buffer
 	catalogFile := filepath.Join(store.Dir, "catalog.json")

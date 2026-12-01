@@ -51,9 +51,9 @@ func autoTrace(t *testing.T, name string, data []byte) (catalog.Entry, []byte, m
 	return ps[0], planJSON, report
 }
 
-// TestAutoTraceNeedsNoKey traces a drawing and an image with no API key in
+// TestAccAutoTraceNeedsNoKey traces a drawing and an image with no API key in
 // the environment, and checks a second site gets byte-identical plans.
-func TestAutoTraceNeedsNoKey(t *testing.T) {
+func TestAccAutoTraceNeedsNoKey(t *testing.T) {
 	drawing := dxftest.Office(4).Bytes()
 	entry, planJSON, _ := autoTrace(t, "office.dxf", drawing)
 	var p struct {

@@ -90,13 +90,13 @@ func (v *serving) traced(t *testing.T, id string, attempt int) catalog.Entry {
 	return catalog.Entry{}
 }
 
-// TestFloorPackage is a space plan added to a draft from the page: the
+// TestAccFloorPackage is a space plan added to a draft from the page: the
 // plan is traced again without converting its drawing again, and the
 // report says how many spaces the space plan held and how they were placed
 // on the drawing, whether it shares the drawing's coordinates or was
 // exported in centimetres from an origin of its own. Taken out again, the
 // plan is traced from its drawing alone.
-func TestFloorPackage(t *testing.T) {
+func TestAccFloorPackage(t *testing.T) {
 	v := serve(t, newAutoSite(t))
 	if code, body := v.upload(
 		t,
@@ -221,10 +221,10 @@ func TestFloorPackage(t *testing.T) {
 	}
 }
 
-// TestFloorPackageFromTheInbox is a floor's drawing and space plan copied
+// TestAccFloorPackageFromTheInbox is a floor's drawing and space plan copied
 // into the inbox together: one plan, with the space plan attached and
 // read.
-func TestFloorPackageFromTheInbox(t *testing.T) {
+func TestAccFloorPackageFromTheInbox(t *testing.T) {
 	v := serve(t, newAutoSite(t))
 	same := func(x, y float64) (float64, float64) { return x, y }
 	if err := os.WriteFile(filepath.Join(v.s.inbox, "Level 1 - space plan.dxf"),

@@ -10,7 +10,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
 )
 
-func TestReviewLifecycle(t *testing.T) {
+func TestUnitReviewLifecycle(t *testing.T) {
 	now := time.Date(2026, time.November, 27, 12, 30, 0, 0, time.FixedZone("office", 3600))
 	for _, tt := range []struct {
 		name       string
@@ -51,7 +51,7 @@ func TestReviewLifecycle(t *testing.T) {
 	}
 }
 
-func TestRefusedReviewDoesNotChangeEntry(t *testing.T) {
+func TestUnitRefusedReviewDoesNotChangeEntry(t *testing.T) {
 	for _, tt := range []struct {
 		status api.Status
 		action api.Action
@@ -81,7 +81,7 @@ func TestRefusedReviewDoesNotChangeEntry(t *testing.T) {
 	}
 }
 
-func TestProcessingLifecycleAndRejectedTransition(t *testing.T) {
+func TestUnitProcessingLifecycleAndRejectedTransition(t *testing.T) {
 	now := time.Date(2026, time.November, 27, 12, 0, 0, 0, time.UTC)
 	entry := api.Entry{ID: "office", Status: api.Queued, Note: "keep", Error: "keep"}
 	for _, to := range []api.Status{api.Converting, api.Tracing, api.Draft, api.Approved, api.Queued, api.Tracing, api.Failed, api.Queued} {
@@ -109,7 +109,7 @@ func TestProcessingLifecycleAndRejectedTransition(t *testing.T) {
 	}
 }
 
-func TestAttachmentRequeue(t *testing.T) {
+func TestUnitAttachmentRequeue(t *testing.T) {
 	now := time.Date(2026, time.November, 27, 12, 0, 0, 0, time.UTC)
 	for _, status := range []api.Status{api.Queued, api.Draft, api.Failed, api.Converting, api.Tracing, api.Approved} {
 		t.Run(string(status), func(t *testing.T) {
@@ -147,7 +147,7 @@ func TestAttachmentRequeue(t *testing.T) {
 	}
 }
 
-func TestEdit(t *testing.T) {
+func TestUnitEdit(t *testing.T) {
 	loaded := time.Date(2026, time.November, 30, 9, 0, 0, 0, time.UTC)
 	now := func() time.Time { return loaded.Add(time.Minute) }
 	plan := func(s api.Status) api.Entry {
@@ -210,7 +210,7 @@ func TestEdit(t *testing.T) {
 	}
 }
 
-func TestDeletable(t *testing.T) {
+func TestUnitDeletable(t *testing.T) {
 	for s, ok := range map[api.Status]bool{
 		api.Queued: true, api.Draft: true, api.Approved: true, api.Failed: true,
 		api.Converting: false, api.Tracing: false,

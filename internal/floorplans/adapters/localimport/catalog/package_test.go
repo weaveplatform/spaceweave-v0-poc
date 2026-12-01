@@ -31,10 +31,10 @@ func drawing(t *testing.T, s *Store, to ...Status) Entry {
 	return e
 }
 
-// TestOldCatalogLoadsAsOneFilePackages is a catalog.json from before floor
+// TestUnitOldCatalogLoadsAsOneFilePackages is a catalog.json from before floor
 // packages: each plan reads as a package of its own drawing, and nothing
 // else about it changes.
-func TestOldCatalogLoadsAsOneFilePackages(t *testing.T) {
+func TestUnitOldCatalogLoadsAsOneFilePackages(t *testing.T) {
 	s, dir := open(t)
 	old := `{"version": 1, "plans": [{"id": "a-1", "title": "A", "status": "draft", "source": "source.png",
 		"upload": "original.dwg", "format": "dwg", "original": "A.dwg", "sha256": "abc", "costUsd": 0,
@@ -67,7 +67,7 @@ func TestOldCatalogLoadsAsOneFilePackages(t *testing.T) {
 	}
 }
 
-func TestAttachSpacesAndReferences(t *testing.T) {
+func TestUnitAttachSpacesAndReferences(t *testing.T) {
 	s, dir := open(t)
 	e := drawing(t, s, Converting, Tracing, Draft)
 	if len(e.Files) != 1 || e.Files[0].Role != RoleArchitecture {
@@ -158,7 +158,7 @@ func TestAttachSpacesAndReferences(t *testing.T) {
 	}
 }
 
-func TestAttachRefusals(t *testing.T) {
+func TestUnitAttachRefusals(t *testing.T) {
 	s, _ := open(t)
 	e := drawing(t, s, Converting, Tracing, Draft)
 	png, _, err := s.Ingest(image(t, "photo.png", "pixels"))
@@ -196,9 +196,9 @@ func TestAttachRefusals(t *testing.T) {
 	}
 }
 
-// TestAttachCannotCopy is a plan directory that can't hold the files
+// TestUnitAttachCannotCopy is a plan directory that can't hold the files
 // folder: nothing is recorded.
-func TestAttachCannotCopy(t *testing.T) {
+func TestUnitAttachCannotCopy(t *testing.T) {
 	s, dir := open(t)
 	e := drawing(t, s, Converting, Tracing, Draft)
 	if err := os.WriteFile(filepath.Join(dir, e.ID, "files"), nil, 0o600); err != nil {
@@ -212,7 +212,7 @@ func TestAttachCannotCopy(t *testing.T) {
 	}
 }
 
-func TestDetach(t *testing.T) {
+func TestUnitDetach(t *testing.T) {
 	s, dir := open(t)
 	e := drawing(t, s, Converting, Tracing, Draft)
 	got, _, err := s.Attach(e.ID, image(t, "s.dwg", "s"), RoleSpaces)
@@ -255,7 +255,7 @@ func TestDetach(t *testing.T) {
 	}
 }
 
-func TestPlanOf(t *testing.T) {
+func TestUnitPlanOf(t *testing.T) {
 	s, _ := open(t)
 	e := drawing(t, s)
 	if got, err := s.PlanOf(image(t, "same.dxf", "0\nSECTION\n")); err != nil || got.ID != e.ID {

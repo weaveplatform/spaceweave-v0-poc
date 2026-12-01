@@ -201,7 +201,7 @@ rooms: got = rooms traced; exact = hand-traced rooms with a traced room at IoU >
 scale: traced px/m against the hand trace's, the worse axis.
 `
 
-// TestAccuracy scores the image tracer against the hand traces the test
+// TestUnitAccuracy scores the image tracer against the hand traces the test
 // images were drawn from, in every drawing style, and logs the table
 // `make eval` prints. The floors sit a little under what this version
 // reaches, so a change that loses accuracy fails.
@@ -210,7 +210,7 @@ scale: traced px/m against the hand trace's, the worse axis.
 // every plan is read clean and every style is read on the office alone,
 // which keeps each code path under the detector; the full table and its
 // floors run without it (`make eval`, or go test without -race).
-func TestAccuracy(t *testing.T) {
+func TestUnitAccuracy(t *testing.T) {
 	type key struct{ plan, variant string }
 	rows := make(map[key]measured)
 	var mu sync.Mutex

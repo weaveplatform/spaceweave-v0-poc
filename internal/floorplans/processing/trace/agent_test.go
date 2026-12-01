@@ -192,7 +192,7 @@ func (b resultBlock) hasImage() bool {
 	})
 }
 
-func TestHappyPath(t *testing.T) {
+func TestUnitHappyPath(t *testing.T) {
 	x0, y0, x1, y1 := 0, 0, 50, 50
 	srv := fakeclaude.New(func(n int, _ fakeclaude.Request) fakeclaude.Reply {
 		switch n {
@@ -346,7 +346,7 @@ func TestHappyPath(t *testing.T) {
 	}
 }
 
-func TestProblemsAreReportedAndFinishIsHeldBack(t *testing.T) {
+func TestUnitProblemsAreReportedAndFinishIsHeldBack(t *testing.T) {
 	bad := validTrace()
 	bad["rooms"] = []any{
 		map[string]any{
@@ -420,7 +420,7 @@ func TestProblemsAreReportedAndFinishIsHeldBack(t *testing.T) {
 	}
 }
 
-func TestStopsWithAValidTraceStillPublish(t *testing.T) {
+func TestUnitStopsWithAValidTraceStillPublish(t *testing.T) {
 	cases := []struct {
 		name   string
 		limits func(*Limits)
@@ -475,7 +475,7 @@ func TestStopsWithAValidTraceStillPublish(t *testing.T) {
 	}
 }
 
-func TestSubmissionLimit(t *testing.T) {
+func TestUnitSubmissionLimit(t *testing.T) {
 	bad := validTrace()
 	bad["title"] = ""
 	srv := fakeclaude.New(func(n int, _ fakeclaude.Request) fakeclaude.Reply {
@@ -523,7 +523,7 @@ func TestSubmissionLimit(t *testing.T) {
 	}
 }
 
-func TestBadToolCalls(t *testing.T) {
+func TestUnitBadToolCalls(t *testing.T) {
 	srv := fakeclaude.New(func(n int, _ fakeclaude.Request) fakeclaude.Reply {
 		switch n {
 		case 0:
@@ -622,7 +622,7 @@ func TestBadToolCalls(t *testing.T) {
 	}
 }
 
-func TestValidatorFailureEndsTheRun(t *testing.T) {
+func TestUnitValidatorFailureEndsTheRun(t *testing.T) {
 	srv := fakeclaude.New(func(int, fakeclaude.Request) fakeclaude.Reply {
 		return calls(tool(toolSubmit, map[string]any{"trace": validTrace()}))
 	})
@@ -634,7 +634,7 @@ func TestValidatorFailureEndsTheRun(t *testing.T) {
 	}
 }
 
-func TestTimeout(t *testing.T) {
+func TestUnitTimeout(t *testing.T) {
 	srv := fakeclaude.New(func(int, fakeclaude.Request) fakeclaude.Reply {
 		time.Sleep(200 * time.Millisecond)
 		return calls(tool(toolGetTrace, map[string]any{}))
@@ -648,7 +648,7 @@ func TestTimeout(t *testing.T) {
 	}
 }
 
-func TestFeedbackAndPreviousTraceOpenTheRun(t *testing.T) {
+func TestUnitFeedbackAndPreviousTraceOpenTheRun(t *testing.T) {
 	srv := fakeclaude.New(func(int, fakeclaude.Request) fakeclaude.Reply {
 		return fakeclaude.Reply{StopReason: "refusal"}
 	})
@@ -668,7 +668,7 @@ func TestFeedbackAndPreviousTraceOpenTheRun(t *testing.T) {
 	}
 }
 
-func TestToolsDescribeTheirInputs(t *testing.T) {
+func TestUnitToolsDescribeTheirInputs(t *testing.T) {
 	ts := tools()
 	names := make([]string, 0, len(ts))
 	for _, u := range ts {

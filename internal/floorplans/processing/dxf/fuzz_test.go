@@ -60,9 +60,9 @@ func FuzzRead(f *testing.F) {
 	})
 }
 
-// TestFuzzSeedsErrors keeps the fuzz seeds honest: the truncated ones fail
+// TestUnitFuzzSeedsErrors keeps the fuzz seeds honest: the truncated ones fail
 // the way a truncated file should.
-func TestFuzzSeedsErrors(t *testing.T) {
+func TestUnitFuzzSeedsErrors(t *testing.T) {
 	bin := dxftest.Plan().Binary()
 	_, err := Read(bytes.NewReader(bin[:len(BinarySentinel)+3]))
 	if !errors.Is(err, ErrTruncated) {

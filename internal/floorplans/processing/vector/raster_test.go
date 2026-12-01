@@ -22,7 +22,7 @@ func line(a, b Point) *Path {
 	return p
 }
 
-func TestRasterizeHorizontalLine(t *testing.T) {
+func TestUnitRasterizeHorizontalLine(t *testing.T) {
 	d := &Drawing{Items: []Item{line(Point{X: 0, Y: 0}, Point{X: 100, Y: 0})}}
 	r, err := Rasterize(d, Options{MaxSide: 200})
 	if err != nil {
@@ -60,7 +60,7 @@ func TestRasterizeHorizontalLine(t *testing.T) {
 	}
 }
 
-func TestRasterizeYUp(t *testing.T) {
+func TestUnitRasterizeYUp(t *testing.T) {
 	block := square(0, 90, 10)
 	block.Fill, block.Stroke = true, false
 	d := &Drawing{Items: []Item{square(0, 0, 100), block}}
@@ -90,7 +90,7 @@ func TestRasterizeYUp(t *testing.T) {
 	}
 }
 
-func TestRasterizeClosedVersusOpen(t *testing.T) {
+func TestUnitRasterizeClosedVersusOpen(t *testing.T) {
 	pts := []Point{{X: 0, Y: 0}, {X: 100, Y: 0}, {X: 100, Y: 100}, {X: 0, Y: 100}}
 	for _, closed := range []bool{false, true} {
 		p := &Path{Stroke: true}
@@ -113,7 +113,7 @@ func TestRasterizeClosedVersusOpen(t *testing.T) {
 	}
 }
 
-func TestRasterizeInkIsBlack(t *testing.T) {
+func TestUnitRasterizeInkIsBlack(t *testing.T) {
 	// A yellow layer has a luma near 0.93; drawn as itself it would vanish
 	// under the tracer's ink threshold.
 	p := line(Point{X: 0, Y: 0}, Point{X: 100, Y: 0})
@@ -128,7 +128,7 @@ func TestRasterizeInkIsBlack(t *testing.T) {
 	}
 }
 
-func TestRasterizeFillShade(t *testing.T) {
+func TestUnitRasterizeFillShade(t *testing.T) {
 	for _, tc := range []struct {
 		c    Color
 		want uint8
@@ -152,7 +152,7 @@ func TestRasterizeFillShade(t *testing.T) {
 	}
 }
 
-func TestRasterizeFillHole(t *testing.T) {
+func TestUnitRasterizeFillHole(t *testing.T) {
 	// Both rings wound the same way, as CAD hatches often are: the inner ring
 	// must still be a hole.
 	p := &Path{Fill: true}
@@ -170,7 +170,7 @@ func TestRasterizeFillHole(t *testing.T) {
 	}
 }
 
-func TestRasterizeMaxSide(t *testing.T) {
+func TestUnitRasterizeMaxSide(t *testing.T) {
 	d := &Drawing{Items: []Item{line(Point{X: 0, Y: 0}, Point{X: 1000, Y: 500})}}
 	r, err := Rasterize(d, Options{MaxSide: 300})
 	if err != nil {
@@ -189,7 +189,7 @@ func TestRasterizeMaxSide(t *testing.T) {
 	}
 }
 
-func TestRasterizeDefaults(t *testing.T) {
+func TestUnitRasterizeDefaults(t *testing.T) {
 	r, err := Rasterize(&Drawing{Items: []Item{line(Point{}, Point{X: 1})}}, Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -202,7 +202,7 @@ func TestRasterizeDefaults(t *testing.T) {
 	}
 }
 
-func TestOptionsWithDefaults(t *testing.T) {
+func TestUnitOptionsWithDefaults(t *testing.T) {
 	o := Options{MaxSide: 40, Margin: 30, MinStroke: -1}.withDefaults()
 	// A margin bigger than the image would leave no room for the drawing.
 	if o.Margin != 10 || o.MaxSide != 40 || o.MinStroke != DefaultMinStroke {
@@ -214,7 +214,7 @@ func TestOptionsWithDefaults(t *testing.T) {
 	}
 }
 
-func TestRasterizeMaxPixelsShrinks(t *testing.T) {
+func TestUnitRasterizeMaxPixelsShrinks(t *testing.T) {
 	d := &Drawing{Items: []Item{square(0, 0, 100)}}
 	free, err := Rasterize(d, Options{MaxSide: 1000})
 	if err != nil {
@@ -245,7 +245,7 @@ func TestRasterizeMaxPixelsShrinks(t *testing.T) {
 	}
 }
 
-func TestRasterizeMaxPixelsIsACap(t *testing.T) {
+func TestUnitRasterizeMaxPixelsIsACap(t *testing.T) {
 	// fit scales by sqrt(MaxPixels / (w*h)) with w and h including the fixed
 	// margins; the margins don't shrink, so the result overshoots. Here
 	// 524x524 = 274,576 px for a cap of 250,000.
@@ -259,7 +259,7 @@ func TestRasterizeMaxPixelsIsACap(t *testing.T) {
 	}
 }
 
-func TestRasterizeTinyMaxPixels(t *testing.T) {
+func TestUnitRasterizeTinyMaxPixels(t *testing.T) {
 	// Even an absurd cap yields a usable image rather than a zero-size one.
 	r, err := Rasterize(
 		&Drawing{Items: []Item{square(0, 0, 100)}},
@@ -273,7 +273,7 @@ func TestRasterizeTinyMaxPixels(t *testing.T) {
 	}
 }
 
-func TestRasterizeEmpty(t *testing.T) {
+func TestUnitRasterizeEmpty(t *testing.T) {
 	for name, d := range map[string]*Drawing{
 		"no items":    {},
 		"empty paths": {Items: []Item{&Path{}, &Path{Stroke: true}}},
@@ -294,7 +294,7 @@ func darkRows(r *Raster, x int) int {
 	return n
 }
 
-func TestRasterizeMinStroke(t *testing.T) {
+func TestUnitRasterizeMinStroke(t *testing.T) {
 	// A hairline a thousandth of a pixel wide must still come out as ink.
 	p := line(Point{X: 0, Y: 0}, Point{X: 100, Y: 0})
 	p.Width = 0.001
@@ -316,7 +316,7 @@ func TestRasterizeMinStroke(t *testing.T) {
 	}
 }
 
-func TestRasterizeRoundCaps(t *testing.T) {
+func TestUnitRasterizeRoundCaps(t *testing.T) {
 	// A thick line has round caps: ink continues past its end by half its
 	// width, which a plain quad would not give.
 	p := line(Point{X: 0, Y: 0}, Point{X: 100, Y: 0})
@@ -338,7 +338,7 @@ func TestRasterizeRoundCaps(t *testing.T) {
 	}
 }
 
-func TestRasterizeText(t *testing.T) {
+func TestUnitRasterizeText(t *testing.T) {
 	d := &Drawing{Items: []Item{
 		&Text{At: Point{X: 10, Y: 10}, Height: 60, Content: "H", Color: Color{R: 255, G: 255}},
 		&Text{At: Point{X: 50, Y: 50}, Height: 10, Content: ""}, // nothing to outline
@@ -363,7 +363,7 @@ func TestRasterizeText(t *testing.T) {
 	}
 }
 
-func TestRasterizeOnlyText(t *testing.T) {
+func TestUnitRasterizeOnlyText(t *testing.T) {
 	r, err := Rasterize(
 		&Drawing{Items: []Item{&Text{Height: 10, Content: "I"}}},
 		Options{MaxSide: 100},
@@ -376,7 +376,7 @@ func TestRasterizeOnlyText(t *testing.T) {
 	}
 }
 
-func TestRasterizeTrimmedStray(t *testing.T) {
+func TestUnitRasterizeTrimmedStray(t *testing.T) {
 	items := append(grid(40), line(Point{X: 1e6, Y: 1e6}, Point{X: 1e6 + 1, Y: 1e6}))
 	r, err := Rasterize(&Drawing{Items: items}, Options{MaxSide: 200})
 	if err != nil {
@@ -408,7 +408,7 @@ func halfBlack(rect image.Rectangle) *image.Gray {
 	return img
 }
 
-func TestRasterizeImage(t *testing.T) {
+func TestUnitRasterizeImage(t *testing.T) {
 	// Pixel rows run down, drawing y up: row 0 lands at y=40.
 	im := &Image{Img: halfBlack(image.Rect(0, 0, 4, 4)), M: Scale(10, -10).Then(Translate(0, 40))}
 	r, err := Rasterize(&Drawing{Items: []Item{im}}, Options{MaxSide: 140})
@@ -426,7 +426,7 @@ func TestRasterizeImage(t *testing.T) {
 	}
 }
 
-func TestRasterizeSubImage(t *testing.T) {
+func TestUnitRasterizeSubImage(t *testing.T) {
 	// Image.Bounds and the SVG writer (png.Encode) both treat pixel
 	// coordinates as 0..width, but drawImage passes Img.Bounds() to
 	// x/image/draw, which reads absolute pixel coordinates, so an image whose
@@ -445,7 +445,7 @@ func TestRasterizeSubImage(t *testing.T) {
 	}
 }
 
-func TestFlatten(t *testing.T) {
+func TestUnitFlatten(t *testing.T) {
 	segs := []Seg{
 		// A LineTo with no subpath open starts one at the pen, the origin.
 		{Op: LineTo, P: [3]Point{{X: 1, Y: 0}}},
@@ -485,7 +485,7 @@ func TestFlatten(t *testing.T) {
 	}
 }
 
-func TestAppendCubicCapsPieces(t *testing.T) {
+func TestUnitAppendCubicCapsPieces(t *testing.T) {
 	// A curve kilometres across at sub-pixel tolerance would otherwise ask
 	// for millions of points.
 	pts := appendCubic(nil, Point{}, Point{Y: 1e9}, Point{X: 1e9, Y: 1e9}, Point{X: 1e9}, 0.25)
@@ -499,7 +499,7 @@ func TestAppendCubicCapsPieces(t *testing.T) {
 	}
 }
 
-func TestRingHelpers(t *testing.T) {
+func TestUnitRingHelpers(t *testing.T) {
 	ccw := []Point{{X: 0, Y: 0}, {X: 2, Y: 0}, {X: 2, Y: 2}, {X: 0, Y: 2}}
 	cw := reversed(ccw)
 	if area(ccw) != 4 || area(cw) != -4 {
@@ -534,7 +534,7 @@ func TestRingHelpers(t *testing.T) {
 	}
 }
 
-func TestNormalise(t *testing.T) {
+func TestUnitNormalise(t *testing.T) {
 	outer := polyline{pts: []Point{{X: 0, Y: 0}, {X: 10, Y: 0}, {X: 10, Y: 10}, {X: 0, Y: 10}}}
 	hole := polyline{
 		pts: []Point{{X: 3, Y: 3}, {X: 3, Y: 7}, {X: 7, Y: 7}, {X: 7, Y: 3}},
@@ -552,7 +552,7 @@ func TestNormalise(t *testing.T) {
 	}
 }
 
-func TestNormaliseManyRings(t *testing.T) {
+func TestUnitNormaliseManyRings(t *testing.T) {
 	// Past maxNesting the quadratic nesting test is skipped and every ring is
 	// simply made positive.
 	pls := make([]polyline, maxNesting+1)
@@ -573,7 +573,7 @@ func TestNormaliseManyRings(t *testing.T) {
 	}
 }
 
-func TestFillShade(t *testing.T) {
+func TestUnitFillShade(t *testing.T) {
 	for _, tc := range []struct {
 		c    Color
 		want uint8
@@ -589,7 +589,7 @@ func TestFillShade(t *testing.T) {
 	}
 }
 
-func TestFillOutsideCanvas(t *testing.T) {
+func TestUnitFillOutsideCanvas(t *testing.T) {
 	canvas := image.NewGray(image.Rect(0, 0, 10, 10))
 	for i := range canvas.Pix {
 		canvas.Pix[i] = 0xff
@@ -604,7 +604,7 @@ func TestFillOutsideCanvas(t *testing.T) {
 	}
 }
 
-func TestFillClipped(t *testing.T) {
+func TestUnitFillClipped(t *testing.T) {
 	// A fill straddling the canvas edge is painted where it overlaps, at the
 	// right place, even though its own rasterizer starts at the clip.
 	canvas := image.NewGray(image.Rect(0, 0, 10, 10))
@@ -625,7 +625,7 @@ func TestFillClipped(t *testing.T) {
 	}
 }
 
-func TestOverlaps(t *testing.T) {
+func TestUnitOverlaps(t *testing.T) {
 	if overlaps(Rect{}, 10, 10) {
 		t.Error("empty rect overlaps")
 	}
@@ -636,7 +636,7 @@ func TestOverlaps(t *testing.T) {
 	}
 }
 
-func TestAddRingIgnoresDegenerate(t *testing.T) {
+func TestUnitAddRingIgnoresDegenerate(t *testing.T) {
 	z := vector.NewRasterizer(4, 4)
 	addRing(z, []Point{{}, {X: 4, Y: 4}})
 	mask := image.NewAlpha(image.Rect(0, 0, 4, 4))
@@ -648,7 +648,7 @@ func TestAddRingIgnoresDegenerate(t *testing.T) {
 	}
 }
 
-func TestRasterizeSinglePoint(t *testing.T) {
+func TestUnitRasterizeSinglePoint(t *testing.T) {
 	// A drawing with no extent has no scale to fit; it must still render to
 	// a margin-only image with the point in its middle, not divide by zero.
 	p := line(Point{X: 7, Y: 7}, Point{X: 7, Y: 7})

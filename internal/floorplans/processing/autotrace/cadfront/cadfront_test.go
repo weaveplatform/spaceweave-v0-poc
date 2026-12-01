@@ -75,7 +75,7 @@ func hasNote(in floorgraph.Input, sub string) bool {
 	return slices.ContainsFunc(in.Notes, func(n string) bool { return strings.Contains(n, sub) })
 }
 
-func TestOfficeWalls(t *testing.T) {
+func TestUnitOfficeWalls(t *testing.T) {
 	in, o := read(t, dxftest.Office(4))
 	ppm := o.PxPerMetre
 	tol := 0.01 * ppm // a centimetre
@@ -185,7 +185,7 @@ func TestOfficeWalls(t *testing.T) {
 	}
 }
 
-func TestOfficeOpenings(t *testing.T) {
+func TestUnitOfficeOpenings(t *testing.T) {
 	in, o := read(t, dxftest.Office(4))
 	tol := 0.01 * o.PxPerMetre
 	leaf := 900 * math.Sqrt2 / 2 // an arc's midpoint off its hinge, along each axis
@@ -270,7 +270,7 @@ func TestOfficeOpenings(t *testing.T) {
 	}
 }
 
-func TestOfficeLabelsAndFurniture(t *testing.T) {
+func TestUnitOfficeLabelsAndFurniture(t *testing.T) {
 	in, o := read(t, dxftest.Office(4))
 	names := map[string]floorgraph.Label{}
 	for _, l := range in.Labels {
@@ -356,7 +356,7 @@ func TestOfficeLabelsAndFurniture(t *testing.T) {
 	}
 }
 
-func TestDeterministic(t *testing.T) {
+func TestUnitDeterministic(t *testing.T) {
 	a, _ := read(t, dxftest.Office(4))
 	b, _ := read(t, dxftest.Office(4))
 	if !reflect.DeepEqual(a, b) {
@@ -374,7 +374,7 @@ func TestDeterministic(t *testing.T) {
 	}
 }
 
-func TestUnitless(t *testing.T) {
+func TestUnitUnitless(t *testing.T) {
 	// Without $INSUNITS the converter assumes millimetres from the size,
 	// which is a scale, but not an exact one.
 	in, o := read(t, dxftest.Office(-1))
@@ -405,7 +405,7 @@ func TestUnitless(t *testing.T) {
 	}
 }
 
-func TestUnlayered(t *testing.T) {
+func TestUnitUnlayered(t *testing.T) {
 	check := func(name string, in floorgraph.Input, o Options) {
 		t.Helper()
 		tol := 0.02 * o.View.Factor() * 1000
@@ -441,7 +441,7 @@ func TestUnlayered(t *testing.T) {
 	}
 }
 
-func TestPerformance(t *testing.T) {
+func TestUnitPerformance(t *testing.T) {
 	if testing.Short() {
 		t.Skip("times a large drawing")
 	}
@@ -475,7 +475,7 @@ func TestPerformance(t *testing.T) {
 	}
 }
 
-func TestReadFile(t *testing.T) {
+func TestUnitReadFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "ground floor.dxf")
 	if err := os.WriteFile(path, dxftest.Office(4).Bytes(), 0o600); err != nil {
@@ -533,7 +533,7 @@ func TestReadFile(t *testing.T) {
 	}
 }
 
-func TestReadErrors(t *testing.T) {
+func TestUnitReadErrors(t *testing.T) {
 	doc := parse(t, dxftest.Office(4))
 	if _, err := Read(doc, Options{}); !errors.Is(err, ErrView) {
 		t.Errorf("zero view: %v", err)

@@ -7,7 +7,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/vector"
 )
 
-func TestParsePaint(t *testing.T) {
+func TestUnitParsePaint(t *testing.T) {
 	current := vector.Color{R: 1, G: 2, B: 3}
 	cases := []struct {
 		in   string
@@ -30,7 +30,7 @@ func TestParsePaint(t *testing.T) {
 	}
 }
 
-func TestParseColor(t *testing.T) {
+func TestUnitParseColor(t *testing.T) {
 	cases := []struct {
 		in   string
 		want vector.Color
@@ -67,7 +67,7 @@ func TestParseColor(t *testing.T) {
 	}
 }
 
-func TestParseTransform(t *testing.T) {
+func TestUnitParseTransform(t *testing.T) {
 	s2 := math.Sqrt2 / 2
 	cases := []struct {
 		name, in string
@@ -105,7 +105,7 @@ func TestParseTransform(t *testing.T) {
 	}
 }
 
-func TestLength(t *testing.T) {
+func TestUnitLength(t *testing.T) {
 	cases := []struct {
 		in   string
 		v    float64
@@ -142,7 +142,7 @@ func TestLength(t *testing.T) {
 	}
 }
 
-func TestPoints(t *testing.T) {
+func TestUnitPoints(t *testing.T) {
 	cases := []struct {
 		in   string
 		want []vector.Point
@@ -166,7 +166,7 @@ func TestPoints(t *testing.T) {
 	}
 }
 
-func TestParseStyle(t *testing.T) {
+func TestUnitParseStyle(t *testing.T) {
 	p := map[string]string{"fill": "red"}
 	parseStyle(" Fill : blue !important ; stroke:none;junk; ;stroke-width: 2", p)
 	want := map[string]string{"fill": "blue", "stroke": "none", "stroke-width": "2"}
@@ -180,7 +180,7 @@ func TestParseStyle(t *testing.T) {
 	}
 }
 
-func TestParseCSS(t *testing.T) {
+func TestUnitParseCSS(t *testing.T) {
 	css := `/* a comment { with braces } */
 		rect, .wall,#door { fill: red }
 		g > rect { fill: blue }
@@ -214,7 +214,7 @@ func TestParseCSS(t *testing.T) {
 	}
 }
 
-func TestStripComments(t *testing.T) {
+func TestUnitStripComments(t *testing.T) {
 	cases := map[string]string{
 		"a/*x*/b/*y*/c": "abc",
 		"a/* open":      "a",

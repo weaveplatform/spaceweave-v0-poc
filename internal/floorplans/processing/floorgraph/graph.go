@@ -242,7 +242,7 @@ func halfPlane(d Point) int {
 // ordered by angle; a walk arriving along h leaves by the half-edge just
 // before h's twin in that order. With that rule every bounded face comes out
 // with positive shoelace area and each component's outer face negative,
-// whichever way y points: the sign is algebraic (TestFaceSigns pins it).
+// whichever way y points: the sign is algebraic (TestUnitFaceSigns pins it).
 func (g *graph) faces(alive []bool) []face {
 	out := make([][]int, len(g.pts))
 	for e := range g.edges {

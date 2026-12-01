@@ -47,7 +47,7 @@ func (f *fixture) brand(path string) *httptest.ResponseRecorder {
 	return f.do(httptest.NewRequest(http.MethodGet, productPrefix+path, nil))
 }
 
-func TestProductBranding(t *testing.T) {
+func TestUnitProductBranding(t *testing.T) {
 	f, s := brandFixture(t)
 	w := f.brand("/branding")
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"name":"Acme"`) || !strings.Contains(w.Body.String(), `"source":"config"`) {
@@ -94,7 +94,7 @@ func TestProductBranding(t *testing.T) {
 	}
 }
 
-func TestProductBrandingResponsesMatchPublishedSchemas(t *testing.T) {
+func TestUnitProductBrandingResponsesMatchPublishedSchemas(t *testing.T) {
 	f, s := brandFixture(t)
 	st, _ := s.Get(context.Background())
 	st, err := s.PutLogo(context.Background(), st.Version, brandapi.LogoFull, strings.NewReader(testSVG))
@@ -144,7 +144,7 @@ func (brokenBrand) Asset(context.Context, string) (io.ReadSeekCloser, brandapi.L
 	return nil, brandapi.Logo{}, errors.New("/private")
 }
 
-func TestProductBrandingUnavailable(t *testing.T) {
+func TestUnitProductBrandingUnavailable(t *testing.T) {
 	f := productFixture(t)
 	paths := []string{"/branding", "/branding/theme.css", "/branding/favicon", "/branding/assets/" + strings.Repeat("a", 64)}
 	for _, p := range paths {

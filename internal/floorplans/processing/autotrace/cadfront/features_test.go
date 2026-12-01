@@ -88,7 +88,7 @@ func insert(layer, block string, x, y, rot float64) *cad.Insert {
 	}
 }
 
-func TestPolylineWalls(t *testing.T) {
+func TestUnitPolylineWalls(t *testing.T) {
 	bulged := pl("A-WALL", true, 0, 70, 0, 70.4, 0, 70.4, 0.3, 70, 0.3)
 	bulged.Vertices[0].Bulge = 0.1
 	in := readMetric(t, metricDoc(
@@ -138,7 +138,7 @@ func doorBlock() *cad.Block {
 	}
 }
 
-func TestLooseDoors(t *testing.T) {
+func TestUnitLooseDoors(t *testing.T) {
 	ents := hwall(0, 0, 6, 0.2, [2]float64{2, 2.9}, [2]float64{4, 4.9})
 	ents = append(ents, vwall(10, 0, 4, 0.1, [2]float64{1, 2})...)
 	ents = append(ents, hwall(20, -1, 3, 0.2, [2]float64{0, 1.8})...)
@@ -201,7 +201,7 @@ func TestLooseDoors(t *testing.T) {
 	}
 }
 
-func TestSpans(t *testing.T) {
+func TestUnitSpans(t *testing.T) {
 	ents := hwall(0, 0, 8, 0.2, [2]float64{3, 4})
 	ents = append(ents, vwall(30, 0, 5, 0.2, [2]float64{2, 3.2})...)
 	ents = append(ents,
@@ -248,7 +248,7 @@ func TestSpans(t *testing.T) {
 	}
 }
 
-func TestScaleFallbacks(t *testing.T) {
+func TestUnitScaleFallbacks(t *testing.T) {
 	// Nothing to judge a size by: a drawing is assumed to be an office
 	// floor across.
 	doc := metricDoc(&cad.Text{Common: cad.Common{Layer: "0"}, Content: "Lobby", Height: 0.3})
@@ -274,7 +274,7 @@ func TestScaleFallbacks(t *testing.T) {
 	}
 }
 
-func TestFurnitureEdges(t *testing.T) {
+func TestUnitFurnitureEdges(t *testing.T) {
 	tiny := insert("A-FURN", "CHAIR", 0, 0, 0)
 	tiny.Scale = point{X: 1e-200, Y: 1e-200} // squashed to nothing: no size to give
 	doc := metricDoc(
@@ -286,7 +286,7 @@ func TestFurnitureEdges(t *testing.T) {
 		insert("A-FURN", "PLANT", 50, 0, 0),
 		tiny,
 		// Text in a furniture block is its own business. (Loose text on a
-		// furniture layer would be too: see TestRoomNameText.)
+		// furniture layer would be too: see TestUnitRoomNameText.)
 		&cad.Text{Common: cad.Common{Layer: "0"}, Content: "Store", Height: 0.2, At: point{X: 60}},
 	)
 	rect := func(w, d float64) []cad.Entity { return []cad.Entity{pl("0", true, 0, 0, 0, w, 0, w, d, 0, d)} }
@@ -330,7 +330,7 @@ func TestFurnitureEdges(t *testing.T) {
 	}
 }
 
-func TestPlanFixture(t *testing.T) {
+func TestUnitPlanFixture(t *testing.T) {
 	// The converter's own fixture: walls drawn as polylines with a width,
 	// unnamed DOOR blocks with swings on a DOORS layer, every entity kind.
 	in, o := read(t, dxftest.Plan())

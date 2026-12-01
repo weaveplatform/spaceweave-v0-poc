@@ -92,7 +92,7 @@ func byName(els []element, name string) []element {
 	return out
 }
 
-func TestWriteSVGViewBoxAndBackground(t *testing.T) {
+func TestUnitWriteSVGViewBoxAndBackground(t *testing.T) {
 	d := &Drawing{Items: []Item{line(Point{X: 0, Y: 0}, Point{X: 100, Y: 50})}}
 	els := writeSVG(t, d, Rect{})
 	if ns := els[0].attrs["xmlns"]; ns != "http://www.w3.org/2000/svg" {
@@ -124,7 +124,7 @@ func TestWriteSVGViewBoxAndBackground(t *testing.T) {
 	}
 }
 
-func TestWriteSVGBoundsArgument(t *testing.T) {
+func TestUnitWriteSVGBoundsArgument(t *testing.T) {
 	// An explicit bounds (the raster's, after trimming) wins over the
 	// drawing's own extent.
 	d := &Drawing{Items: []Item{line(Point{X: 0, Y: 0}, Point{X: 1000, Y: 1000})}}
@@ -135,7 +135,7 @@ func TestWriteSVGBoundsArgument(t *testing.T) {
 	}
 }
 
-func TestWriteSVGPaths(t *testing.T) {
+func TestUnitWriteSVGPaths(t *testing.T) {
 	hair := line(Point{X: 0, Y: 0}, Point{X: 1600, Y: 0})
 	hair.Color = Color{R: 0xff, G: 0x80}
 	wide := line(Point{X: 0, Y: 10}, Point{X: 100, Y: 10})
@@ -180,7 +180,7 @@ func TestWriteSVGPaths(t *testing.T) {
 	}
 }
 
-func TestWriteSVGText(t *testing.T) {
+func TestUnitWriteSVGText(t *testing.T) {
 	d := &Drawing{Items: []Item{
 		&Text{
 			At: Point{X: 10, Y: 20}, Height: 7, Content: `A & <B> "c"`, Align: Center, VAlign: Top,
@@ -219,7 +219,7 @@ func TestWriteSVGText(t *testing.T) {
 	}
 }
 
-func TestWriteSVGTextAlignments(t *testing.T) {
+func TestUnitWriteSVGTextAlignments(t *testing.T) {
 	for _, tc := range []struct {
 		a      Align
 		v      VAlign
@@ -237,7 +237,7 @@ func TestWriteSVGTextAlignments(t *testing.T) {
 	}
 }
 
-func TestWriteSVGImage(t *testing.T) {
+func TestUnitWriteSVGImage(t *testing.T) {
 	src := image.NewGray(image.Rect(0, 0, 3, 2))
 	src.SetGray(1, 0, color.Gray{Y: 200})
 	im := &Image{Img: src, M: Scale(10, -10).Then(Translate(0, 20))}
@@ -274,7 +274,7 @@ func TestWriteSVGImage(t *testing.T) {
 	}
 }
 
-func TestWriteSVGPointDrawing(t *testing.T) {
+func TestUnitWriteSVGPointDrawing(t *testing.T) {
 	// A drawing with no size must still get a positive viewBox; a zero one
 	// makes renderers draw nothing.
 	p := &Path{Stroke: true}
@@ -285,7 +285,7 @@ func TestWriteSVGPointDrawing(t *testing.T) {
 	}
 }
 
-func TestWriteSVGEmpty(t *testing.T) {
+func TestUnitWriteSVGEmpty(t *testing.T) {
 	var buf bytes.Buffer
 	if err := WriteSVG(&buf, &Drawing{Items: []Item{&Path{}}}, Rect{}); !errors.Is(err, ErrEmpty) {
 		t.Errorf("err = %v, want ErrEmpty", err)
@@ -295,7 +295,7 @@ func TestWriteSVGEmpty(t *testing.T) {
 	}
 }
 
-func TestWriteSVGImageEncodeError(t *testing.T) {
+func TestUnitWriteSVGImageEncodeError(t *testing.T) {
 	// A zero-size image can't be a PNG; the error must surface rather than
 	// leave a broken <image>.
 	bad := &Image{Img: image.NewGray(image.Rect(0, 0, 0, 0)), M: Identity}
@@ -312,14 +312,14 @@ type failWriter struct{}
 
 func (failWriter) Write([]byte) (int, error) { return 0, errFull }
 
-func TestWriteSVGWriteError(t *testing.T) {
+func TestUnitWriteSVGWriteError(t *testing.T) {
 	d := &Drawing{Items: []Item{line(Point{}, Point{X: 1, Y: 1})}}
 	if err := WriteSVG(failWriter{}, d, Rect{}); !errors.Is(err, errFull) {
 		t.Errorf("err = %v, want the writer's error", err)
 	}
 }
 
-func TestWriteSVGTextControlCharacter(t *testing.T) {
+func TestUnitWriteSVGTextControlCharacter(t *testing.T) {
 	// html.EscapeString leaves control characters alone, and XML 1.0 forbids
 	// them; a DXF text carrying one (e.g. a stray \x01 from a code page
 	// conversion) makes the whole SVG unreadable.

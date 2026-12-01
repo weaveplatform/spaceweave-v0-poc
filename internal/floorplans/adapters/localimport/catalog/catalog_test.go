@@ -37,7 +37,7 @@ func image(t *testing.T, name, content string) string {
 	return p
 }
 
-func TestIngestDedupesByContent(t *testing.T) {
+func TestUnitIngestDedupesByContent(t *testing.T) {
 	s, dir := open(t)
 	e, created, err := s.Ingest(image(t, "Corporate Floor_3.PNG", "pixels"))
 	if err != nil || !created {
@@ -65,7 +65,7 @@ func TestIngestDedupesByContent(t *testing.T) {
 	}
 }
 
-func TestCatalogFileIsWhatTheSiteReads(t *testing.T) {
+func TestUnitCatalogFileIsWhatTheSiteReads(t *testing.T) {
 	s, dir := open(t)
 	e, _, _ := s.Ingest(image(t, "a.jpg", "x"))
 	conf := 0.75
@@ -99,7 +99,7 @@ func TestCatalogFileIsWhatTheSiteReads(t *testing.T) {
 	}
 }
 
-func TestTransitions(t *testing.T) {
+func TestUnitTransitions(t *testing.T) {
 	s, _ := open(t)
 	e, _, _ := s.Ingest(image(t, "a.png", "a"))
 	steps := []struct {
@@ -138,7 +138,7 @@ func TestTransitions(t *testing.T) {
 	}
 }
 
-func TestClaimTakesTheOldestAndRecoverRequeues(t *testing.T) {
+func TestUnitClaimTakesTheOldestAndRecoverRequeues(t *testing.T) {
 	s, _ := open(t)
 	first, _, _ := s.Ingest(image(t, "first.png", "1"))
 	second, _, _ := s.Ingest(image(t, "second.png", "2"))
@@ -164,7 +164,7 @@ func TestClaimTakesTheOldestAndRecoverRequeues(t *testing.T) {
 	}
 }
 
-func TestUpdateWritesNothingWhenFnFails(t *testing.T) {
+func TestUnitUpdateWritesNothingWhenFnFails(t *testing.T) {
 	s, dir := open(t)
 	boom := errors.New("boom")
 	if err := s.Update(func(*Catalog) error { return boom }); !errors.Is(err, boom) {
@@ -175,7 +175,7 @@ func TestUpdateWritesNothingWhenFnFails(t *testing.T) {
 	}
 }
 
-func TestLoadErrors(t *testing.T) {
+func TestUnitLoadErrors(t *testing.T) {
 	s, dir := open(t)
 	if err := os.WriteFile(filepath.Join(dir, "catalog.json"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
@@ -214,7 +214,7 @@ func TestLoadErrors(t *testing.T) {
 	}
 }
 
-func TestLocking(t *testing.T) {
+func TestUnitLocking(t *testing.T) {
 	s, dir := open(t)
 	s.Now = time.Now
 	s.LockWait = 100 * time.Millisecond
@@ -267,7 +267,7 @@ func TestLocking(t *testing.T) {
 	}
 }
 
-func TestWriteFileErrors(t *testing.T) {
+func TestUnitWriteFileErrors(t *testing.T) {
 	if err := WriteFile(filepath.Join(t.TempDir(), "missing", "x.json"), nil); err == nil {
 		t.Fatal("want error writing into a missing directory")
 	}
@@ -286,7 +286,7 @@ func TestWriteFileErrors(t *testing.T) {
 	}
 }
 
-func TestIngestCannotCreatePlanDir(t *testing.T) {
+func TestUnitIngestCannotCreatePlanDir(t *testing.T) {
 	s, dir := open(t)
 	src := image(t, "x.png", "content")
 	sum, _ := hashFile(src)
@@ -299,7 +299,7 @@ func TestIngestCannotCreatePlanDir(t *testing.T) {
 	}
 }
 
-func TestSlugAndTitle(t *testing.T) {
+func TestUnitSlugAndTitle(t *testing.T) {
 	cases := map[string]string{
 		"Corporate Floor (v2)": "corporate-floor-v2",
 		"--__--":               "plan",
@@ -318,7 +318,7 @@ func TestSlugAndTitle(t *testing.T) {
 	}
 }
 
-func TestReviewAndProgress(t *testing.T) {
+func TestUnitReviewAndProgress(t *testing.T) {
 	s, _ := open(t)
 	e, _, _ := s.Ingest(image(t, "a.png", "a"))
 	if _, _, err := s.Review(e.ID, "delete", ""); !errors.Is(err, ErrAction) {
@@ -389,7 +389,7 @@ func TestReviewAndProgress(t *testing.T) {
 	}
 }
 
-func TestDrawingsAreConvertedBeforeTracing(t *testing.T) {
+func TestUnitDrawingsAreConvertedBeforeTracing(t *testing.T) {
 	s, dir := open(t)
 	e, _, err := s.Ingest(image(t, "Office.DXF", "0\nSECTION\n"))
 	if err != nil {
@@ -435,7 +435,7 @@ func TestDrawingsAreConvertedBeforeTracing(t *testing.T) {
 	}
 }
 
-func TestScaleExact(t *testing.T) {
+func TestUnitScaleExact(t *testing.T) {
 	var none *Scale
 	for _, c := range []struct {
 		s    *Scale
@@ -453,14 +453,14 @@ func TestScaleExact(t *testing.T) {
 	}
 }
 
-func TestIngestRefusesUnknownFormats(t *testing.T) {
+func TestUnitIngestRefusesUnknownFormats(t *testing.T) {
 	s, _ := open(t)
 	if _, _, err := s.Ingest(image(t, "plan.pdf", "%PDF-")); !errors.Is(err, ErrFormat) {
 		t.Fatal(err)
 	}
 }
 
-func TestRetrace(t *testing.T) {
+func TestUnitRetrace(t *testing.T) {
 	s, _ := open(t)
 	e, _, err := s.Ingest(image(t, "a.png", "pixels"))
 	if err != nil {

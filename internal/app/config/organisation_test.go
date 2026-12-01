@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestOrganisation(t *testing.T) {
+func TestUnitOrganisation(t *testing.T) {
 	c := Default()
 	if got := c.OrganisationInput(); got.Name != "Spaceweave" || got.Region != "" {
 		t.Fatalf("%+v", got)

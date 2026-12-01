@@ -70,7 +70,7 @@ func loadCases(t *testing.T) cases {
 	return c
 }
 
-func TestSharedCasesListTheFormats(t *testing.T) {
+func TestUnitSharedCasesListTheFormats(t *testing.T) {
 	c := loadCases(t)
 	if !reflect.DeepEqual(c.Formats, Formats) {
 		t.Fatalf(
@@ -79,7 +79,7 @@ func TestSharedCasesListTheFormats(t *testing.T) {
 	}
 }
 
-func TestSniff(t *testing.T) {
+func TestUnitSniff(t *testing.T) {
 	for _, tc := range loadCases(t).Sniff {
 		f, err := Sniff(bytesOf(tc.Head))
 		switch {
@@ -95,7 +95,7 @@ func TestSniff(t *testing.T) {
 	}
 }
 
-func TestCheck(t *testing.T) {
+func TestUnitCheck(t *testing.T) {
 	for _, tc := range loadCases(t).Check {
 		f, err := Check(tc.File, bytesOf(tc.Head))
 		if tc.Want.OK {
@@ -111,7 +111,7 @@ func TestCheck(t *testing.T) {
 	}
 }
 
-func TestCheckKinds(t *testing.T) {
+func TestUnitCheckKinds(t *testing.T) {
 	_, err := Check("plan.jpg", bytesOf("\x89PNG\r\n\x1a\n"))
 	if !errors.Is(err, ErrMismatch) {
 		t.Errorf("a renamed image is a mismatch: %v", err)
@@ -122,7 +122,7 @@ func TestCheckKinds(t *testing.T) {
 	}
 }
 
-func TestRegistry(t *testing.T) {
+func TestUnitRegistry(t *testing.T) {
 	if got := Names(); got != "PNG, JPEG, WebP, DXF, DWG or SVG" {
 		t.Errorf("Names() = %q", got)
 	}
@@ -157,7 +157,7 @@ func TestRegistry(t *testing.T) {
 	}
 }
 
-func TestArticle(t *testing.T) {
+func TestUnitArticle(t *testing.T) {
 	for label, want := range map[string]string{"SVG": "an SVG", "PNG": "a PNG", "DXF": "a DXF", "WebP": "a WebP", "HEIC": "an HEIC", "DWG": "a DWG"} {
 		if got := article(label); got != want {
 			t.Errorf("article(%q) = %q", label, got)

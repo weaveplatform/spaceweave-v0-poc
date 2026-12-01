@@ -177,8 +177,8 @@ func square(f float64) vector.Path {
 	return p
 }
 
-// TestSink round-trips the sink drawing through every version.
-func TestSink(t *testing.T) {
+// TestUnitSink round-trips the sink drawing through every version.
+func TestUnitSink(t *testing.T) {
 	for _, v := range dwgtest.Versions {
 		t.Run(v, func(t *testing.T) {
 			want := sink(v)

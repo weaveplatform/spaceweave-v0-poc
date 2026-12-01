@@ -13,10 +13,10 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/trace"
 )
 
-// TestRetraceReadsTheProfile is a layer's role corrected from the page:
+// TestUnitRetraceReadsTheProfile is a layer's role corrected from the page:
 // the profile is read afresh for the retrace, and the report says how
 // each layer was read, failure or not.
-func TestRetraceReadsTheProfile(t *testing.T) {
+func TestUnitRetraceReadsTheProfile(t *testing.T) {
 	store, e := setup(t)
 	lib := &profile.Library{Dir: filepath.Join(store.Dir, "profiles")}
 	layers := []profile.Layer{
@@ -80,7 +80,7 @@ func TestRetraceReadsTheProfile(t *testing.T) {
 	}
 }
 
-func TestBrokenProfileFailsTheTrace(t *testing.T) {
+func TestUnitBrokenProfileFailsTheTrace(t *testing.T) {
 	store, e := setup(t)
 	dir := filepath.Join(store.Dir, "profiles")
 	if err := os.MkdirAll(dir, 0o750); err != nil {

@@ -200,7 +200,7 @@ func (f *fixture) run(t *testing.T, stdin string, args ...string) (int, string, 
 	return code, stdout.String(), stderr.String()
 }
 
-func TestRemoteCommandsUsePublicAPIs(t *testing.T) {
+func TestUnitRemoteCommandsUsePublicAPIs(t *testing.T) {
 	cases := []struct {
 		name, want, method, path, stdin string
 		args                            []string
@@ -337,7 +337,7 @@ func TestRemoteCommandsUsePublicAPIs(t *testing.T) {
 	}
 }
 
-func TestListAllAndOperatorCredential(t *testing.T) {
+func TestUnitListAllAndOperatorCredential(t *testing.T) {
 	f := newFixture(t)
 	code, out, stderr := f.run(t, "", "floorplans", "list", "--all")
 	if code != 0 || !strings.Contains(out, "first") || !strings.Contains(out, "second") {
@@ -358,7 +358,7 @@ func TestListAllAndOperatorCredential(t *testing.T) {
 	}
 }
 
-func TestLocalInputAndDownloadDestinations(t *testing.T) {
+func TestUnitLocalInputAndDownloadDestinations(t *testing.T) {
 	f := newFixture(t)
 	dir := t.TempDir()
 	file := filepath.Join(dir, "office.dxf")
@@ -422,7 +422,7 @@ func TestLocalInputAndDownloadDestinations(t *testing.T) {
 	}
 }
 
-func TestUsageFailuresDoNotSubmitWork(t *testing.T) {
+func TestUnitUsageFailuresDoNotSubmitWork(t *testing.T) {
 	cases := []struct {
 		name, stdin string
 		args        []string
@@ -475,7 +475,7 @@ func TestUsageFailuresDoNotSubmitWork(t *testing.T) {
 	}
 }
 
-func TestEndpointPrecedenceAndVersion(t *testing.T) {
+func TestUnitEndpointPrecedenceAndVersion(t *testing.T) {
 	f := newFixture(t)
 	code, _, stderr := (&fixture{endpoint: "http://unreachable.invalid"}).run(
 		t,
@@ -506,7 +506,7 @@ type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
 
-func TestRuntimeAndOutputFailures(t *testing.T) {
+func TestUnitRuntimeAndOutputFailures(t *testing.T) {
 	f := newFixture(t)
 	code, out, stderr := f.run(
 		t,
@@ -550,7 +550,7 @@ func TestRuntimeAndOutputFailures(t *testing.T) {
 	}
 }
 
-func TestRemoteProblemFailureAndIteratorFailure(t *testing.T) {
+func TestUnitRemoteProblemFailureAndIteratorFailure(t *testing.T) {
 	router := chi.NewRouter()
 	router.Get(sdk.APIPrefix+"/floorplans", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/problem+json")
@@ -574,7 +574,7 @@ func TestRemoteProblemFailureAndIteratorFailure(t *testing.T) {
 	}
 }
 
-func TestProfileFileAndDownloadOutputFailure(t *testing.T) {
+func TestUnitProfileFileAndDownloadOutputFailure(t *testing.T) {
 	f := newFixture(t)
 	file := filepath.Join(t.TempDir(), "profile.json")
 	if err := os.WriteFile(file, []byte(`{"rules":[]}`), 0o600); err != nil {
@@ -603,7 +603,7 @@ func TestProfileFileAndDownloadOutputFailure(t *testing.T) {
 	<-f.requests
 }
 
-func TestLayoutEdits(t *testing.T) {
+func TestUnitLayoutEdits(t *testing.T) {
 	f := newFixture(t)
 	dir := t.TempDir()
 	write := func(name, body string) string {
@@ -677,7 +677,7 @@ func TestLayoutEdits(t *testing.T) {
 	}
 }
 
-func TestDeleteFloorplan(t *testing.T) {
+func TestUnitDeleteFloorplan(t *testing.T) {
 	f := newFixture(t)
 	code, stdout, stderr := f.run(t, "", "floorplans", "delete", "first")
 	if code != 0 || !strings.Contains(stdout, `"deleted": "first"`) {

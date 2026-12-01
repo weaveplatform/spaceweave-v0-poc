@@ -10,10 +10,10 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/trace"
 )
 
-// TestPackageFilesReachTheTracer is a plan with a space plan and a
+// TestUnitPackageFilesReachTheTracer is a plan with a space plan and a
 // reference attached: the tracer is handed both where they lie in the
 // plan's folder, and report.json says how the space plan was read.
-func TestPackageFilesReachTheTracer(t *testing.T) {
+func TestUnitPackageFilesReachTheTracer(t *testing.T) {
 	store, e := setup(t)
 	traced := func(context.Context, trace.Options, trace.Job) (*trace.Result, error) { return good(), nil }
 	w := &Worker{Store: store, Trace: traced}

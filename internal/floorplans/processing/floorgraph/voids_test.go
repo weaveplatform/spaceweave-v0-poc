@@ -42,7 +42,7 @@ func atrium() Input {
 	}
 }
 
-func TestVoidLeftOpen(t *testing.T) {
+func TestUnitVoidLeftOpen(t *testing.T) {
 	r := mustBuild(t, atrium())
 	if len(r.Trace.Voids) != 1 {
 		t.Fatalf("voids %v", r.Trace.Voids)
@@ -74,7 +74,7 @@ func TestVoidLeftOpen(t *testing.T) {
 	}
 }
 
-func TestVoidMissed(t *testing.T) {
+func TestUnitVoidMissed(t *testing.T) {
 	for name, in := range map[string]Input{
 		// A gap a stair's width wide: the floor round it leaks in, and
 		// that is no void.
@@ -121,7 +121,7 @@ func TestVoidMissed(t *testing.T) {
 }
 
 // A void drawn with walls round it (a light well's walls) needs no edges.
-func TestVoidInWalls(t *testing.T) {
+func TestUnitVoidInWalls(t *testing.T) {
 	in := Input{
 		Walls:    append(box(0, 0, 1000, 800), box(300, 250, 600, 500)...),
 		Voids:    []Point{P(450, 375), P(450, 375), P(math.NaN(), 0)},
@@ -134,7 +134,7 @@ func TestVoidInWalls(t *testing.T) {
 	}
 }
 
-func TestRdpRingDegenerate(t *testing.T) {
+func TestUnitRdpRingDegenerate(t *testing.T) {
 	if rdpRing([]Point{P(0, 0), P(1, 0), P(2, 0)}, 1) != nil {
 		t.Error("three points are no ring")
 	}
@@ -146,7 +146,7 @@ func TestRdpRingDegenerate(t *testing.T) {
 // A void label whose edges leave a gap wider than the seal floods the
 // floor round it. Where that floor is closed further out, the flood holds
 // other rooms' names: it is floor, and stays floor.
-func TestVoidFloodHoldingARoomsName(t *testing.T) {
+func TestUnitVoidFloodHoldingARoomsName(t *testing.T) {
 	in := atrium()
 	// The building runs on east past a partition, so the floor round the
 	// void is under half of it and the flood's cap doesn't stop it.
@@ -196,9 +196,9 @@ func crossedVoid() Input {
 	}
 }
 
-// TestVoidCross: the diagonals are the void's mark, not walls. The whole
+// TestUnitVoidCross: the diagonals are the void's mark, not walls. The whole
 // outline is the void, empty: no room, no wall across it, no furniture.
-func TestVoidCross(t *testing.T) {
+func TestUnitVoidCross(t *testing.T) {
 	r := mustBuild(t, crossedVoid())
 	if len(r.Trace.Voids) != 1 {
 		t.Fatalf("voids %v caveats %v", r.Trace.Voids, r.Caveats)
@@ -231,10 +231,10 @@ func TestVoidCross(t *testing.T) {
 	}
 }
 
-// TestVoidCrossKept: lines that cross are walls unless they are a void's
+// TestUnitVoidCrossKept: lines that cross are walls unless they are a void's
 // mark: with no void inside them, no outline joining their ends (a plus of
 // walls), or meeting near an end.
-func TestVoidCrossKept(t *testing.T) {
+func TestUnitVoidCrossKept(t *testing.T) {
 	diag := []seg{
 		newSeg(P(300, 250), P(600, 500), unit(sub(P(600, 500), P(300, 250))), -1, 0, 0, false),
 		newSeg(P(300, 500), P(600, 250), unit(sub(P(600, 250), P(300, 500))), -1, 0, 0, false),

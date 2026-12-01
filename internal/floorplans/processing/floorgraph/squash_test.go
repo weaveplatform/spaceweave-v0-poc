@@ -7,7 +7,7 @@ import (
 
 // Doors across reading wider than doors down, with enough of each, give
 // each axis its own scale; a slanted door counts towards neither axis.
-func TestScaleFromSquashedDoors(t *testing.T) {
+func TestUnitScaleFromSquashedDoors(t *testing.T) {
 	in := Input{Walls: append(box(0, 0, 500, 400), wall(0, 400, 400, 0)), Coverage: -1}
 	for k := range 8 {
 		x, y := 10+60*float64(k), 5+48*float64(k)
