@@ -1,23 +1,27 @@
-// Client for the operator API's administration routes. Every request carries
-// the token; the product API's own client (api.js) is used for the
-// floor plans themselves.
-import { ApiError } from '../api.js';
+// Client for the operator API's administration routes. The browser's session
+// cookie says who is asking; every write carries X-Spaceweave, without which
+// the server refuses a cookie's write. The product API's own client (api.js)
+// is used for the floor plans themselves.
+import { ApiError, REQUEST_HEADER } from '../api.js';
 
 export const OPERATOR_ROOT = '/operator/v1/';
 
 const seg = encodeURIComponent;
 
-export function createAdminClient(token, fetchImpl = globalThis.fetch) {
+/** onSignedOut is called on a 401: the session ended while the page was open. */
+export function createAdminClient(fetchImpl = globalThis.fetch, { onSignedOut } = {}) {
   async function call(path, { method = 'GET', body, basedOn, query = {} } = {}) {
     const params = new URLSearchParams();
     if (basedOn != null) params.set('basedOn', String(basedOn));
-    for (const [k, v] of Object.entries(query)) params.set(k, String(v));
+    for (const [k, v] of Object.entries(query)) if (v != null && v !== '') params.set(k, String(v));
     const qs = params.size ? `?${params}` : '';
-    const headers = { Authorization: `Bearer ${token}` };
+    const headers = {};
+    if (method !== 'GET') headers[REQUEST_HEADER] = '1';
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     const res = await fetchImpl(`${OPERATOR_ROOT}${path}${qs}`, {
-      method, headers, cache: 'no-store', body: body === undefined ? undefined : JSON.stringify(body),
+      method, headers, cache: 'no-store', credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body),
     });
+    if (res.status === 401 && onSignedOut) onSignedOut();
     if (res.status === 204) return null;
     let reply = {};
     try {
@@ -42,5 +46,21 @@ export function createAdminClient(token, fetchImpl = globalThis.fetch) {
       method: 'PUT', basedOn, query: current ? { current: true } : {},
     }),
     unassignPlan: (floorId, basedOn, planId) => call(`floors/${seg(floorId)}/plans/${seg(planId)}`, { method: 'DELETE', basedOn }),
+
+    // Access: people, roles, application tokens and the sign-in settings.
+    users: ({ q, status, start, count } = {}) => call('users', { query: { q, status, start, count } }),
+    inviteUser: (input) => call('users', { method: 'POST', body: input }),
+    updateUser: (id, basedOn, input) => call(`users/${seg(id)}`, { method: 'PATCH', basedOn, body: input }),
+    resetPassword: (id) => call(`users/${seg(id)}/password-reset`, { method: 'POST' }),
+    roles: () => call('roles'),
+    createRole: (input) => call('roles', { method: 'POST', body: input }),
+    updateRole: (id, basedOn, input) => call(`roles/${seg(id)}`, { method: 'PUT', basedOn, body: input }),
+    deleteRole: (id, basedOn) => call(`roles/${seg(id)}`, { method: 'DELETE', basedOn }),
+    applicationTokens: () => call('application-tokens'),
+    createApplicationToken: (input) => call('application-tokens', { method: 'POST', body: input }),
+    revokeApplicationToken: (id) => call(`application-tokens/${seg(id)}`, { method: 'DELETE' }),
+    accessSettings: () => call('access-settings'),
+    updateAccessSettings: (basedOn, input) => call('access-settings', { method: 'PUT', basedOn, body: input }),
+    audit: (limit = 100) => call('audit', { query: { limit } }),
   };
 }

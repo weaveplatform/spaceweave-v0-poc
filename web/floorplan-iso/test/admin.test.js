@@ -92,10 +92,10 @@ test('a site form becomes the API input', () => {
 });
 
 test('failures say what to do', () => {
-  assert.equal(explain(new ApiError('no', 401)).relock, true);
+  assert.equal(explain(new ApiError('no', 401)).signedOut, true);
   const refused = explain(new ApiError('no', 403));
-  assert.equal(refused.relock, true);
-  assert.match(refused.message, /can't manage places/);
+  assert.equal(refused.signedOut, undefined);
+  assert.match(refused.message, /permission/);
   const stale = explain(new ApiError('It has changed since it was read. Reload it and make the change again.', 409));
   assert.equal(stale.reload, true);
   assert.match(stale.message, /Someone else changed this/);
@@ -104,16 +104,16 @@ test('failures say what to do', () => {
   assert.equal(explain(undefined).message, 'Something went wrong.');
 });
 
-test('the admin client sends the operator token and versions', async () => {
+test('the admin client sends the cookie, guards writes and sends versions', async () => {
   const sent = [];
   const fetch = async (url, init) => {
-    sent.push([init.method, url, init.headers.Authorization, init.body ?? '']);
+    sent.push([init.method, url, init.headers['X-Spaceweave'], init.body ?? '', init.credentials]);
     if (url.includes('fail')) return new Response(JSON.stringify({ detail: 'Tower A has 1 floor.', type: 'x' }), { status: 409 });
     if (url.includes('proxy')) return new Response('<html>', { status: 502 });
     if (init.method === 'DELETE' && !url.includes('/plans/')) return new Response(null, { status: 204 });
     return new Response(JSON.stringify({ id: 'x' }), { status: 200 });
   };
-  const c = createAdminClient('secret', fetch);
+  const c = createAdminClient(fetch);
   await c.places();
   await c.updateOrganisation(2, { name: 'Acme' });
   await c.createSite({ name: 'HQ', timezone: 'UTC' });
@@ -144,19 +144,20 @@ test('the admin client sends the operator token and versions', async () => {
     'PUT /operator/v1/floors/l1/plans/p?basedOn=4',
     'DELETE /operator/v1/floors/l1/plans/p?basedOn=5',
   ]);
-  assert.ok(sent.every(([, , auth]) => auth === 'Bearer secret'));
+  assert.ok(sent.every(([m, , guard, , creds]) => creds === 'same-origin' && guard === (m === 'GET' ? undefined : '1')));
   await assert.rejects(c.deleteSite('fail', 1), (err) => err instanceof ApiError && err.status === 409 && err.message === 'Tower A has 1 floor.');
   await assert.rejects(c.deleteSite('proxy', 1), (err) => err.status === 502 && err.message === 'HTTP 502');
 });
 
 test('the admin page is its own page with the shared brand and theme', async () => {
   const html = await readFile(new URL('../admin.html', import.meta.url), 'utf8');
-  for (const want of ['js/brand/boot.js', 'styles.css', 'admin.css', '/api/v1/branding/theme.css', '/api/v1/branding/favicon', 'js/admin/main.js', 'type="password"']) {
+  for (const want of ['js/brand/boot.js', 'styles.css', 'admin.css', '/api/v1/branding/theme.css', '/api/v1/branding/favicon', 'js/admin/main.js', 'id="sign-out"']) {
     assert.ok(html.includes(want), `admin.html lacks ${want}`);
   }
-  // The token is kept in this tab only.
+  // The session cookie, which scripts can't read, is the only credential:
+  // nothing is kept in the page's storage.
   const main = await readFile(new URL('../js/admin/main.js', import.meta.url), 'utf8');
-  assert.ok(main.includes('sessionStorage') && !main.includes('localStorage'));
+  assert.ok(!main.includes('sessionStorage') && !main.includes('localStorage'));
 });
 
 import {
@@ -211,4 +212,98 @@ test('the site wizard checks each step on its own', () => {
   assert.equal(checkSiteStep('summary', draft).length, 3);
   assert.deepEqual(checkSiteStep('details', { ...draft, name: '', timezone: '' }), ['name is required', 'timezone is required (an IANA name such as Europe/London)']);
   assert.deepEqual(checkBuildingNames([]), []);
+});
+
+import {
+  can, initials, sectionsFor, homeFor, checkInvite, checkRole, checkToken, tokenInput, checkSettings,
+  tokenState, roleNames, MAX_TOKEN_DAYS,
+} from '../js/admin/model.js';
+
+const ADMIN = { capabilities: ['plans.view', 'places.manage', 'identity.manage', 'tokens.own'] };
+
+test('sections follow the capabilities', () => {
+  assert.equal(can(ADMIN, 'identity.manage'), true);
+  assert.equal(can(null, 'identity.manage'), false);
+  assert.deepEqual(sectionsFor(ADMIN), ['overview', 'places', 'plans', 'organisation', 'users', 'roles', 'api-tokens', 'sign-in', 'audit', 'tokens']);
+  assert.deepEqual(sectionsFor({ capabilities: ['identity.manage'] }), ['users', 'roles', 'api-tokens', 'sign-in', 'audit']);
+  assert.equal(homeFor(ADMIN), 'overview');
+  assert.equal(homeFor({ capabilities: ['identity.manage'] }), 'users');
+  assert.equal(homeFor({ capabilities: ['plans.view', 'tokens.own'] }), 'tokens');
+  assert.equal(homeFor({ capabilities: ['plans.view'] }), 'none');
+});
+
+test('initials come from a name, or an email', () => {
+  assert.equal(initials('Ada Lovelace'), 'AL');
+  assert.equal(initials('Ada Byron Lovelace'), 'AL');
+  assert.equal(initials('ada'), 'AD');
+  assert.equal(initials('grace.hopper@example.com'), 'GH');
+  assert.equal(initials(''), '?');
+});
+
+test('access forms check what the server checks', () => {
+  assert.deepEqual(checkInvite({ name: 'Ada', email: 'ada@example.com', roles: ['viewer'] }), []);
+  assert.deepEqual(checkInvite({ name: ' ', email: 'ada', roles: [] }), ['enter a name', 'enter an email address, such as alex@example.com', 'choose at least one role']);
+  assert.deepEqual(checkRole({ name: 'Facilities', description: '', capabilities: ['plans.view'] }, [{ name: 'Editor' }]), []);
+  assert.deepEqual(checkRole({ name: ' editor ', description: 'x'.repeat(201), capabilities: [] }, [{ name: 'Editor' }]),
+    ['the description must be at most 200 characters', 'another role has that name', 'choose at least one capability']);
+  assert.deepEqual(checkToken({ name: 'Laptop', days: '' }), []);
+  assert.deepEqual(checkToken({ name: 'Laptop', days: String(MAX_TOKEN_DAYS + 1) }), [`a token lasts from 1 to ${MAX_TOKEN_DAYS} days, or leave it blank for no end`]);
+  assert.deepEqual(checkToken({ name: 'Import', days: '30', capabilities: [] }, { application: true }), ['choose at least one capability']);
+  assert.deepEqual(tokenInput({ name: ' Laptop ', days: '', capabilities: ['x'] }), { name: 'Laptop' });
+  assert.deepEqual(tokenInput({ name: 'Import', days: '30', capabilities: ['plans.view'] }, { application: true }),
+    { name: 'Import', expiresInDays: 30, capabilities: ['plans.view'] });
+  assert.deepEqual(checkSettings({ sessionIdleMinutes: '480', sessionMaxHours: '168' }), []);
+  assert.deepEqual(checkSettings({ sessionIdleMinutes: '4', sessionMaxHours: '0' }),
+    ['a session lasts from 1 hour to 90 days in all', 'an idle session lasts at least 5 minutes']);
+  assert.deepEqual(checkSettings({ sessionIdleMinutes: '121', sessionMaxHours: '2' }), ["an idle session can't last longer than a session in all"]);
+});
+
+test('token badges and role names', () => {
+  const now = Date.parse('2026-12-01T12:00:00Z');
+  assert.equal(tokenState({ expiresAt: '2026-11-30T00:00:00Z' }, now).label, 'Expired');
+  assert.equal(tokenState({ lastUsedAt: '2026-11-30T00:00:00Z' }, now).label, 'Active');
+  assert.equal(tokenState({}, now).label, 'Not used yet');
+  assert.deepEqual(roleNames(['admin', 'gone'], [{ id: 'admin', name: 'Administrator' }]), ['Administrator', 'gone']);
+});
+
+test('the admin client reaches the access routes and reports a 401', async () => {
+  const sent = [];
+  let signedOut = 0;
+  const fetch = async (url, init) => {
+    sent.push(`${init.method} ${url}${init.body ? ` ${init.body}` : ''}`);
+    if (url.includes('audit')) return new Response('{"title":"Unauthorized"}', { status: 401 });
+    return init.method === 'DELETE' ? new Response(null, { status: 204 }) : new Response('{}', { status: 200 });
+  };
+  const c = createAdminClient(fetch, { onSignedOut: () => { signedOut += 1; } });
+  await c.users({ q: 'ada', status: '', count: 50 });
+  await c.inviteUser({ name: 'Ada', email: 'a@x.io' });
+  await c.updateUser('u 1', 3, { status: 'disabled' });
+  await c.resetPassword('u1');
+  await c.roles();
+  await c.createRole({ name: 'R', capabilities: [] });
+  await c.updateRole('r1', 2, { name: 'R', capabilities: [] });
+  assert.equal(await c.deleteRole('r1', 2), null);
+  await c.applicationTokens();
+  await c.createApplicationToken({ name: 'T', capabilities: ['plans.view'] });
+  await c.revokeApplicationToken('t1');
+  await c.accessSettings();
+  await c.updateAccessSettings(4, { anonymousViewing: true, sessionIdleMinutes: 60, sessionMaxHours: 24 });
+  await assert.rejects(c.audit(), (err) => err.status === 401);
+  assert.equal(signedOut, 1);
+  assert.deepEqual(sent, [
+    'GET /operator/v1/users?q=ada&count=50',
+    'POST /operator/v1/users {"name":"Ada","email":"a@x.io"}',
+    'PATCH /operator/v1/users/u%201?basedOn=3 {"status":"disabled"}',
+    'POST /operator/v1/users/u1/password-reset',
+    'GET /operator/v1/roles',
+    'POST /operator/v1/roles {"name":"R","capabilities":[]}',
+    'PUT /operator/v1/roles/r1?basedOn=2 {"name":"R","capabilities":[]}',
+    'DELETE /operator/v1/roles/r1?basedOn=2',
+    'GET /operator/v1/application-tokens',
+    'POST /operator/v1/application-tokens {"name":"T","capabilities":["plans.view"]}',
+    'DELETE /operator/v1/application-tokens/t1',
+    'GET /operator/v1/access-settings',
+    'PUT /operator/v1/access-settings?basedOn=4 {"anonymousViewing":true,"sessionIdleMinutes":60,"sessionMaxHours":24}',
+    'GET /operator/v1/audit?limit=100',
+  ]);
 });

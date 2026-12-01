@@ -35,10 +35,19 @@ Feature: Signing in
       | //generated/catalog.json      |
       | /index.html                   |
 
-  Scenario: Health is open
+  Scenario Outline: Health and the sign-in pages are open
     Given a running SpaceWeave server
-    When an anonymous client sends "GET" to "/healthz"
+    When an anonymous client sends "GET" to "<path>"
     Then the response has HTTP status 200
+
+    Examples:
+      | path              |
+      | /healthz          |
+      | /login.html       |
+      | /setup.html       |
+      | /accept.html      |
+      | /js/auth/main.js  |
+      | /admin.css        |
 
   Scenario: A browser that isn't signed in is sent to sign in
     Given a running SpaceWeave server

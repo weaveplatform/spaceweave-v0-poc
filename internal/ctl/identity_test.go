@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -89,7 +90,8 @@ func TestUnitLoginSavesTheTokenForThatServer(t *testing.T) {
 		t.Fatalf("login: %d %s %s", code, stdout, stderr)
 	}
 	st, err := os.Stat(file)
-	if err != nil || st.Mode().Perm() != 0o600 {
+	// Windows has no Unix permission bits: Stat reports 0666 for any writable file.
+	if err != nil || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) {
 		t.Fatal(st, err)
 	}
 	// The saved token is used without SPACEWEAVECTL_TOKEN.

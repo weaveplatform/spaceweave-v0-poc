@@ -593,3 +593,27 @@ body.placing, body.placing * { cursor: copy !important; }
 .edit-overlay path.lasso { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--accent); stroke-width: 1.5;
   stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; pointer-events: none; }
 body.layout-editing #review .actions, body.layout-editing #delete-form, body.layout-editing #reject-form { opacity: .45; pointer-events: none; }
+
+/* The person menu (js/account.js), and controls hidden from someone who
+   lacks the capability they need: <html data-cannot="plans.edit …">. */
+[data-cannot~="plans.edit"] [data-needs="plans.edit"],
+[data-cannot~="plans.review"] [data-needs="plans.review"] { display: none !important; }
+.account { position: relative; }
+.account-sign-in { color: var(--ink); font-weight: 600; text-decoration: none; padding: 6px 10px; }
+.account-btn { width: 34px; height: 34px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+.account-avatar { font-size: 12px; font-weight: 700; color: var(--accent); }
+.account-menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 220px;
+  display: grid; padding: 6px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--panel); box-shadow: 0 12px 30px rgb(0 0 0 / .15);
+}
+.account-menu[hidden] { display: none; }
+.account-menu a, .account-menu button {
+  display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--ink); font: inherit; text-decoration: none; cursor: pointer;
+}
+.account-menu a:hover, .account-menu button:hover { background: color-mix(in srgb, var(--ink) 6%, var(--panel)); }
+.account-menu a[hidden] { display: none; }
+.account-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+.account-who { margin: 0; padding: 8px 10px; display: grid; gap: 2px; }
+.account-who small { color: var(--muted); }

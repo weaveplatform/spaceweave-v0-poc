@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spaceweave · Choose a password</title>
+  <script src="js/brand/boot.js"></script>
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="/api/v1/branding/theme.css">
+  <link rel="icon" href="/api/v1/branding/favicon">
+  <script type="module" src="js/auth/main.js"></script>
+</head>
+<body class="admin auth" data-page="accept">
+  <main class="adm-unlock">
+    <div class="adm-card adm-unlock-card">
+      <div class="brand"><span class="mark" aria-hidden="true"></span><div><h1>Spaceweave</h1><p>Choose a password</p></div></div>
+      <form id="form" novalidate>
+        <div><h2>Choose a password</h2><p class="adm-muted">Enter the code an administrator gave you, with an
+          invitation or a password reset, and choose your password.</p></div>
+        <label class="adm-field"><span>Code</span>
+          <input type="text" name="code" autocomplete="one-time-code" spellcheck="false" required autofocus></label>
+        <label class="adm-field"><span>Your name <small>(optional)</small></span>
+          <input type="text" name="name" autocomplete="name" maxlength="80"></label>
+        <label class="adm-field"><span>Password</span>
+          <input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="256">
+          <span class="auth-meter" aria-live="polite"><span class="auth-meter-bar"><span></span></span><small>At least 12 characters. A few unrelated words make a strong one.</small></span></label>
+        <label class="adm-field"><span>Confirm password</span>
+          <input type="password" name="confirm" autocomplete="new-password" required></label>
+        <ul class="adm-problems" role="alert"></ul>
+        <button type="submit" class="adm-btn adm-btn-primary adm-btn-block">Set password and sign in</button>
+        <a class="adm-link-quiet" href="login.html">Back to sign in</a>
+      </form>
+    </div>
+  </main>
+</body>
+</html>

@@ -9,10 +9,6 @@ export const MIN_ORDINAL = -20;
 export const MAX_ORDINAL = 200;
 const REGION = /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/;
 
-// Where the token is kept: this tab only, gone when it closes, so
-// an admin who walks away from a shared machine leaves nothing behind.
-export const TOKEN_KEY = 'spaceweave-operator';
-
 /** Indexes a places tree (GET /operator/v1/places) by id. */
 export function indexPlaces(places) {
   const byId = new Map();
@@ -138,10 +134,8 @@ export function siteInput(form) {
 
 /** What to tell an admin about a failed request, and whether to reload. */
 export function explain(err) {
-  if (err?.status === 401) return { message: 'The token was not accepted. Enter it again.', relock: true };
-  if (err?.status === 403) {
-    return { message: "This token can't manage places. Use one of someone who can.", relock: true };
-  }
+  if (err?.status === 401) return { message: 'Your session has ended. Sign in again.', signedOut: true };
+  if (err?.status === 403) return { message: "You don't have permission to do that. An administrator can give you a role that does." };
   if (err?.status === 409 && /changed since/.test(err.message)) {
     return { message: 'Someone else changed this while you were editing. It has been reloaded; make your change again.', reload: true };
   }
@@ -262,4 +256,109 @@ export function checkSiteStep(step, draft) {
     case 'buildings': return checkBuildingNames(draft.buildings ?? []);
     default: return [...all, ...checkBuildingNames(draft.buildings ?? [])];
   }
+}
+
+// ---- access: people, roles, tokens and sign-in settings. The limits must
+// match internal/identity/core.
+
+export const MAX_EMAIL = 254;
+export const MAX_ROLE_NAME = 60;
+export const MAX_DESCRIPTION = 200;
+export const MAX_TOKEN_NAME = 80;
+export const MAX_TOKEN_DAYS = 366;
+export const MIN_IDLE_MINUTES = 5;
+export const MAX_SESSION_HOURS = 90 * 24;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Whether the signed-in person (GET /api/v1/me) holds a capability. */
+export const can = (me, capability) => Boolean(me?.capabilities?.includes(capability));
+
+/** Up to two letters for an avatar: the initials of a name, or of an email. */
+export function initials(name = '') {
+  const words = name.replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean);
+  if (words.length === 0) return '?';
+  const letters = words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[words.length - 1][0];
+  return letters.toUpperCase();
+}
+
+/**
+ * The admin sections a person may open, in sidebar order. Places need
+ * places.manage and Access needs identity.manage; everyone signed in may
+ * keep their own tokens when they hold tokens.own.
+ */
+export function sectionsFor(me) {
+  const out = [];
+  if (can(me, 'places.manage')) out.push('overview', 'places', 'plans', 'organisation');
+  if (can(me, 'identity.manage')) out.push('users', 'roles', 'api-tokens', 'sign-in', 'audit');
+  if (can(me, 'tokens.own')) out.push('tokens');
+  return out;
+}
+
+/** Where a person lands: the first section they may open. */
+export const homeFor = (me) => sectionsFor(me).find((s) => s !== 'places') ?? 'none';
+
+function checkText(label, value, most, { required = true } = {}) {
+  const v = (value ?? '').trim();
+  if (required && !v) return [`enter ${label}`];
+  if ([...v].length > most) return [`${label} must be at most ${most} characters`];
+  return [];
+}
+
+export function checkInvite({ name, email, roles }) {
+  return [
+    ...checkText('a name', name, MAX_NAME),
+    ...(EMAIL.test((email ?? '').trim()) && email.trim().length <= MAX_EMAIL ? [] : ['enter an email address, such as alex@example.com']),
+    ...(roles?.length ? [] : ['choose at least one role']),
+  ];
+}
+
+export function checkRole({ name, description, capabilities }, others = []) {
+  const out = [...checkText('a name', name, MAX_ROLE_NAME), ...checkText('the description', description, MAX_DESCRIPTION, { required: false })];
+  if (others.some((r) => r.name.trim().toLowerCase() === (name ?? '').trim().toLowerCase())) out.push('another role has that name');
+  if (!capabilities?.length) out.push('choose at least one capability');
+  return out;
+}
+
+/** days is the form's text: blank for a token that never expires. */
+export function checkToken({ name, days, capabilities }, { application = false } = {}) {
+  const out = checkText('a name', name, MAX_TOKEN_NAME);
+  if (days !== '' && days != null) {
+    const n = Number(days);
+    if (!Number.isInteger(n) || n < 1 || n > MAX_TOKEN_DAYS) out.push(`a token lasts from 1 to ${MAX_TOKEN_DAYS} days, or leave it blank for no end`);
+  }
+  if (application && !capabilities?.length) out.push('choose at least one capability');
+  return out;
+}
+
+/** A token form's values as the API's request. */
+export function tokenInput({ name, days, capabilities }, { application = false } = {}) {
+  return {
+    name: name.trim(),
+    ...(days !== '' && days != null ? { expiresInDays: Number(days) } : {}),
+    ...(application ? { capabilities } : {}),
+  };
+}
+
+export function checkSettings({ sessionIdleMinutes, sessionMaxHours }) {
+  const idle = Number(sessionIdleMinutes);
+  const most = Number(sessionMaxHours);
+  const out = [];
+  if (!Number.isInteger(most) || most < 1 || most > MAX_SESSION_HOURS) out.push(`a session lasts from 1 hour to ${MAX_SESSION_HOURS / 24} days in all`);
+  if (!Number.isInteger(idle) || idle < MIN_IDLE_MINUTES) out.push(`an idle session lasts at least ${MIN_IDLE_MINUTES} minutes`);
+  else if (Number.isInteger(most) && idle > most * 60) out.push('an idle session can\'t last longer than a session in all');
+  return out;
+}
+
+/** Whether a token still works, for its badge: active, expired or never used. */
+export function tokenState(token, now = Date.now()) {
+  if (token.expiresAt && Date.parse(token.expiresAt) <= now) return { label: 'Expired', tone: 'bad' };
+  return token.lastUsedAt ? { label: 'Active', tone: 'ok' } : { label: 'Not used yet', tone: 'hollow' };
+}
+
+export const USER_TONES = { active: 'ok', invited: 'warn', disabled: 'bad' };
+
+/** The roles' names for a user's role ids, built-in first. */
+export function roleNames(ids, roles) {
+  const byId = new Map(roles.map((r) => [r.id, r]));
+  return ids.map((id) => byId.get(id)?.name ?? id);
 }

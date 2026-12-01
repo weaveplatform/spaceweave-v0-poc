@@ -6,6 +6,7 @@
 // placed on the drawing and traced with it. Under a plain static server the
 // API isn't there, and the page says how to start it instead.
 import { createApi } from './api.js';
+import { signInUrl } from './auth/model.js';
 import { READY } from './plans/index.js';
 import { layerRows, nameProblem, setLayerRole, sourceLabel, suggestName } from './layers.js';
 import {
@@ -23,7 +24,7 @@ const d3 = globalThis.d3;
  * @param {(id: string) => void} hooks.open    show a plan
  */
 export function initWorkbench({ plans, current, refresh, open, onImportStarted, onLayers, onTraceQueued, onEditLayout }) {
-  const api = createApi();
+  const api = createApi(globalThis.fetch, { onSignedOut: () => location.assign(signInUrl(location)) });
   const $ = (id) => document.getElementById(id);
   const dropzone = $('dropzone');
   const fileInput = $('upload-file');

@@ -67,6 +67,10 @@ func (k *kit) setUp(t *testing.T) context.Context {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Setting up signs the administrator in, so it counts as a sign-in.
+	if u, err := k.st.UserByID(t.Context(), s.Principal.ID); err != nil || u.LastSignInAt == nil {
+		t.Fatalf("after setup, last sign-in %v: %v", u.LastSignInAt, err)
+	}
 	return api.WithPrincipal(t.Context(), s.Principal)
 }
 
