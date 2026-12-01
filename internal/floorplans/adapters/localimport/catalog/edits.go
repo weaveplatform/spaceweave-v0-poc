@@ -145,7 +145,7 @@ func (ed Editor) merge(ctx context.Context, id string, furniture []api.Item) ([]
 	if _, err := ed.Store.Get(id); err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(filepath.Join(ed.Store.PlanDir(id), ModelFile)) //nolint:gosec // the plan's own folder
+	data, err := readFile(filepath.Join(ed.Store.PlanDir(id), ModelFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("%w: %s has no model to edit", api.ErrTransition, id)
 	}
