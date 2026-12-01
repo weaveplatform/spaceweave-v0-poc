@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -493,7 +494,8 @@ func TestUnitServe(t *testing.T) {
 	// can read, and the log names the file, never the code.
 	codeFile := filepath.Join(e.dir, "generated", ".setup-code")
 	st, err := os.Stat(codeFile)
-	if err != nil || st.Mode().Perm() != 0o600 {
+	// Windows has no Unix permission bits: Stat reports 0666 for any writable file.
+	if err != nil || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) {
 		t.Fatalf("setup code file: %v %v", st, err)
 	}
 	code, _ := os.ReadFile(codeFile)

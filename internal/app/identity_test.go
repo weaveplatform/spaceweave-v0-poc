@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -359,7 +360,8 @@ func TestUnitPrepareSetup(t *testing.T) {
 	if err != nil || file != SetupCodeFile(r.conf) {
 		t.Fatal(file, err)
 	}
-	if st, err := os.Stat(file); err != nil || st.Mode().Perm() != 0o600 {
+	// Windows has no Unix permission bits: Stat reports 0666 for any writable file.
+	if st, err := os.Stat(file); err != nil || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) {
 		t.Fatal(st, err)
 	}
 	// A preset code is never written, and an old file goes.
