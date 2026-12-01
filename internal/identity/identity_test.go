@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/weaveplatform/spaceweave/internal/identity"
+	"github.com/weaveplatform/spaceweave/internal/identity/adapters/googledir"
+	"github.com/weaveplatform/spaceweave/internal/identity/adapters/googledir/googledirtest"
 	"github.com/weaveplatform/spaceweave/internal/identity/adapters/oidc"
 	"github.com/weaveplatform/spaceweave/internal/identity/adapters/password"
 	"github.com/weaveplatform/spaceweave/internal/identity/api"
@@ -21,6 +23,7 @@ import (
 type kit struct {
 	m   *identity.Module
 	st  *store.Store
+	dir *googledirtest.Directory
 	mu  sync.Mutex
 	now time.Time
 }
@@ -48,8 +51,13 @@ func newKit(t *testing.T, url string) *kit {
 		t.Fatal(err)
 	}
 	k := &kit{st: store.New(db), now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	if k.dir, err = googledirtest.New(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(k.dir.Close)
 	k.m, err = identity.New(identity.Deps{
 		Store: k.st, Hasher: password.New(password.Cheap), OIDC: oidc.New(oidc.Options{}), Now: k.clock,
+		Directory: googledir.New(googledir.Options{Endpoint: k.dir.URL}),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -137,6 +145,7 @@ func suite(t *testing.T, open func(*testing.T) *kit) {
 		"sso roles":        testSSORoles,
 		"sso refusals":     testSSORefusals,
 		"sso providers":    testSSOProviders,
+		"sso google":       testSSOGoogle,
 		"password off":     testPasswordSignInOff,
 		"recovery":         testRecovery,
 		"audit and expiry": testAuditAndExpiry,

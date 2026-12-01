@@ -2100,6 +2100,7 @@ components:
       required:
         - id
         - kind
+        - vendor
         - name
         - issuer
         - clientId
@@ -2110,8 +2111,10 @@ components:
         - linkByEmail
         - defaultRoles
         - groupRoles
+        - googleGroups
         - enabled
         - secretSet
+        - directoryKeySet
         - createdAt
         - version
       properties:
@@ -2123,6 +2126,14 @@ components:
           type: string
           enum:
             - oidc
+        vendor:
+          type: string
+          enum:
+            - entra
+            - google
+            - okta
+            - oidc
+          description: "Whose provider it is: Microsoft Entra ID, Google Workspace or Cloud Identity, Okta, or any other OpenID Connect provider. For Google, domains are checked against the hd claim and groups can be read from Google's directory."
         name:
           type: string
           minLength: 1
@@ -2132,7 +2143,7 @@ components:
           type: string
           minLength: 1
           maxLength: 300
-          description: "The issuer URL, HTTPS; for Microsoft Entra ID, https://login.microsoftonline.com/<tenant-id>/v2.0."
+          description: "The issuer URL, HTTPS: for Microsoft Entra ID https://login.microsoftonline.com/<tenant-id>/v2.0, for Okta https://<your-org>.okta.com, for Google https://accounts.google.com (the default for a Google provider)."
         clientId:
           type: string
           minLength: 1
@@ -2174,12 +2185,18 @@ components:
             "$ref": "#/components/schemas/GroupRole"
           maxItems: 200
           description: "Roles given by group, worked out again at every sign-in."
+        googleGroups:
+          type: boolean
+          description: "Google only: read each person's groups from Google's Cloud Identity API at sign-in, as Google's ID token carries none. groupRoles then name groups by email address."
         enabled:
           type: boolean
           description: Shown on the sign-in page and usable.
         secretSet:
           type: boolean
           description: "A client secret is stored; it is never shown again."
+        directoryKeySet:
+          type: boolean
+          description: "A Google service account key is stored for reading groups; without one, the server's own Google credentials are used."
         createdAt:
           type: string
           format: date-time
@@ -2192,9 +2209,16 @@ components:
       additionalProperties: false
       required:
         - name
-        - issuer
         - clientId
       properties:
+        vendor:
+          type: string
+          enum:
+            - entra
+            - google
+            - okta
+            - oidc
+          description: "Whose provider it is: Microsoft Entra ID, Google Workspace or Cloud Identity, Okta, or any other OpenID Connect provider. For Google, domains are checked against the hd claim and groups can be read from Google's directory."
         name:
           type: string
           minLength: 1
@@ -2204,7 +2228,7 @@ components:
           type: string
           minLength: 1
           maxLength: 300
-          description: "The issuer URL, HTTPS; for Microsoft Entra ID, https://login.microsoftonline.com/<tenant-id>/v2.0."
+          description: "The issuer URL, HTTPS: for Microsoft Entra ID https://login.microsoftonline.com/<tenant-id>/v2.0, for Okta https://<your-org>.okta.com, for Google https://accounts.google.com (the default for a Google provider)."
         clientId:
           type: string
           minLength: 1
@@ -2246,6 +2270,9 @@ components:
             "$ref": "#/components/schemas/GroupRole"
           maxItems: 200
           description: "Roles given by group, worked out again at every sign-in."
+        googleGroups:
+          type: boolean
+          description: "Google only: read each person's groups from Google's Cloud Identity API at sign-in, as Google's ID token carries none. groupRoles then name groups by email address."
         enabled:
           type: boolean
           description: Shown on the sign-in page and usable.
@@ -2253,6 +2280,10 @@ components:
           type: string
           maxLength: 1000
           description: "Left out, the stored secret is kept; empty removes it, for a public client that uses PKCE alone."
+        directoryKey:
+          type: string
+          maxLength: 10000
+          description: "Google only: a service account's JSON key, for reading groups. Left out, the stored key is kept; empty removes it, and the server's own Google credentials are used."
     ProviderList:
       type: object
       additionalProperties: false

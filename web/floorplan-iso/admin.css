@@ -402,6 +402,24 @@ a.adm-tile:hover, button.adm-tile:hover { border-color: var(--adm-selected-line)
 .adm-dialog details { border-top: 1px solid var(--adm-border); padding-top: 12px; }
 .adm-dialog details > summary { cursor: pointer; font-weight: 500; font-size: 13px; }
 .adm-dialog details[open] > summary { margin-bottom: 12px; }
+.adm-vendors { display: grid; gap: 8px; }
+.adm-vendor { display: grid; grid-template-columns: 36px 1fr auto; gap: 12px; align-items: center; width: 100%; padding: 12px;
+  border: 1px solid var(--adm-border); border-radius: var(--adm-radius); background: var(--adm-surface); color: var(--ink);
+  font: inherit; text-align: left; cursor: pointer; }
+.adm-vendor:hover, .adm-vendor:focus-visible { border-color: var(--adm-selected-line); background: var(--adm-selected); }
+.adm-vendor > svg { color: var(--muted); }
+.adm-vendor-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--adm-fill-strong); color: var(--ink); font-weight: 600; font-size: 15px; }
+.adm-vendor-text { display: grid; gap: 2px; }
+.adm-vendor-text strong { font-weight: 600; font-size: 14px; }
+.adm-vendor-text small { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.adm-dialog details.adm-setup { border-top: 0; padding: 12px; border-radius: var(--adm-radius); background: var(--adm-fill); }
+.adm-setup ol { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 6px; font-size: 13px; line-height: 1.5; list-style: decimal; }
+.adm-setup .hint { display: block; margin-top: 6px; }
+.adm-textarea { width: 100%; min-height: 84px; padding: 8px 10px; border-radius: var(--adm-radius); border: 1px solid var(--adm-border);
+  background: var(--adm-surface); color: var(--ink); font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; box-sizing: border-box; }
+.adm-file-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; flex-wrap: wrap; }
+.adm-file { font: inherit; font-size: 12.5px; max-width: 100%; }
 @media (max-width: 680px) { .adm-mapping { grid-template-columns: 1fr; } }
 
 /* ---- access pages */

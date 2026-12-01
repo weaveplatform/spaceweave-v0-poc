@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -26,6 +27,9 @@ const (
 	MaxDomains      = 50
 	MaxGroupRoles   = 200
 	MaxGroup        = 200
+	// MaxDirectoryKey bounds a Google service account key; a real one is
+	// about 2,400 bytes.
+	MaxDirectoryKey = 10000
 	// SSOFor is how long someone has to sign in at the provider: long
 	// enough for a password and a second factor, short enough that a
 	// stolen attempt cookie is soon useless.
@@ -55,8 +59,14 @@ func NewVerifier(random io.Reader) (string, error) {
 // NormaliseProvider fills a provider's defaults and tidies what people
 // type: spaces, case in domains, a trailing slash on the issuer, repeats.
 func NormaliseProvider(in api.ProviderInput) api.ProviderInput {
+	if in.Vendor == "" {
+		in.Vendor = api.VendorOIDC
+	}
 	in.Name = strings.TrimSpace(in.Name)
 	in.Issuer = strings.TrimSuffix(strings.TrimSpace(in.Issuer), "/")
+	if in.Vendor == api.VendorGoogle && in.Issuer == "" {
+		in.Issuer = api.GoogleIssuer
+	}
 	in.ClientID = strings.TrimSpace(in.ClientID)
 	in.Scopes = tidy(in.Scopes, false)
 	if len(in.Scopes) == 0 {
@@ -81,6 +91,12 @@ func NormaliseProvider(in api.ProviderInput) api.ProviderInput {
 		}
 	}
 	in.GroupRoles = groups
+	if in.Vendor == api.VendorGoogle {
+		// Google's groups are email addresses, in any case.
+		for i := range in.GroupRoles {
+			in.GroupRoles[i].Group = strings.ToLower(in.GroupRoles[i].Group)
+		}
+	}
 	return in
 }
 
@@ -110,6 +126,10 @@ func tidy(in []string, lower bool) []string {
 // every role, and others the other providers, whose names it must not take.
 func CheckProvider(in api.ProviderInput, roles []api.Role, others []api.Provider) []string {
 	p := checkName("name", in.Name, MaxProviderName)
+	if !slices.Contains(api.Vendors, in.Vendor) {
+		p = append(p, fmt.Sprintf("vendor %q is not one of entra, google, okta or oidc", in.Vendor))
+	}
+	p = append(p, checkGoogle(in)...)
 	for _, o := range others {
 		if strings.EqualFold(o.Name, in.Name) {
 			p = append(p, fmt.Sprintf("a provider is already called %q", o.Name))
@@ -164,6 +184,56 @@ func CheckProvider(in api.ProviderInput, roles []api.Role, others []api.Provider
 
 func isSpaceOrControl(r rune) bool { return r <= ' ' || r == 0x7f }
 
+// checkGoogle holds Google to what makes it safe. Anyone can make a Google
+// account with an address at any domain, and Google calls the address
+// verified, so only the hd claim, the Workspace or Cloud Identity
+// organisation's domain, says someone belongs to an organisation: a Google
+// provider that makes accounts or matches them by email must name its
+// domains, which are then checked against hd.
+func checkGoogle(in api.ProviderInput) []string {
+	if in.Vendor != api.VendorGoogle {
+		var p []string
+		if in.GoogleGroups {
+			p = append(p, "only a Google provider can read groups from Google")
+		}
+		if in.DirectoryKey != nil && *in.DirectoryKey != "" {
+			p = append(p, "only a Google provider takes a service account key")
+		}
+		return p
+	}
+	var p []string
+	// A stand-in for Google on this machine is allowed, as plain HTTP is,
+	// for development and tests.
+	if u, err := url.Parse(in.Issuer); in.Issuer != api.GoogleIssuer && (err != nil || !Loopback(u.Hostname())) {
+		p = append(p, "a Google provider's issuer is "+api.GoogleIssuer)
+	}
+	if len(in.Domains) == 0 && (in.CreateUsers || in.LinkByEmail) {
+		p = append(p, "name your Google Workspace domains: otherwise anyone with a Google account could sign in")
+	}
+	if in.DirectoryKey != nil && *in.DirectoryKey != "" {
+		p = append(p, CheckDirectoryKey(*in.DirectoryKey)...)
+	}
+	return p
+}
+
+// CheckDirectoryKey lists what is wrong with a Google service account key,
+// as Google's console downloads it.
+func CheckDirectoryKey(key string) []string {
+	if len(key) > MaxDirectoryKey {
+		return []string{fmt.Sprintf("the service account key must be at most %d characters", MaxDirectoryKey)}
+	}
+	var k struct {
+		Type        string `json:"type"`
+		ClientEmail string `json:"client_email"` //nolint:tagliatelle // Google's key file format
+		PrivateKey  string `json:"private_key"`  //nolint:tagliatelle // Google's key file format
+	}
+	if json.Unmarshal([]byte(key), &k) != nil || k.Type != "service_account" || k.ClientEmail == "" ||
+		!strings.Contains(k.PrivateKey, "PRIVATE KEY") {
+		return []string{"the service account key must be the JSON file Google gives for a service account key"}
+	}
+	return nil
+}
+
 // CheckIssuer lists what is wrong with an issuer URL. It must be HTTPS,
 // since the provider's keys and answers are trusted because of where they
 // come from; plain HTTP is allowed only on this machine, for a provider
@@ -207,6 +277,9 @@ type Federated struct {
 	// Overage is a groups claim the provider left out because there were
 	// too many groups: Microsoft Entra ID does this beyond 200.
 	Overage bool
+	// Unknown, when set, says why the groups couldn't be read from where
+	// they are kept, such as Google's directory.
+	Unknown string
 }
 
 // ReadClaims is who an ID token's claims say someone is, or the reason
@@ -231,7 +304,13 @@ func ReadClaims(claims map[string]any, p api.Provider) (Federated, string) {
 	if verified, ok := claims["email_verified"].(bool); ok && !verified {
 		return f, api.SSONoEmail
 	}
-	if _, domain, _ := strings.Cut(f.Email, "@"); len(p.Domains) > 0 && !slices.Contains(p.Domains, domain) {
+	_, domain, _ := strings.Cut(f.Email, "@")
+	if p.Vendor == api.VendorGoogle {
+		// Google's own word for the organisation; see checkGoogle.
+		domain, _ = claims["hd"].(string)
+		domain = strings.ToLower(domain)
+	}
+	if len(p.Domains) > 0 && !slices.Contains(p.Domains, domain) {
 		return f, api.SSODomain
 	}
 	name, _ := claims[orDefault(c.Name, DefaultClaims.Name)].(string)

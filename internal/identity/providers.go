@@ -60,10 +60,17 @@ func apply(p *store.ProviderRecord, in api.ProviderInput) {
 	p.Name, p.Issuer, p.ClientID, p.Scopes, p.Claims = in.Name, in.Issuer, in.ClientID, in.Scopes, in.Claims
 	p.Domains, p.CreateUsers, p.LinkByEmail = in.Domains, in.CreateUsers, in.LinkByEmail
 	p.DefaultRoles, p.GroupRoles, p.Enabled = in.DefaultRoles, in.GroupRoles, in.Enabled
+	p.Vendor, p.GoogleGroups = in.Vendor, in.GoogleGroups
 	if in.ClientSecret != nil {
 		p.ClientSecret = *in.ClientSecret
 	}
-	p.SecretSet = p.ClientSecret != ""
+	if in.DirectoryKey != nil {
+		p.DirectoryKey = *in.DirectoryKey
+	}
+	if p.Vendor != api.VendorGoogle {
+		p.DirectoryKey = ""
+	}
+	p.SecretSet, p.DirectoryKeySet = p.ClientSecret != "", p.DirectoryKey != ""
 }
 
 // CreateProvider adds a single sign-on provider.
@@ -190,6 +197,16 @@ func (m *Module) CheckProvider(ctx context.Context, id string) (api.ProviderChec
 	}
 	if err := m.oidc.Discover(ctx, p.Issuer); err != nil {
 		out.OK, out.Problems = false, []string{err.Error()}
+	}
+	if p.Vendor == api.VendorGoogle && p.GoogleGroups {
+		switch m.dir {
+		case nil:
+			out.OK, out.Problems = false, append(out.Problems, "this server can't reach Google's directory")
+		default:
+			if err := m.dir.Check(ctx, p.DirectoryKey); err != nil {
+				out.OK, out.Problems = false, append(out.Problems, "Google groups: "+err.Error())
+			}
+		}
 	}
 	return out, nil
 }

@@ -304,7 +304,7 @@ checks again on every request.
 - **Floor plans** filters every plan by status and placement.
 - **Access** (`identity.manage`): **People** to invite, disable, reset and
   give roles; **Roles**; **API tokens** for scripts; **Single sign-on**
-  providers, such as Microsoft Entra ID; **Sign-in settings** (password
+  through Microsoft Entra ID, Google Workspace, Okta or another provider; **Sign-in settings** (password
   sign-in, anonymous viewing, session lifetimes); and the **Audit log**. **Your
   tokens** (`tokens.own`) holds the signed-in person's own tokens. A new token
   or code is shown once, with a button to copy it.
@@ -326,8 +326,10 @@ for each provider (from `GET /api/v1/sign-in-options`), carrying `next` on to
 `/auth/sign-in/<provider>`. A refused sign-in comes back as `?error=<reason>`,
 which the page explains. With password sign-in off, the password form waits
 behind **Sign in with a password**, for administrators. The admin page's
-**Single sign-on** section adds and edits providers, shows the redirect URI to
-register, and checks a provider's issuer.
+**Single sign-on** section asks which identity provider you use (Microsoft Entra
+ID, Google Workspace, Okta or another OpenID Connect provider), then shows that
+provider's setup steps and fields, with the redirect URI to register, and
+checks the provider once it is saved.
 
 The floor plans page shows the signed-in person's menu, with **Sign out**, and
 hides import, edit and review controls from someone without `plans.edit` or

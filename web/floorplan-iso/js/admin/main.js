@@ -23,8 +23,8 @@ import {
   checkOrganisation, checkSite, checkBuilding, checkFloor, siteInput, explain,
   can, initials, sectionsFor, homeFor, checkInvite, checkRole, checkToken, tokenInput, checkSettings,
   tokenState, USER_TONES, roleNames, MAX_EMAIL, MAX_ROLE_NAME, MAX_DESCRIPTION, MAX_TOKEN_NAME, MAX_TOKEN_DAYS,
-  checkProvider, providerInput, providerState, CALLBACK_PATH, ENTRA_ISSUER,
-  MAX_PROVIDER_NAME, MAX_ISSUER, MAX_CLIENT_ID, MAX_CLIENT_SECRET, MAX_GROUP,
+  checkProvider, providerInput, providerState, CALLBACK_PATH, VENDORS, entraTenant, oktaParts, vendorScopes,
+  MAX_PROVIDER_NAME, MAX_ISSUER, MAX_CLIENT_ID, MAX_CLIENT_SECRET, MAX_GROUP, MAX_DIRECTORY_KEY,
 } from './model.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -498,7 +498,8 @@ function dialog({ title, body, submit, kind = 'primary', cancel = 'Cancel', onSu
   });
   d.className = 'adm-dialog';
   d.replaceChildren(form);
-  d.showModal();
+  // One dialog can lead to the next, such as choosing a provider.
+  if (!d.open) d.showModal();
   form.querySelector('input:not([type=hidden]):not([type=radio]), select')?.focus();
   return form;
 }
@@ -1317,9 +1318,9 @@ function copyRow(value, label) {
 
 /** A provider as the API takes it back, with changes. */
 const asInput = (p, change = {}) => ({
-  name: p.name, issuer: p.issuer, clientId: p.clientId, scopes: p.scopes, claims: p.claims, domains: p.domains,
+  vendor: p.vendor, name: p.name, issuer: p.issuer, clientId: p.clientId, scopes: p.scopes, claims: p.claims, domains: p.domains,
   createUsers: p.createUsers, linkByEmail: p.linkByEmail, defaultRoles: p.defaultRoles, groupRoles: p.groupRoles,
-  enabled: p.enabled, ...change,
+  googleGroups: p.googleGroups, enabled: p.enabled, ...change,
 });
 
 async function checkConnection(p) {
@@ -1331,13 +1332,19 @@ async function checkConnection(p) {
   }
 }
 
+const redirectURI = () => `${location.origin}${CALLBACK_PATH}`;
+
+/** Entra takes plain HTTP only for localhost, and refuses 127.0.0.1. */
+const loopbackIP = () => /^(127\.|\[::1\])/.test(location.hostname);
+
 function ssoPage() {
   const list = state.access.providers ?? [];
   const roles = state.access.roles?.roles ?? [];
-  const add = btn('Add provider', { kind: 'primary', icon: 'plus', onclick: () => providerDialog() });
+  const add = btn('Add provider', { kind: 'primary', icon: 'plus', onclick: () => vendorPicker() });
   const yes = (b) => (b ? 'Yes' : 'No');
   const cards = list.map((p) => {
     const st = providerState(p);
+    const google = p.vendor === 'google';
     return card({
       title: p.name, icon: 'signIn',
       actions: [badge(st.label, st.tone), moreMenu([
@@ -1355,34 +1362,91 @@ function ssoPage() {
         },
       ])],
     }, h('dl', { class: 'adm-provider-meta' },
+      h('dt', { text: 'Provider' }), h('dd', { text: (VENDORS[p.vendor] ?? VENDORS.oidc).label }),
       h('dt', { text: 'Issuer' }), h('dd', {}, h('code', { text: p.issuer })),
       h('dt', { text: 'Client ID' }), h('dd', {}, h('code', { text: p.clientId })),
       h('dt', { text: 'Client secret' }), h('dd', { text: p.secretSet ? 'Stored' : 'None (public client)' }),
       h('dt', { text: 'New people' }), h('dd', { text: p.createUsers ? 'Get an account when they first sign in' : 'Must be invited first' }),
       h('dt', { text: 'Match by email' }), h('dd', { text: yes(p.linkByEmail) }),
-      h('dt', { text: 'Email domains' }), h('dd', { text: p.domains.length ? p.domains.join(', ') : 'Any' }),
+      h('dt', { text: google ? 'Workspace domains' : 'Email domains' }), h('dd', { text: p.domains.length ? p.domains.join(', ') : 'Any' }),
       h('dt', { text: 'Everyone gets' }), h('dd', {}, p.defaultRoles.length ? chips(roleNames(p.defaultRoles, roles)) : 'No role'),
+      google ? [h('dt', { text: 'Google groups' }), h('dd', {
+        text: !p.googleGroups ? 'Not read' : p.directoryKeySet ? 'Read with the stored service account key' : 'Read with the server\'s Google credentials',
+      })] : null,
       h('dt', { text: 'By group' }), h('dd', { text: p.groupRoles.length
         ? p.groupRoles.map((g) => `${g.group} → ${roleNames([g.role], roles)[0]}`).join('; ') : 'None' })));
   });
   return {
     title: 'Single sign-on', actions: list.length ? [add] : [],
-    body: [h('p', { class: 'adm-muted adm-lead', text: 'Let people sign in with their organisation account, such as Microsoft Entra ID, instead of a password here. Their roles can follow the groups they are in.' }),
+    body: [h('p', { class: 'adm-muted adm-lead', text: 'Let people sign in with their organisation account from Microsoft Entra ID, Google Workspace, Okta or another OpenID Connect provider, instead of a password here. Their roles can follow the groups they are in.' }),
       card({ title: 'Redirect URI', icon: 'info' },
-        h('p', { class: 'adm-muted', style: 'margin:0', text: 'Register this as a Web redirect URI with your provider. In Microsoft Entra ID: App registrations, your app, Authentication, Add a platform, Web.' }),
-        copyRow(`${location.origin}${CALLBACK_PATH}`, 'Redirect URI')),
+        h('p', { class: 'adm-muted', style: 'margin:0', text: 'Register this with your identity provider as the redirect URI for a web application. Adding a provider shows where.' }),
+        copyRow(redirectURI(), 'Redirect URI'),
+        loopbackIP() ? h('p', { class: 'adm-muted', style: 'margin:0', text: `Microsoft Entra ID won't take a plain http address with an IP: open this page at http://localhost:${location.port || '80'} and copy the redirect URI from there.` }) : null),
       ...(cards.length ? cards : [card({}, empty({
-        icon: 'signIn', title: 'No single sign-on yet', bare: true, actions: [btn('Add provider', { kind: 'primary', icon: 'plus', onclick: () => providerDialog() })],
-        text: 'Add your organisation\'s OpenID Connect provider, such as Microsoft Entra ID, and people can sign in with their work account.',
+        icon: 'signIn', title: 'No single sign-on yet', bare: true, actions: [btn('Add provider', { kind: 'primary', icon: 'plus', onclick: () => vendorPicker() })],
+        text: 'Choose your organisation\'s identity provider and people can sign in with their work account.',
       }))])],
   };
 }
 
+/** Asks which identity provider to set up, then opens its form. */
+function vendorPicker() {
+  dialog({
+    title: 'Add single sign-on', cancel: 'Cancel',
+    body: [h('p', { class: 'adm-muted', style: 'margin-top:0', text: 'Which identity provider does your organisation use?' }),
+      h('div', { class: 'adm-vendors' }, Object.entries(VENDORS).map(([id, v]) => h('button', {
+        type: 'button', class: 'adm-vendor', 'data-vendor': id, onclick: () => providerDialog(null, id),
+      }, h('span', { class: 'adm-vendor-mark', 'aria-hidden': 'true', text: id === 'oidc' ? '' : v.label[0] }, id === 'oidc' ? icon('signIn', { size: 18 }) : null),
+      h('span', { class: 'adm-vendor-text' }, h('strong', { text: v.label }), h('small', { text: v.blurb })),
+      icon('chevronRight', { size: 16 }))))],
+    onSubmit: () => {},
+  });
+}
+
+/** How to register this server with each provider, step by step. */
+const SETUP = {
+  entra: [
+    'In the Microsoft Entra admin center, open App registrations and choose New registration. For supported account types, choose this organizational directory only.',
+    'Under Redirect URI, choose Web and paste the redirect URI below.',
+    'From the app\'s Overview, copy the Application (client) ID and the Directory (tenant) ID.',
+    'Under Certificates & secrets, add a client secret and copy its Value.',
+    'For roles by group: under Token configuration, add a groups claim for Security groups. To choose who may sign in, set Assignment required under Enterprise applications.',
+  ],
+  google: [
+    'In the Google Cloud console, under Google Auth Platform (or APIs & Services), set the OAuth consent screen\'s audience to Internal, so only your organisation can sign in.',
+    'Under Clients (or Credentials), create an OAuth client ID for a Web application, and add the redirect URI below to its Authorised redirect URIs.',
+    'Copy the client ID and client secret.',
+    'For roles by group: enable the Cloud Identity API, and create a service account with a JSON key (on Google Cloud, the server\'s own service account will do). In the Google Admin console, under Account, Admin roles, give the service account the Groups Admin role.',
+  ],
+  okta: [
+    'In the Okta Admin Console, open Applications and choose Create App Integration: OIDC - OpenID Connect, then Web Application.',
+    'Add the redirect URI below as a Sign-in redirect URI, and keep the Authorization Code grant.',
+    'Under Assignments, choose who may sign in.',
+    'From the General tab, copy the Client ID and Client secret.',
+    'For roles by group: on the Sign On tab, edit the OpenID Connect ID Token and set the Groups claim filter to groups, Matches regex, .* (for the org authorization server).',
+  ],
+  oidc: [
+    'Register a web application with your provider, using the authorization code flow.',
+    'Add the redirect URI below as its redirect URI.',
+    'Copy its issuer URL, client ID and client secret.',
+    'For roles by group, have the provider put a groups claim in the ID token.',
+  ],
+};
+
+/** What each provider calls its groups, for the mapping section. */
+const GROUP_HINTS = {
+  entra: 'Use each security group\'s Object ID, as Entra puts IDs in the groups claim. Roles are worked out again at every sign-in.',
+  google: 'Use each Google group\'s email address. Needs Read groups from Google, above. Roles are worked out again at every sign-in.',
+  okta: 'Use each Okta group\'s name, as the groups claim carries names. Roles are worked out again at every sign-in.',
+  oidc: 'Use each group as the provider names it in the groups claim. Roles are worked out again at every sign-in.',
+};
+
 /** One group-to-role row of the provider form. */
-function mappingRow(group = '', role = '') {
+function mappingRow(group = '', role = '', placeholder = 'Group') {
   const roles = state.access.roles?.roles ?? [];
   const row = h('div', { class: 'adm-mapping' },
-    h('input', { name: 'groups', value: group, type: 'text', autocomplete: 'off', placeholder: 'Group object ID', 'aria-label': 'Group', maxlength: MAX_GROUP }),
+    h('input', { name: 'groups', value: group, type: 'text', autocomplete: 'off', placeholder, 'aria-label': 'Group', maxlength: MAX_GROUP }),
     h('select', { name: 'groupRoles', class: 'adm-select', 'aria-label': 'Role' },
       h('option', { value: '', text: 'Choose a role' }),
       roles.map((r) => h('option', { value: r.id, text: r.name, selected: r.id === role ? true : null }))),
@@ -1394,42 +1458,91 @@ const checkbox = (name, on, label, hint) => h('label', { class: 'adm-check' },
   h('input', { type: 'checkbox', name, checked: on ? true : null }),
   h('span', {}, label, hint ? h('small', { class: 'hint', text: hint }) : null));
 
-function providerDialog(p) {
+/** Where the issuer comes from, as each provider's form asks for it. */
+function issuerFields(vendor, p) {
+  switch (vendor) {
+    case 'entra':
+      return field('Directory (tenant) ID', input('tenant', entraTenant(p?.issuer), { required: true, spellcheck: 'false', placeholder: '72f988bf-86f1-41af-91ab-2d7cd011db47' }),
+        { hint: 'From the app registration\'s Overview.' });
+    case 'okta': {
+      const parts = oktaParts(p?.issuer);
+      return h('div', { class: 'adm-row' },
+        field('Okta domain', input('oktaDomain', parts.domain, { required: true, spellcheck: 'false', placeholder: 'example.okta.com' })),
+        field('Authorization server', input('oktaServer', parts.server, { spellcheck: 'false', placeholder: 'default' }),
+          { optional: true, hint: 'Blank for the org authorization server.' }));
+    }
+    case 'google':
+      return null;
+    default:
+      return field('Issuer URL', input('issuer', p?.issuer ?? '', { required: true, maxlength: MAX_ISSUER, placeholder: 'https://idp.example.com', spellcheck: 'false' }),
+        { hint: 'Its discovery document is at this URL followed by /.well-known/openid-configuration.' });
+  }
+}
+
+/** Reading groups from Google's directory, which only a Google provider does. */
+function googleFields(p) {
+  const key = h('textarea', {
+    name: 'directoryKey', rows: 4, spellcheck: 'false', class: 'adm-textarea', maxlength: MAX_DIRECTORY_KEY,
+    placeholder: p?.directoryKeySet ? 'Stored; leave blank to keep it' : '{"type": "service_account", ...}', 'aria-label': 'Service account key',
+  });
+  const file = h('input', {
+    type: 'file', accept: 'application/json,.json', class: 'adm-file',
+    onchange: async (e) => { key.value = await e.target.files[0]?.text() ?? key.value; },
+  });
+  return h('fieldset', { class: 'adm-checks' }, h('legend', { text: 'Google groups' }),
+    checkbox('googleGroups', p?.googleGroups, 'Read groups from Google',
+      'Google\'s sign-in carries no groups, so they are read from its Cloud Identity API at each sign-in. Only groups someone is directly in count.'),
+    field('Service account key', key, {
+      optional: true,
+      hint: 'The JSON key file of a service account with the Groups Admin role. Leave blank when this server runs on Google Cloud with its own service account. It is never shown again.',
+    }),
+    h('label', { class: 'adm-file-row' }, h('span', { class: 'adm-muted', text: 'Or load the file: ' }), file));
+}
+
+function providerDialog(p, chosen) {
+  const vendor = p?.vendor ?? chosen ?? 'oidc';
+  const about = VENDORS[vendor] ?? VENDORS.oidc;
   const others = (state.access.providers ?? []).filter((o) => o.id !== p?.id);
-  const rows = h('div', { class: 'adm-mappings' }, (p?.groupRoles ?? []).map((g) => mappingRow(g.group, g.role)));
+  const rows = h('div', { class: 'adm-mappings' }, (p?.groupRoles ?? []).map((g) => mappingRow(g.group, g.role, about.group)));
   const claims = p?.claims ?? {};
+  const google = vendor === 'google';
   dialog({
-    title: p ? `Edit ${p.name}` : 'Add a provider', submit: p ? 'Save provider' : 'Add provider',
+    title: p ? `Edit ${p.name}` : `Add ${about.label}`, submit: p ? 'Save provider' : 'Add provider',
     body: [
-      p ? null : h('p', { class: 'adm-muted', text: 'For Microsoft Entra ID, register an application for this server, then copy its details here.' }),
-      field('Name', input('name', p?.name ?? 'Microsoft', { required: true, maxlength: MAX_PROVIDER_NAME }), { hint: 'The button says "Sign in with" this name.' }),
-      field('Issuer URL', input('issuer', p?.issuer ?? '', { required: true, maxlength: MAX_ISSUER, placeholder: ENTRA_ISSUER, spellcheck: 'false' }),
-        { hint: 'For Microsoft Entra ID, put your Directory (tenant) ID in place of <tenant-id>.' }),
-      field('Client ID', input('clientId', p?.clientId ?? '', { required: true, maxlength: MAX_CLIENT_ID, spellcheck: 'false' }),
-        { hint: 'The Application (client) ID.' }),
+      h('input', { type: 'hidden', name: 'vendor', value: vendor }),
+      h('details', { class: 'adm-setup', open: p ? null : true }, h('summary', { text: `Setting it up in ${vendor === 'oidc' ? 'your provider' : about.label}` }),
+        h('ol', {}, SETUP[vendor].map((step) => h('li', { text: step }))),
+        copyRow(redirectURI(), 'Redirect URI'),
+        vendor === 'entra' && loopbackIP() ? h('small', { class: 'hint', text: `Entra won't take this address: open the admin page at http://localhost:${location.port || '80'} to copy one it will.` }) : null),
+      field('Name', input('name', p?.name ?? about.name, { required: true, maxlength: MAX_PROVIDER_NAME }), { hint: 'The button says "Sign in with" this name.' }),
+      issuerFields(vendor, p),
+      field('Client ID', input('clientId', p?.clientId ?? '', { required: true, maxlength: MAX_CLIENT_ID, spellcheck: 'false' })),
       field('Client secret', input('clientSecret', '', {
         type: 'password', autocomplete: 'new-password', maxlength: MAX_CLIENT_SECRET,
         placeholder: p?.secretSet ? 'Stored; leave blank to keep it' : '',
-      }), { optional: Boolean(p?.secretSet), hint: 'The secret\'s Value, from Certificates & secrets. It is never shown again.' }),
+      }), { optional: Boolean(p?.secretSet), hint: 'It is never shown again.' }),
       h('fieldset', { class: 'adm-checks' }, h('legend', { text: 'Who can sign in' }),
         checkbox('enabled', p ? p.enabled : true, 'Show it on the sign-in page'),
         checkbox('createUsers', p ? p.createUsers : true, 'Make an account for anyone it signs in',
-          'Otherwise only people already invited here can sign in. In Entra, you can limit who may use the app under Enterprise applications.'),
-        checkbox('linkByEmail', p?.linkByEmail, 'Sign people in to the account that already has their email address',
-          'Only for your own organisation\'s provider: anyone who can get an account there with someone\'s address could otherwise sign in as them.')),
-      field('Email domains', input('domains', (p?.domains ?? []).join(', '), { placeholder: 'example.com' }),
-        { optional: true, hint: 'Only these domains may sign in. Leave blank for any.' }),
+          'Otherwise only people already invited here can sign in.'),
+        checkbox('linkByEmail', p ? p.linkByEmail : google, 'Sign people in to the account that already has their email address',
+          google ? 'Safe with Workspace domains set, as Google vouches for the organisation\'s addresses. Lets invited people and the first administrator use Google.'
+            : 'Lets invited people and the first administrator use it. Turn it on only if every address it vouches for is one your organisation controls: guest accounts, or people who can edit their own email, could otherwise sign in as someone else.')),
+      field(google ? 'Workspace domains' : 'Email domains', input('domains', (p?.domains ?? []).join(', '), { placeholder: 'example.com' }),
+        google ? { hint: 'Your organisation\'s Google Workspace or Cloud Identity domains, checked against Google\'s own record of the organisation rather than the email address.' }
+          : { optional: true, hint: 'Only these domains may sign in. Leave blank for any.' }),
+      google ? googleFields(p) : null,
       roleChoices(p?.defaultRoles ?? ['viewer'], { name: 'defaultRoles', legend: 'Everyone who signs in gets' }),
       h('fieldset', { class: 'adm-checks' }, h('legend', { text: 'Roles by group' }),
-        h('small', { class: 'hint', text: 'In Entra, add a groups claim (Token configuration, Add groups claim, Security groups) and use each group\'s Object ID. Roles are worked out again at every sign-in.' }),
-        rows, h('div', {}, btn('Add mapping', { small: true, icon: 'plus', onclick: () => rows.append(mappingRow()) }))),
+        h('small', { class: 'hint', text: GROUP_HINTS[vendor] }),
+        rows, h('div', {}, btn('Add mapping', { small: true, icon: 'plus', onclick: () => rows.append(mappingRow('', '', about.group)) }))),
       h('details', {}, h('summary', { text: 'Advanced' }),
         h('div', { class: 'adm-form' },
-          field('Scopes', input('scopes', (p?.scopes ?? []).join(' '), { placeholder: 'openid profile email' }), { optional: true }),
+          field('Scopes', input('scopes', (p?.scopes ?? []).join(' '), { placeholder: vendorScopes(vendor, p?.issuer).join(' ') || 'openid profile email' }), { optional: true }),
           h('div', { class: 'adm-row' },
             field('Email claim', input('emailClaim', claims.email ?? '', { placeholder: 'email' }), { optional: true }),
             field('Name claim', input('nameClaim', claims.name ?? '', { placeholder: 'name' }), { optional: true })),
-          field('Groups claim', input('groupsClaim', claims.groups ?? '', { placeholder: 'groups' }), { optional: true }))),
+          google ? null : field('Groups claim', input('groupsClaim', claims.groups ?? '', { placeholder: 'groups' }), { optional: true }))),
     ],
     onSubmit: async (v, form) => {
       const data = new FormData(form);

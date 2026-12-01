@@ -130,13 +130,61 @@ func (e CapabilityInfoId) Valid() bool {
 
 // Defines values for ProviderKind.
 const (
-	Oidc ProviderKind = "oidc"
+	ProviderKindOidc ProviderKind = "oidc"
 )
 
 // Valid indicates whether the value is a known member of the ProviderKind enum.
 func (e ProviderKind) Valid() bool {
 	switch e {
-	case Oidc:
+	case ProviderKindOidc:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProviderVendor.
+const (
+	ProviderVendorEntra  ProviderVendor = "entra"
+	ProviderVendorGoogle ProviderVendor = "google"
+	ProviderVendorOidc   ProviderVendor = "oidc"
+	ProviderVendorOkta   ProviderVendor = "okta"
+)
+
+// Valid indicates whether the value is a known member of the ProviderVendor enum.
+func (e ProviderVendor) Valid() bool {
+	switch e {
+	case ProviderVendorEntra:
+		return true
+	case ProviderVendorGoogle:
+		return true
+	case ProviderVendorOidc:
+		return true
+	case ProviderVendorOkta:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProviderInputVendor.
+const (
+	ProviderInputVendorEntra  ProviderInputVendor = "entra"
+	ProviderInputVendorGoogle ProviderInputVendor = "google"
+	ProviderInputVendorOidc   ProviderInputVendor = "oidc"
+	ProviderInputVendorOkta   ProviderInputVendor = "okta"
+)
+
+// Valid indicates whether the value is a known member of the ProviderInputVendor enum.
+func (e ProviderInputVendor) Valid() bool {
+	switch e {
+	case ProviderInputVendorEntra:
+		return true
+	case ProviderInputVendorGoogle:
+		return true
+	case ProviderInputVendorOidc:
+		return true
+	case ProviderInputVendorOkta:
 		return true
 	default:
 		return false
@@ -683,17 +731,23 @@ type Provider struct {
 	// DefaultRoles Roles everyone signing in through the provider holds.
 	DefaultRoles []string `json:"defaultRoles"`
 
+	// DirectoryKeySet A Google service account key is stored for reading groups; without one, the server's own Google credentials are used.
+	DirectoryKeySet bool `json:"directoryKeySet"`
+
 	// Domains When set, the only email domains that may sign in.
 	Domains []string `json:"domains"`
 
 	// Enabled Shown on the sign-in page and usable.
 	Enabled bool `json:"enabled"`
 
+	// GoogleGroups Google only: read each person's groups from Google's Cloud Identity API at sign-in, as Google's ID token carries none. groupRoles then name groups by email address.
+	GoogleGroups bool `json:"googleGroups"`
+
 	// GroupRoles Roles given by group, worked out again at every sign-in.
 	GroupRoles []GroupRole `json:"groupRoles"`
 	Id         string      `json:"id"`
 
-	// Issuer The issuer URL, HTTPS; for Microsoft Entra ID, https://login.microsoftonline.com/<tenant-id>/v2.0.
+	// Issuer The issuer URL, HTTPS: for Microsoft Entra ID https://login.microsoftonline.com/<tenant-id>/v2.0, for Okta https://<your-org>.okta.com, for Google https://accounts.google.com (the default for a Google provider).
 	Issuer string       `json:"issuer"`
 	Kind   ProviderKind `json:"kind"`
 
@@ -708,11 +762,17 @@ type Provider struct {
 
 	// SecretSet A client secret is stored; it is never shown again.
 	SecretSet bool `json:"secretSet"`
-	Version   int  `json:"version"`
+
+	// Vendor Whose provider it is: Microsoft Entra ID, Google Workspace or Cloud Identity, Okta, or any other OpenID Connect provider. For Google, domains are checked against the hd claim and groups can be read from Google's directory.
+	Vendor  ProviderVendor `json:"vendor"`
+	Version int            `json:"version"`
 }
 
 // ProviderKind defines model for Provider.Kind.
 type ProviderKind string
+
+// ProviderVendor Whose provider it is: Microsoft Entra ID, Google Workspace or Cloud Identity, Okta, or any other OpenID Connect provider. For Google, domains are checked against the hd claim and groups can be read from Google's directory.
+type ProviderVendor string
 
 // ProviderCheck What reading the provider's discovery document found.
 type ProviderCheck struct {
@@ -745,17 +805,23 @@ type ProviderInput struct {
 	// DefaultRoles Roles everyone signing in through the provider holds.
 	DefaultRoles *[]string `json:"defaultRoles,omitempty"`
 
+	// DirectoryKey Google only: a service account's JSON key, for reading groups. Left out, the stored key is kept; empty removes it, and the server's own Google credentials are used.
+	DirectoryKey *string `json:"directoryKey,omitempty"`
+
 	// Domains When set, the only email domains that may sign in.
 	Domains *[]string `json:"domains,omitempty"`
 
 	// Enabled Shown on the sign-in page and usable.
 	Enabled *bool `json:"enabled,omitempty"`
 
+	// GoogleGroups Google only: read each person's groups from Google's Cloud Identity API at sign-in, as Google's ID token carries none. groupRoles then name groups by email address.
+	GoogleGroups *bool `json:"googleGroups,omitempty"`
+
 	// GroupRoles Roles given by group, worked out again at every sign-in.
 	GroupRoles *[]GroupRole `json:"groupRoles,omitempty"`
 
-	// Issuer The issuer URL, HTTPS; for Microsoft Entra ID, https://login.microsoftonline.com/<tenant-id>/v2.0.
-	Issuer string `json:"issuer"`
+	// Issuer The issuer URL, HTTPS: for Microsoft Entra ID https://login.microsoftonline.com/<tenant-id>/v2.0, for Okta https://<your-org>.okta.com, for Google https://accounts.google.com (the default for a Google provider).
+	Issuer *string `json:"issuer,omitempty"`
 
 	// LinkByEmail Sign someone in to the account that already has their email address. Only for a provider that owns the addresses it asserts, such as your own tenant.
 	LinkByEmail *bool `json:"linkByEmail,omitempty"`
@@ -765,7 +831,13 @@ type ProviderInput struct {
 
 	// Scopes Left out, openid profile email; openid is always asked for.
 	Scopes *[]string `json:"scopes,omitempty"`
+
+	// Vendor Whose provider it is: Microsoft Entra ID, Google Workspace or Cloud Identity, Okta, or any other OpenID Connect provider. For Google, domains are checked against the hd claim and groups can be read from Google's directory.
+	Vendor *ProviderInputVendor `json:"vendor,omitempty"`
 }
+
+// ProviderInputVendor Whose provider it is: Microsoft Entra ID, Google Workspace or Cloud Identity, Okta, or any other OpenID Connect provider. For Google, domains are checked against the hd claim and groups can be read from Google's directory.
+type ProviderInputVendor string
 
 // ProviderList defines model for ProviderList.
 type ProviderList struct {

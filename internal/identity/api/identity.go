@@ -259,6 +259,27 @@ const (
 	ProviderOIDC ProviderKind = "oidc"
 )
 
+// Vendor is whose identity provider it is. It decides what the admin page
+// asks for and, for Google, how domains are checked and where groups come
+// from; any other OpenID Connect provider is VendorOIDC.
+type Vendor string
+
+// Vendors.
+const (
+	VendorEntra  Vendor = "entra"
+	VendorGoogle Vendor = "google"
+	VendorOkta   Vendor = "okta"
+	VendorOIDC   Vendor = "oidc"
+)
+
+// Vendors are the vendors there are, in the order the admin page offers
+// them.
+var Vendors = []Vendor{VendorEntra, VendorGoogle, VendorOkta, VendorOIDC}
+
+// GoogleIssuer is Google's one issuer, for every Workspace and Cloud
+// Identity organisation.
+const GoogleIssuer = "https://accounts.google.com"
+
 // Claims names the ID token claims a provider's details are read from.
 // Empty names take the defaults: email, name and groups.
 type Claims struct {
@@ -277,8 +298,9 @@ type GroupRole struct {
 
 // Provider is a single sign-on provider people can sign in through.
 type Provider struct {
-	ID   string       `json:"id"`
-	Kind ProviderKind `json:"kind"`
+	ID     string       `json:"id"`
+	Kind   ProviderKind `json:"kind"`
+	Vendor Vendor       `json:"vendor"`
 	// Name is what the sign-in button says: "Sign in with <Name>".
 	Name     string `json:"name"`
 	Issuer   string `json:"issuer"`
@@ -303,14 +325,21 @@ type Provider struct {
 	// at every sign-in.
 	DefaultRoles []string    `json:"defaultRoles"`
 	GroupRoles   []GroupRole `json:"groupRoles"`
-	Enabled      bool        `json:"enabled"`
-	CreatedAt    time.Time   `json:"createdAt"`
-	Version      int         `json:"version"`
+	// GoogleGroups reads a Google person's groups from Google's Cloud
+	// Identity API at each sign-in, since Google's ID token carries none.
+	// DirectoryKeySet says whether a service account key is stored for it;
+	// without one the server's own Google credentials are used.
+	GoogleGroups    bool      `json:"googleGroups"`
+	DirectoryKeySet bool      `json:"directoryKeySet"`
+	Enabled         bool      `json:"enabled"`
+	CreatedAt       time.Time `json:"createdAt"`
+	Version         int       `json:"version"`
 }
 
 // ProviderInput is what an administrator sets on a provider. A nil
 // ClientSecret keeps the stored one; "" removes it, for a public client.
 type ProviderInput struct {
+	Vendor       Vendor      `json:"vendor,omitempty"`
 	Name         string      `json:"name"`
 	Issuer       string      `json:"issuer"`
 	ClientID     string      `json:"clientId"`
@@ -322,7 +351,11 @@ type ProviderInput struct {
 	LinkByEmail  bool        `json:"linkByEmail"`
 	DefaultRoles []string    `json:"defaultRoles,omitempty"`
 	GroupRoles   []GroupRole `json:"groupRoles,omitempty"`
-	Enabled      bool        `json:"enabled"`
+	GoogleGroups bool        `json:"googleGroups,omitempty"`
+	// DirectoryKey is a Google service account's JSON key: nil keeps the
+	// stored one and "" removes it.
+	DirectoryKey *string `json:"directoryKey,omitempty"`
+	Enabled      bool    `json:"enabled"`
 }
 
 // ProviderCheck is what reading a provider's discovery document found.

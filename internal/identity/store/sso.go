@@ -10,15 +10,19 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/identity/api"
 )
 
-// ProviderRecord is a provider as stored, with its client secret.
+// ProviderRecord is a provider as stored, with its secrets.
 type ProviderRecord struct {
 	api.Provider
 	ClientSecret string
+	// DirectoryKey is the Google service account key groups are read
+	// with, or empty.
+	DirectoryKey string
 }
 
 // providerConfig is what the config column holds: everything about a
 // provider that isn't a column of its own.
 type providerConfig struct {
+	Vendor       api.Vendor      `json:"vendor"`
 	Issuer       string          `json:"issuer"`
 	ClientID     string          `json:"clientId"`
 	Scopes       []string        `json:"scopes"`
@@ -28,9 +32,10 @@ type providerConfig struct {
 	LinkByEmail  bool            `json:"linkByEmail"`
 	DefaultRoles []string        `json:"defaultRoles"`
 	GroupRoles   []api.GroupRole `json:"groupRoles"`
+	GoogleGroups bool            `json:"googleGroups,omitempty"`
 }
 
-const providerColumns = "id, kind, name, enabled, config, client_secret, created_at, version"
+const providerColumns = "id, kind, name, enabled, config, client_secret, directory_key, created_at, version"
 
 func scanProvider(row interface{ Scan(...any) error }) (ProviderRecord, error) {
 	var (
@@ -39,14 +44,19 @@ func scanProvider(row interface{ Scan(...any) error }) (ProviderRecord, error) {
 		config  string
 		created int64
 	)
-	if err := row.Scan(&p.ID, &p.Kind, &p.Name, &enabled, &config, &p.ClientSecret, &created, &p.Version); err != nil {
+	if err := row.Scan(&p.ID, &p.Kind, &p.Name, &enabled, &config, &p.ClientSecret, &p.DirectoryKey, &created, &p.Version); err != nil {
 		return p, err //nolint:wrapcheck // wrapped by the caller
 	}
 	var c providerConfig
 	if err := json.Unmarshal([]byte(config), &c); err != nil {
 		return p, fmt.Errorf("provider %s's settings: %w", p.ID, err)
 	}
-	p.Enabled, p.SecretSet = enabled == 1, p.ClientSecret != ""
+	p.Enabled, p.SecretSet, p.DirectoryKeySet = enabled == 1, p.ClientSecret != "", p.DirectoryKey != ""
+	// A provider stored before vendors were recorded is a plain one.
+	p.Vendor, p.GoogleGroups = c.Vendor, c.GoogleGroups
+	if p.Vendor == "" {
+		p.Vendor = api.VendorOIDC
+	}
 	p.CreatedAt = time.UnixMilli(created).UTC()
 	p.Issuer, p.ClientID, p.Scopes, p.Claims = c.Issuer, c.ClientID, nonNil(c.Scopes), c.Claims
 	p.Domains, p.CreateUsers, p.LinkByEmail = nonNil(c.Domains), c.CreateUsers, c.LinkByEmail
@@ -66,7 +76,7 @@ func nonNil(s []string) []string {
 
 func configOf(p api.Provider) (string, error) {
 	b, err := json.Marshal(providerConfig{
-		Issuer: p.Issuer, ClientID: p.ClientID, Scopes: p.Scopes, Claims: p.Claims, Domains: p.Domains,
+		Vendor: p.Vendor, GoogleGroups: p.GoogleGroups, Issuer: p.Issuer, ClientID: p.ClientID, Scopes: p.Scopes, Claims: p.Claims, Domains: p.Domains,
 		CreateUsers: p.CreateUsers, LinkByEmail: p.LinkByEmail, DefaultRoles: p.DefaultRoles, GroupRoles: p.GroupRoles,
 	})
 	if err != nil {
@@ -105,8 +115,8 @@ func (s *Store) CreateProvider(ctx context.Context, p ProviderRecord) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(ctx, "INSERT INTO identity_providers ("+providerColumns+", name_key) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)",
-		p.ID, p.Kind, p.Name, flag(p.Enabled), config, p.ClientSecret, ms(p.CreatedAt), strings.ToLower(p.Name))
+	_, err = s.db.Exec(ctx, "INSERT INTO identity_providers ("+providerColumns+", name_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
+		p.ID, p.Kind, p.Name, flag(p.Enabled), config, p.ClientSecret, p.DirectoryKey, ms(p.CreatedAt), strings.ToLower(p.Name))
 	return wrap("create provider", err)
 }
 
@@ -117,8 +127,8 @@ func (s *Store) SaveProvider(ctx context.Context, p ProviderRecord, basedOn int)
 		return err
 	}
 	res, err := s.db.Exec(ctx, "UPDATE identity_providers SET name = ?, name_key = ?, enabled = ?, config = ?, "+
-		"client_secret = ?, version = version + 1 WHERE id = ? AND version = ?",
-		p.Name, strings.ToLower(p.Name), flag(p.Enabled), config, p.ClientSecret, p.ID, basedOn)
+		"client_secret = ?, directory_key = ?, version = version + 1 WHERE id = ? AND version = ?",
+		p.Name, strings.ToLower(p.Name), flag(p.Enabled), config, p.ClientSecret, p.DirectoryKey, p.ID, basedOn)
 	return s.versioned(res, err, "save provider")
 }
 

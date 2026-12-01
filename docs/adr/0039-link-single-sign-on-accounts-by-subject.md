@@ -23,6 +23,16 @@ by hand. The last active administrator keeps the role, and when the provider
 leaves the groups out (Entra's overage) roles stay as they were rather than
 all going. Real-time removal, between sign-ins, is SCIM's job (ADR 0019).
 
+Google is the exception to trusting a provider's email. Anyone can make a
+Google account with any address, and Google marks it verified, so a Google
+provider's domains are checked against its `hd` claim, which only Workspace
+and Cloud Identity organisations' accounts carry, and a Google provider that
+makes or links accounts must name them. Google's ID token carries no groups,
+so they are read at sign-in from the Cloud Identity Groups API, as a service
+account given the Groups Admin role rather than through domain-wide
+delegation; when that read fails, roles stay as they were, as for Entra's
+overage.
+
 Password sign-in can be turned off once a provider is on, except for
 administrators, who keep a password so that whoever runs the server can get
 back in when single sign-on breaks.

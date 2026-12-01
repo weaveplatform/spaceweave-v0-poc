@@ -373,6 +373,87 @@ export const MAX_GROUP = 200;
 /** Where a provider sends people back; register it with the provider. */
 export const CALLBACK_PATH = '/auth/oidc/callback';
 export const ENTRA_ISSUER = 'https://login.microsoftonline.com/<tenant-id>/v2.0';
+export const GOOGLE_ISSUER = 'https://accounts.google.com';
+/** Matches MaxDirectoryKey in internal/identity/core. */
+export const MAX_DIRECTORY_KEY = 10000;
+
+/**
+ * The identity providers the admin page sets up, in the order it offers
+ * them. group is what a group is called in that provider's mapping rows.
+ */
+export const VENDORS = {
+  entra: {
+    label: 'Microsoft Entra ID', name: 'Microsoft', group: 'Group object ID',
+    blurb: 'Work accounts in your Microsoft 365 tenant. Roles can follow security groups.',
+  },
+  google: {
+    label: 'Google Workspace', name: 'Google', group: 'Group email, such as editors@example.com',
+    blurb: 'Google Workspace or Cloud Identity accounts. Roles can follow Google groups.',
+  },
+  okta: {
+    label: 'Okta', name: 'Okta', group: 'Group name',
+    blurb: 'People in your Okta organisation. Roles can follow Okta groups.',
+  },
+  oidc: {
+    label: 'Other OpenID Connect', name: '', group: 'Group',
+    blurb: 'Any provider that speaks OpenID Connect, such as Auth0, Keycloak or Ping.',
+  },
+};
+
+export const entraIssuer = (tenant) => `https://login.microsoftonline.com/${(tenant ?? '').trim()}/v2.0`;
+
+/** The tenant in an Entra issuer URL, or "". */
+export function entraTenant(issuer) {
+  return /^https:\/\/login\.microsoftonline\.com\/([^/]+)\/v2\.0$/.exec(issuer ?? '')?.[1] ?? '';
+}
+
+/** An Okta issuer: the org's own server, or a custom authorization server. */
+export function oktaIssuer(domain, server) {
+  const host = (domain ?? '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').toLowerCase();
+  const id = (server ?? '').trim();
+  return `https://${host}${id ? `/oauth2/${id}` : ''}`;
+}
+
+/** The Okta domain and authorization server in an issuer URL. */
+export function oktaParts(issuer) {
+  const m = /^https:\/\/([^/]+)(?:\/oauth2\/([^/]+))?$/.exec(issuer ?? '');
+  return m ? { domain: m[1], server: m[2] ?? '' } : { domain: '', server: '' };
+}
+
+/** The issuer URL the provider form's values make. */
+export function issuerOf(v) {
+  switch (v.vendor) {
+    case 'entra': return entraIssuer(v.tenant);
+    case 'okta': return oktaIssuer(v.oktaDomain, v.oktaServer);
+    case 'google': return GOOGLE_ISSUER;
+    default: return (v.issuer ?? '').trim().replace(/\/$/, '');
+  }
+}
+
+/**
+ * The scopes a provider is asked for when the form names none. Okta's org
+ * authorization server puts groups in the ID token only for the groups
+ * scope; a custom one would refuse a scope it doesn't define, so it is
+ * left to the server's default, openid profile email.
+ */
+export function vendorScopes(vendor, issuer) {
+  return vendor === 'okta' && !oktaParts(issuer).server ? ['openid', 'profile', 'email', 'groups'] : [];
+}
+
+/** What is wrong with a Google service account key, or "". */
+export function directoryKeyProblem(key) {
+  if (key.length > MAX_DIRECTORY_KEY) return `the service account key must be at most ${MAX_DIRECTORY_KEY} characters`;
+  try {
+    const k = JSON.parse(key);
+    if (k.type === 'service_account' && k.client_email && String(k.private_key ?? '').includes('PRIVATE KEY')) return '';
+  } catch {
+    // Not JSON: said below.
+  }
+  return 'the service account key must be the JSON file Google gives for a service account key';
+}
+
+const TENANT = /^[a-z0-9][a-z0-9.-]*$/i;
+const HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 
 /** A list typed as text: commas, semicolons or spaces between, repeats dropped. */
 export const splitList = (text) => [...new Set(String(text ?? '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean))];
@@ -404,9 +485,9 @@ export function checkProvider(v, others = []) {
   const out = [...checkText('a name', v.name, MAX_PROVIDER_NAME)];
   const name = (v.name ?? '').trim().toLowerCase();
   if (name && others.some((p) => p.name.toLowerCase() === name)) out.push(`a provider is already called ${v.name.trim()}`);
-  const issuer = issuerProblem(v.issuer);
-  if (issuer) out.push(issuer);
-  else if (v.issuer.trim().length > MAX_ISSUER) out.push(`the issuer URL must be at most ${MAX_ISSUER} characters`);
+  out.push(...checkVendor(v));
+  const issuer = issuerOf(v);
+  if (issuer.length > MAX_ISSUER) out.push(`the issuer URL must be at most ${MAX_ISSUER} characters`);
   const client = (v.clientId ?? '').trim();
   if (!client) out.push('enter the client ID');
   else if (client.length > MAX_CLIENT_ID || /\s/.test(client)) out.push(`the client ID must be one word of at most ${MAX_CLIENT_ID} characters`);
@@ -425,6 +506,41 @@ export function checkProvider(v, others = []) {
   return out;
 }
 
+/** What is wrong with the fields only one vendor's form has. */
+function checkVendor(v) {
+  const tenant = (v.tenant ?? '').trim();
+  const out = [];
+  switch (v.vendor) {
+    case 'entra':
+      if (!tenant) out.push('enter the Directory (tenant) ID');
+      else if (['common', 'organizations', 'consumers'].includes(tenant.toLowerCase())) {
+        out.push(`use your own tenant's ID, not ${tenant}: that would let in accounts from any organisation`);
+      } else if (!TENANT.test(tenant)) out.push('the tenant ID is a GUID, such as 72f988bf-86f1-41af-91ab-2d7cd011db47');
+      break;
+    case 'okta': {
+      const host = (v.oktaDomain ?? '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+      if (!host) out.push('enter your Okta domain');
+      else if (!HOST.test(host)) out.push('the Okta domain is a host name, such as example.okta.com');
+      if (v.oktaServer && !/^[a-z0-9]+$/i.test(v.oktaServer.trim())) out.push('the authorization server ID is one word, such as default');
+      break;
+    }
+    case 'google':
+      if (!splitList(v.domains).length && (v.createUsers === 'on' || v.linkByEmail === 'on')) {
+        out.push('name your Google Workspace domains: otherwise anyone with a Google account could sign in');
+      }
+      if ((v.directoryKey ?? '').trim()) {
+        const problem = directoryKeyProblem(v.directoryKey.trim());
+        if (problem) out.push(problem);
+      }
+      break;
+    default: {
+      const problem = issuerProblem(v.issuer);
+      if (problem) out.push(problem);
+    }
+  }
+  return out;
+}
+
 /**
  * providerInput is the form's values as the API takes them. A blank
  * secret is left out, which keeps the stored one.
@@ -435,10 +551,16 @@ export function providerInput(v) {
     .filter((m) => m.group && m.role);
   const claims = Object.fromEntries([['email', v.emailClaim], ['name', v.nameClaim], ['groups', v.groupsClaim]]
     .map(([k, c]) => [k, (c ?? '').trim()]).filter(([, c]) => c));
-  const scopes = splitList(v.scopes);
+  const vendor = VENDORS[v.vendor] ? v.vendor : 'oidc';
+  const issuer = issuerOf({ ...v, vendor });
+  const typed = splitList(v.scopes);
+  const scopes = typed.length ? typed : vendorScopes(vendor, issuer);
+  const key = (v.directoryKey ?? '').trim();
   return {
-    name: v.name.trim(), issuer: v.issuer.trim().replace(/\/$/, ''), clientId: v.clientId.trim(),
+    vendor, name: v.name.trim(), issuer, clientId: v.clientId.trim(),
     ...(v.clientSecret ? { clientSecret: v.clientSecret } : {}),
+    ...(vendor === 'google' ? { googleGroups: on(v.googleGroups) } : {}),
+    ...(vendor === 'google' && key ? { directoryKey: key } : {}),
     enabled: on(v.enabled), createUsers: on(v.createUsers), linkByEmail: on(v.linkByEmail),
     domains: splitList(v.domains).map((d) => d.replace(/^@/, '').toLowerCase()),
     defaultRoles: v.defaultRoles ?? [], groupRoles,
