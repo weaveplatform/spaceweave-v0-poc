@@ -32,7 +32,8 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/vector"
 	"github.com/weaveplatform/spaceweave/internal/gateway/operations"
 	"github.com/weaveplatform/spaceweave/internal/platform/buildinfo"
-	operator "github.com/weaveplatform/spaceweave/internal/transport/gen/operator"
+	operator "github.com/weaveplatform/spaceweave/internal/platform/gen/operator"
+	"github.com/weaveplatform/spaceweave/internal/platform/sqldb"
 )
 
 // Errors. ErrUsage is a command used wrongly; Execute exits 2 for it.
@@ -51,6 +52,8 @@ type App struct {
 	ClientOptions []option.RequestOption
 	// Validator, when set, replaces the node validator.
 	Validator plan.Validator
+	// Schemas, when set, replaces the modules' migrations.
+	Schemas []sqldb.Migrations
 }
 
 type flags struct {
@@ -126,6 +129,8 @@ func New(app App) *cobra.Command {
 		traceCmd(app, f),
 		convertCmd(app),
 		plansCmd(app, f),
+		migrateCmd(app, f),
+		identityCmd(app, f),
 	)
 	return root
 }
@@ -310,10 +315,25 @@ func serveCmd(app App, f *flags) *cobra.Command {
 			if err != nil {
 				return err //nolint:wrapcheck // names the problem with the organisation
 			}
-			productToken, _ := app.Getenv("SPACEWEAVE_API_TOKEN")
-			operatorToken, _ := app.Getenv("SPACEWEAVE_OPERATOR_TOKEN")
-			if productToken != "" && productToken == operatorToken {
-				return fmt.Errorf("%w: product and operator credentials must differ", ErrUsage)
+			if err := application.CheckRetired(app.Getenv); err != nil {
+				return fmt.Errorf("%w: %w", ErrUsage, err)
+			}
+			dbs, err := application.OpenDatabases(cmd.Context(), d.c, app.schemas(), d.log)
+			if err != nil {
+				return err //nolint:wrapcheck // names the database and the migration
+			}
+			defer func() { _ = dbs.Close() }()
+			for _, m := range dbs.Schemas() {
+				d.log.Info("database", "module", m.Module, "at", dbs.For(m.Module).String())
+			}
+			people, err := application.OpenIdentity(dbs, d.log)
+			if err != nil {
+				return err //nolint:wrapcheck // says what identity lacks
+			}
+			preset, _ := app.Getenv("SPACEWEAVE_SETUP_CODE")
+			setupFile, err := application.PrepareSetup(cmd.Context(), people, d.c, preset, d.log)
+			if err != nil {
+				return err //nolint:wrapcheck // names the setup code's problem
 			}
 
 			ln, err := (&net.ListenConfig{}).Listen(cmd.Context(), "tcp", s.Addr)
@@ -344,16 +364,20 @@ func serveCmd(app App, f *flags) *cobra.Command {
 				Profiles:  d.module.Profiles(),
 				Branding:  brand,
 				Workplace: places,
+				Identity:  people,
+				// The page only names the file; it is the server's own path,
+				// shown to whoever can already reach the site.
+				SetupCodeFile: setupFile,
 			}
 			operator := &operations.Server{
 				Plans:     d.module.Plans(),
 				Version:   buildinfo.Version(),
 				Tracer:    d.c.Tracer,
 				Workers:   d.c.Workers,
-				Token:     operatorToken,
 				Storage:   operatorStorage(storage),
 				Branding:  brand,
 				Workplace: places,
+				Identity:  people,
 			}
 			hs := &http.Server{
 				Handler: application.Router(
@@ -362,15 +386,17 @@ func serveCmd(app App, f *flags) *cobra.Command {
 					hosts,
 					srv.Handler(),
 					application.Surfaces{
-						Product:      srv.ProductHandler(),
-						Operator:     operator.Handler(),
-						ProductToken: productToken,
+						Product:  srv.ProductHandler(),
+						Operator: operator.Handler(),
+						Identity: people,
+						Log:      d.log,
 					},
 				),
 				ReadHeaderTimeout: 10 * time.Second,
 			}
 			d.log.Info("serving", "url", "http://"+ln.Addr().String()+"/", "site", s.Site)
 			return d.module.Run(cmd.Context(), func(ctx context.Context) error {
+				go application.Housekeep(ctx, people, d.c, time.Hour, d.log)
 				served := make(chan error, 1)
 				go func() { served <- hs.Serve(ln) }()
 				select {

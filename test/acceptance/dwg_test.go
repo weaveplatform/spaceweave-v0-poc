@@ -30,9 +30,21 @@ type serving struct {
 	base string
 	log  *lockedBuffer
 	stop func()
+	// token is the first administrator's personal token; empty for a
+	// server nobody has set up.
+	token string
 }
 
+// serve starts s's server and claims it as its first administrator.
 func serve(t *testing.T, s *site) *serving {
+	t.Helper()
+	v := serveUnclaimed(t, s)
+	v.token = claim(t, v.base)
+	return v
+}
+
+// serveUnclaimed starts s's server, leaving it for someone to set up.
+func serveUnclaimed(t *testing.T, s *site) *serving {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("stopping the server needs an interrupt signal")
@@ -100,7 +112,7 @@ func (v *serving) upload(t *testing.T, name string, data []byte) (int, string) {
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	req.Header.Set(server.RequestHeader, "1")
-	res, err := http.DefaultClient.Do(req)
+	res, err := http.DefaultClient.Do(authorized(req, v.token))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,9 +1,10 @@
 info:
-  description: Installation diagnostics and administration (the brand, the organisation and its sites, buildings and floors). Requires a separately configured operator bearer token. Product credentials do not grant operator authority. Operator functions do not approve or modify floorplans; they assign them to floors.
+  description: Installation diagnostics and administration (the brand, the organisation and its sites, buildings and floors, and people, roles, tokens and sign-in). Requires a signed-in session or a token whose principal holds the capability each operation names; a session's writes also need the X-Spaceweave header. Operator functions do not approve or modify floorplans; they assign them to floors.
   title: SpaceWeave operator API
-  version: 0.3.0
+  version: 0.4.0
 openapi: 3.0.3
 security:
+  - sessionCookie: []
   - bearerAuth: []
 servers:
   - url: /operator/v1

@@ -13,7 +13,7 @@ import (
 	"github.com/getkin/kin-openapi/routers"
 
 	"github.com/weaveplatform/spaceweave/internal/floorplans/adapters/localimport/catalog"
-	transport "github.com/weaveplatform/spaceweave/internal/transport/gen/api"
+	transport "github.com/weaveplatform/spaceweave/internal/platform/gen/api"
 	wpapi "github.com/weaveplatform/spaceweave/internal/workplace/api"
 	wpstore "github.com/weaveplatform/spaceweave/internal/workplace/store"
 )

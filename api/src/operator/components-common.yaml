@@ -78,5 +78,11 @@ components:
       type: object
   securitySchemes:
     bearerAuth:
+      description: A personal (swp_…) or application (swa_…) token.
       scheme: bearer
       type: http
+    sessionCookie:
+      description: The browser's session, set by signing in. On HTTPS the cookie is __Host-spaceweave_session.
+      in: cookie
+      name: spaceweave_session
+      type: apiKey

@@ -18,7 +18,7 @@ import (
 
 	"github.com/weaveplatform/spaceweave/internal/floorplans/adapters/localimport/catalog"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
-	transport "github.com/weaveplatform/spaceweave/internal/transport/gen/api"
+	transport "github.com/weaveplatform/spaceweave/internal/platform/gen/api"
 )
 
 // outlineValidator refuses any item left of x = 0, as the plan checks

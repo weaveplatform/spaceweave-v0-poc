@@ -93,9 +93,9 @@ test('a site form becomes the API input', () => {
 
 test('failures say what to do', () => {
   assert.equal(explain(new ApiError('no', 401)).relock, true);
-  const off = explain(new ApiError('off', 503, { type: 'urn:spaceweave:problem:operator-disabled' }));
-  assert.equal(off.relock, true);
-  assert.match(off.message, /SPACEWEAVE_OPERATOR_TOKEN/);
+  const refused = explain(new ApiError('no', 403));
+  assert.equal(refused.relock, true);
+  assert.match(refused.message, /can't manage places/);
   const stale = explain(new ApiError('It has changed since it was read. Reload it and make the change again.', 409));
   assert.equal(stale.reload, true);
   assert.match(stale.message, /Someone else changed this/);
@@ -151,10 +151,64 @@ test('the admin client sends the operator token and versions', async () => {
 
 test('the admin page is its own page with the shared brand and theme', async () => {
   const html = await readFile(new URL('../admin.html', import.meta.url), 'utf8');
-  for (const want of ['js/brand/boot.js', 'styles.css', '/api/v1/branding/theme.css', '/api/v1/branding/favicon', 'js/admin/main.js', 'type="password"']) {
+  for (const want of ['js/brand/boot.js', 'styles.css', 'admin.css', '/api/v1/branding/theme.css', '/api/v1/branding/favicon', 'js/admin/main.js', 'type="password"']) {
     assert.ok(html.includes(want), `admin.html lacks ${want}`);
   }
   // The token is kept in this tab only.
   const main = await readFile(new URL('../js/admin/main.js', import.meta.url), 'utf8');
   assert.ok(main.includes('sessionStorage') && !main.includes('localStorage'));
+});
+
+import {
+  STATUS_GROUPS, statusGroup, placePath, summarise, searchPlaces, planFacets, filterPlans,
+  checkBuildingNames, SITE_STEPS, checkSiteStep,
+} from '../js/admin/model.js';
+
+test('statuses fall into the groups an admin sees', () => {
+  assert.deepEqual(STATUS_GROUPS.map((g) => g.id), ['approved', 'review', 'working', 'failed']);
+  assert.equal(statusGroup('tracing'), 'working');
+  assert.equal(statusGroup('draft'), 'review');
+  assert.equal(statusGroup('mystery'), 'other');
+});
+
+test('the overview counts places and plans and finds what needs doing', () => {
+  const index = indexPlaces(places);
+  assert.equal(placePath(index, 'l1-1'), 'HQ › Tower A › Level 1');
+  const s = summarise(index, [...plans, { id: 'odd', status: 'mystery' }]);
+  assert.deepEqual([s.sites, s.buildings, s.floors, s.plans], [2, 1, 2, 5]);
+  assert.deepEqual(s.byGroup, { approved: 2, review: 1, working: 1, failed: 0 });
+  assert.deepEqual(s.floorsWithoutCurrent, [{ id: 'b1-1', name: 'Basement', path: 'HQ › Tower A' }]);
+  assert.deepEqual(s.unassigned.map((p) => p.id), ['loose-b', 'loose-a', 'odd']);
+});
+
+test('the place search matches names below the organisation', () => {
+  const index = indexPlaces(places);
+  assert.deepEqual(searchPlaces(index, ''), []);
+  assert.deepEqual(searchPlaces(index, 'acme'), [], 'the organisation is not a result');
+  assert.deepEqual(searchPlaces(index, 'LEVEL'), [{ id: 'l1-1', kind: 'floor', name: 'Level 1', path: 'HQ › Tower A' }]);
+  assert.deepEqual(searchPlaces(index, 'e', 2).map((r) => r.id), ['a-1', 'b1-1'], 'at most the limit, in tree order');
+});
+
+test('the plan filters count and keep plans', () => {
+  const index = indexPlaces(places);
+  assert.deepEqual(planFacets(plans, index), {
+    groups: { approved: 2, review: 1, working: 1, failed: 0 },
+    placement: { assigned: 2, unassigned: 2 },
+  });
+  const ids = (opts) => filterPlans(plans, index, opts).map((p) => p.id);
+  assert.deepEqual(ids(), ['loose-b', 'new', 'old', 'loose-a']);
+  assert.deepEqual(ids({ query: 'LOOSE' }), ['loose-b', 'loose-a']);
+  assert.deepEqual(ids({ groups: new Set(['approved']) }), ['new', 'old']);
+  assert.deepEqual(ids({ placement: new Set(['unassigned']), groups: new Set(['review']) }), ['loose-a']);
+});
+
+test('the site wizard checks each step on its own', () => {
+  assert.deepEqual(SITE_STEPS.map((s) => s.id), ['details', 'location', 'buildings', 'summary']);
+  const draft = { name: 'HQ', timezone: 'UTC', address: '', latitude: '91', longitude: '0', buildings: ['A', 'a', ''] };
+  assert.deepEqual(checkSiteStep('details', draft), []);
+  assert.deepEqual(checkSiteStep('location', draft), ['latitude must be between -90 and 90']);
+  assert.deepEqual(checkSiteStep('buildings', draft), ['there are two buildings called a', 'building name is required']);
+  assert.equal(checkSiteStep('summary', draft).length, 3);
+  assert.deepEqual(checkSiteStep('details', { ...draft, name: '', timezone: '' }), ['name is required', 'timezone is required (an IANA name such as Europe/London)']);
+  assert.deepEqual(checkBuildingNames([]), []);
 });

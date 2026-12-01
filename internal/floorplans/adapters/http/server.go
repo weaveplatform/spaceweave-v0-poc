@@ -26,6 +26,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/autotrace/profile"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/convert"
+	idapi "github.com/weaveplatform/spaceweave/internal/identity/api"
 	wpapi "github.com/weaveplatform/spaceweave/internal/workplace/api"
 )
 
@@ -96,6 +97,12 @@ type Server struct {
 	// Workplace is the places plans belong to; /places answers 404
 	// without it.
 	Workplace wpapi.Service
+	// Identity signs people in and issues their tokens; the sign-in routes
+	// answer 404 without it.
+	Identity idapi.Service
+	// SetupCodeFile is where the setup code was written, for the
+	// first-user page to point at.
+	SetupCodeFile string
 }
 
 // Handler routes requests.

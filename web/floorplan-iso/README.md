@@ -83,11 +83,9 @@ Static-file mode is entered only when `/api/v1/info` is absent with a bare/HTML
 404. Problem responses, permission refusals, network failures and server errors
 do not trigger generated-file fallback.
 
-The local browser uses tokenless product mode. An optional server
-`SPACEWEAVE_API_TOKEN` protects product routes and generated files; the browser
-has no token login UI. Operator requests always require the independent
-`SPACEWEAVE_OPERATOR_TOKEN`. Credentials are environment-only and are not staff
-SSO. Remote consumers use the [SDK or REST CLI](../../docs/rest-apis.md), rather
+Every route and generated file needs a signed-in session or a token, unless
+an administrator has allowed anonymous viewing (see
+[Sign-in, roles and tokens](../../docs/identity.md)). Remote consumers use the [SDK or REST CLI](../../docs/rest-apis.md), rather
 than reading the output directory. The Docker image includes Node 22 for the
 shared plan validator.
 
@@ -291,11 +289,25 @@ are collapsed until needed.
 
 `admin.html` is where an administrator lays out the organisation's sites,
 buildings and floors and puts floor plans on the floors. It writes through the
-operator API, so it asks for `SPACEWEAVE_OPERATOR_TOKEN` and keeps it in
-`sessionStorage` (this tab only; **Lock** forgets it). Plans are listed and
-imported through the product API as on the main page. `js/admin/model.js` holds
-the state and the form checks (mirroring `internal/workplace/core`) and is
-tested in Node; `js/admin/main.js` is the DOM wiring.
+operator API, so it asks for a personal token of someone who may manage places
+and keeps it in `sessionStorage` (this tab only; **Lock** in the operator menu
+forgets it).
+
+- A sidebar holds the place tree, a place search (⌘K or Ctrl+K), Floor plans
+  and Organisation settings; each page has a header with breadcrumbs, its
+  actions and tabs.
+- **Overview** counts places and plans by status and lists what needs an
+  admin: floors with no current plan, plans on no floor, failed plans.
+- **Create site** is a step-by-step dialog (details, location, buildings,
+  summary). Buildings, floors and deletes use dialogs; a floor's **Add floor
+  plan** imports a file or uses a plan already imported.
+- **Floor plans** filters every plan by status and placement.
+
+Its look is in `admin.css`, built only from the theme tokens, so a brand's
+theme and dark mode apply to it as to the main page. `js/admin/model.js` holds
+the state, counts, filters and form checks (mirroring `internal/workplace/core`)
+and is tested in Node; `js/admin/main.js` is the DOM wiring and
+`js/admin/icons.js` its line icons.
 
 ## Theme and brand
 

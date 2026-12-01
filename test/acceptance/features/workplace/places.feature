@@ -1,12 +1,12 @@
 @workplace
 Feature: Places
-  An operator lays out the organisation's sites, buildings and floors and
+  An administrator lays out the organisation's sites, buildings and floors and
   puts floor plans on the floors. People browsing plans see each floor's
-  current plan once it is approved, and only the operator credential can
-  change the places.
+  current plan once it is approved, and only someone who may manage places
+  can change them.
 
   Background:
-    Given a running SpaceWeave server with separate product and operator credentials
+    Given a running SpaceWeave server
     And the remote CLI creates the site "HQ" with the building "Tower A" and the floor "Level 1"
 
   Scenario: An approved plan becomes the floor's current plan
@@ -33,6 +33,6 @@ Feature: Places
     When the remote CLI renames the site "HQ" to "Main office" as of version 1
     Then the CLI exits with a runtime failure and a 409 problem
 
-  Scenario: The product credential cannot change places
-    When a "product" client sends "DELETE" to "/operator/v1/sites/x?basedOn=1"
-    Then the response has HTTP status 401
+  Scenario: A viewer cannot change places
+    When a "viewer" client sends "DELETE" to "/operator/v1/sites/x?basedOn=1"
+    Then the response is a 403 problem "forbidden"

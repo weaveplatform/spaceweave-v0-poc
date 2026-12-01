@@ -35,15 +35,11 @@ func jsonReply(w http.ResponseWriter, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
-func TestUnitPublicOperationsAndCredentialIsolation(t *testing.T) {
+func TestUnitPublicOperationsSendTheToken(t *testing.T) {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			want := "Bearer product-secret"
-			if strings.HasPrefix(r.URL.Path, OperatorPrefix) {
-				want = "Bearer operator-secret"
-			}
-			if r.Header.Get("Authorization") != want {
+			if r.Header.Get("Authorization") != "Bearer swp_secret" {
 				t.Errorf("%s authorization=%q", r.URL.Path, r.Header.Get("Authorization"))
 			}
 			if r.Method != http.MethodGet && r.Header.Get(RequestHeader) != "1" {
@@ -145,7 +141,7 @@ func TestUnitPublicOperationsAndCredentialIsolation(t *testing.T) {
 		OperatorPrefix+"/runtime",
 		func(w http.ResponseWriter, _ *http.Request) { jsonReply(w, map[string]any{"workers": 2}) },
 	)
-	c := clientFor(t, router, WithToken("product-secret"), WithOperatorToken("operator-secret"))
+	c := clientFor(t, router, WithToken("swp_secret"))
 	ctx := t.Context()
 	limit := 7
 	page, err := c.ListFloorplans(ctx, &api.ListFloorplansParams{Limit: &limit})
@@ -541,11 +537,11 @@ func TestUnitClientConfigurationAndScope(t *testing.T) {
 	router := chi.NewRouter()
 	router.Get(APIPrefix+"/info", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "" {
-			t.Error("credential from other namespace was retained")
+			t.Error("a caller's own credential was sent")
 		}
 		jsonReply(w, map[string]any{})
 	})
-	c := clientFor(t, router, WithOperatorToken("operator-only"))
+	c := clientFor(t, router)
 	resp, err := c.API.GetInfo(t.Context(), func(_ context.Context, r *http.Request) error {
 		r.Header.Set("Authorization", "Bearer inappropriate")
 		return nil

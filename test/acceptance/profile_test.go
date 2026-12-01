@@ -34,7 +34,7 @@ func (v *serving) call(t *testing.T, method, path, body string, out any) int {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(server.RequestHeader, "1")
-	res, err := http.DefaultClient.Do(req)
+	res, err := http.DefaultClient.Do(authorized(req, v.token))
 	if err != nil {
 		t.Fatal(err)
 	}

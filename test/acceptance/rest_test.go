@@ -10,7 +10,7 @@ import (
 
 func control(
 	t *testing.T,
-	endpoint, product, operator string,
+	endpoint, token string,
 	args ...string,
 ) ([]byte, string, int) {
 	t.Helper()
@@ -18,8 +18,9 @@ func control(
 	cmd.Env = append(
 		os.Environ(),
 		"GOCOVERDIR="+coverDir,
-		"SPACEWEAVECTL_TOKEN="+product,
-		"SPACEWEAVECTL_OPERATOR_TOKEN="+operator,
+		"SPACEWEAVECTL_TOKEN="+token,
+		// So a developer's own saved token is never read.
+		"XDG_CONFIG_HOME="+os.DevNull,
 	)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

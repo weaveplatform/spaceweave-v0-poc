@@ -11,13 +11,16 @@ exclude:
     # Binary entry points: thin shims over internal/.
     - ^cmd/
     # Generated transport is checked by contract/generation and HTTP acceptance tests.
-    - ^internal/transport/gen/
+    - ^internal/platform/gen/
     - ^pkg/client/
     # Thin generator executable entrypoints; their logic lives in tested devtools.
     - ^tools/
     # The blob contract suite: its uncovered branches are t.Fatal paths taken
     # only when a backend breaks the contract.
     - ^internal/platform/blob/blobtest/
+    # The database test helper: its uncovered branches are t.Fatal paths
+    # taken only when the test server can't create or drop a database.
+    - ^internal/platform/sqldb/sqldbtest/
     # Skips container tests where Docker cannot run Linux containers; its
     # uncovered branches are the skip and start-failure paths of other hosts.
     - ^pkg/containertest/

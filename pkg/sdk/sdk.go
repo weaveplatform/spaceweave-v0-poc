@@ -29,15 +29,15 @@ var (
 	ErrPagination = errors.New("server repeated a pagination cursor")
 )
 
-// Client exposes generated wire clients and convenience methods. Product and
-// operator credentials are separate even when both APIs share one listener.
+// Client exposes generated wire clients and convenience methods. One token
+// serves both APIs: what it may do is decided by the capabilities of the
+// person or application it belongs to.
 type Client struct {
 	API      *api.ClientWithResponses
 	Operator *operator.ClientWithResponses
 	base     *url.URL
 	http     *http.Client
 	token    string
-	operator string
 	retry    Retry
 }
 
@@ -48,11 +48,9 @@ type Option func(*Client)
 // Redirects remain confined to the selected API's origin and namespace.
 func WithHTTPClient(client *http.Client) Option { return func(c *Client) { c.http = client } }
 
-// WithToken sets the product API credential, never the operator credential.
+// WithToken sets the personal (swp_…) or application (swa_…) token sent
+// to both APIs.
 func WithToken(token string) Option { return func(c *Client) { c.token = token } }
-
-// WithOperatorToken sets the independent operator API credential.
-func WithOperatorToken(token string) Option { return func(c *Client) { c.operator = token } }
 
 // WithRetry configures bounded GET retries. Writes are never retried.
 func WithRetry(retry Retry) Option { return func(c *Client) { c.retry = retry } }
@@ -79,7 +77,7 @@ func New(baseURL string, options ...Option) (*Client, error) {
 		return nil, fmt.Errorf("construct product client: %w", err)
 	}
 	c.Operator, err = operator.NewClientWithResponses(base.String()+OperatorPrefix,
-		operator.WithHTTPClient(c.transport(OperatorPrefix, c.operator)))
+		operator.WithHTTPClient(c.transport(OperatorPrefix, c.token)))
 	if err != nil {
 		return nil, fmt.Errorf("construct operator client: %w", err)
 	}
@@ -128,8 +126,8 @@ func (t transport) Do(req *http.Request) (*http.Response, error) {
 		return nil, ErrScope
 	}
 	req = req.Clone(req.Context())
-	// A caller-supplied generated-client editor cannot accidentally use an
-	// operator token on a product request, or vice versa.
+	// A caller-supplied generated-client editor cannot send a credential
+	// other than the client's own.
 	req.Header.Del("Authorization")
 	if t.token != "" {
 		req.Header.Set("Authorization", "Bearer "+t.token)

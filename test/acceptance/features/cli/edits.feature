@@ -5,7 +5,7 @@ Feature: Layout edits
   floorplan's model, approves it, and keeps the model as traced.
 
   Scenario: Save, then publish, an edited layout
-    Given a running SpaceWeave server with separate product and operator credentials
+    Given a running SpaceWeave server
     When the remote CLI uploads an office drawing
     Then the drawing reaches draft processing state
     When the remote CLI saves the layout with a tree added
@@ -15,7 +15,7 @@ Feature: Layout edits
     And the model has the tree and the traced model does not
 
   Scenario: A layout that cannot apply is refused
-    Given a running SpaceWeave server with separate product and operator credentials
+    Given a running SpaceWeave server
     When the remote CLI uploads an office drawing
     Then the drawing reaches draft processing state
     When the remote CLI saves the layout with a tree outside the floor

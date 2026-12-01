@@ -20,11 +20,6 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/dxf/dxftest"
 )
 
-const (
-	featureProductToken  = "product-test-credential"
-	featureOperatorToken = "operator-test-credential"
-)
-
 //go:embed features/*/*.feature
 var acceptanceFeatures embed.FS
 
@@ -43,6 +38,14 @@ type featureWorld struct {
 	lastVersion string
 	// places are the ids of the sites, buildings and floors made, by name.
 	places map[string]string
+	// tokens are personal tokens and sessions are session cookies, by the
+	// role of the person they belong to; the first administrator's token is
+	// "administrator".
+	tokens, sessions map[string]string
+	// revoked is a token that has been revoked.
+	revoked string
+	// stopped is the output of a server that refused to start.
+	refused string
 }
 
 func TestAccFeatures(t *testing.T) {
@@ -67,11 +70,8 @@ func TestAccFeatures(t *testing.T) {
 					return ctx, nil
 				},
 			)
-			sc.Step(
-				`^a running SpaceWeave server with separate product and operator credentials$`,
-				func() { world.start(true) },
-			)
-			sc.Step(`^a running SpaceWeave server in local mode$`, func() { world.start(false) })
+			sc.Step(`^a running SpaceWeave server$`, func() { world.start() })
+			identitySteps(sc, func() *featureWorld { return world })
 			sc.Step(
 				`^an? "([^"]+)" client sends "([^"]+)" to "([^"]+)"$`,
 				func(credential, method, path string) error {
@@ -87,7 +87,7 @@ func TestAccFeatures(t *testing.T) {
 			sc.Step(
 				`^a client sends guarded JSON '([^']*)' to "([^"]+)"$`,
 				func(body, path string) error {
-					return world.request("anonymous", http.MethodPost, path, body, true)
+					return world.request("administrator", http.MethodPost, path, body, true)
 				},
 			)
 			sc.Step(
@@ -159,20 +159,16 @@ func TestAccFeatures(t *testing.T) {
 				func(count int) error { return world.approvedCount(count) },
 			)
 			sc.Step(`^server logs contain no credentials$`, func() error {
-				if strings.Contains(world.server.log.String(), "test-credential") {
-					return fmt.Errorf("credential leaked in server logs")
+				log := world.server.log.String()
+				for _, secret := range append(mapValues(world.tokens), adminPassword, setupCode) {
+					if strings.Contains(log, secret) {
+						return fmt.Errorf("credential leaked in server logs")
+					}
 				}
 				return nil
 			})
-			sc.Step(`^the remote CLI uses a product credential for operator runtime$`, func() {
-				_, world.cliError, world.cliCode = control(
-					t,
-					world.server.base,
-					featureProductToken,
-					featureProductToken,
-					"operator",
-					"runtime",
-				)
+			sc.Step(`^the remote CLI uses a viewer's token for operator runtime$`, func() {
+				_, world.cliError, world.cliCode = control(t, world.server.base, world.token("viewer"), "operator", "runtime")
 			})
 			sc.Step(`^the CLI exits with a runtime failure and a (\d+) problem$`, func(status string) error {
 				if world.cliCode != 1 || !strings.Contains(world.cliError, status) {
@@ -194,7 +190,7 @@ func TestAccFeatures(t *testing.T) {
 				return err
 			})
 			sc.Step(`^the floorplan can no longer be read$`, func() error {
-				_, stderr, code := control(t, world.server.base, featureProductToken, featureOperatorToken, "floorplans", "get", world.id)
+				_, stderr, code := control(t, world.server.base, world.token("administrator"), "floorplans", "get", world.id)
 				if code != 1 || !strings.Contains(stderr, "404") {
 					return fmt.Errorf("get after delete: exit %d %s", code, stderr)
 				}
@@ -216,16 +212,49 @@ func TestAccFeatures(t *testing.T) {
 	}
 }
 
-func (w *featureWorld) start(protected bool) {
-	s := newAutoSite(w.t)
-	if protected {
-		s.env = append(
-			s.env,
-			"SPACEWEAVE_API_TOKEN="+featureProductToken,
-			"SPACEWEAVE_OPERATOR_TOKEN="+featureOperatorToken,
-		)
+func (w *featureWorld) start() { w.started(serve(w.t, newAutoSite(w.t))) }
+
+// started notes a server, and its first administrator's token when someone
+// has set it up.
+func (w *featureWorld) started(v *serving) {
+	w.server = v
+	w.tokens, w.sessions = map[string]string{}, map[string]string{}
+	if v.token != "" {
+		w.tokens["administrator"] = v.token
 	}
-	w.server = serve(w.t, s)
+}
+
+// session is a session cookie of a person with role, invited by the
+// administrator the first time it is asked for.
+func (w *featureWorld) session(role string) string {
+	if c, ok := w.sessions[role]; ok {
+		return c
+	}
+	w.sessions[role] = invite(w.t, w.server.base, w.tokens["administrator"], role+"@example.test", role)
+	return w.sessions[role]
+}
+
+// token is a personal token of a person with role. A viewer may not have
+// personal tokens, so a viewer's is an application token that may only
+// view, which is what a viewer may do.
+func (w *featureWorld) token(role string) string {
+	if t, ok := w.tokens[role]; ok {
+		return t
+	}
+	if role == "viewer" {
+		w.tokens[role] = applicationToken(w.t, w.server.base, w.tokens["administrator"], "plans.view")
+	} else {
+		w.tokens[role] = personalToken(w.t, w.server.base, w.session(role), role)
+	}
+	return w.tokens[role]
+}
+
+func mapValues(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for _, v := range m {
+		out = append(out, v)
+	}
+	return out
 }
 
 func (w *featureWorld) request(credential, method, path, body string, guarded bool) error {
@@ -238,14 +267,14 @@ func (w *featureWorld) request(credential, method, path, body string, guarded bo
 	if err != nil {
 		return fmt.Errorf("create request: %w", err)
 	}
-	switch credential {
-	case "product":
-		req.Header.Set("Authorization", "Bearer "+featureProductToken)
-	case "operator":
-		req.Header.Set("Authorization", "Bearer "+featureOperatorToken)
-	case "anonymous":
+	switch role, viaSession := strings.CutSuffix(credential, " session"); {
+	case credential == "anonymous":
+	case credential == "revoked":
+		req.Header.Set("Authorization", "Bearer "+w.revoked)
+	case viaSession:
+		req.Header.Set("Cookie", w.session(role))
 	default:
-		return fmt.Errorf("unknown credential %q", credential)
+		req.Header.Set("Authorization", "Bearer "+w.token(credential))
 	}
 	if guarded {
 		req.Header.Set("X-Spaceweave", "1")
@@ -330,12 +359,7 @@ func (w *featureWorld) storage(operator bool) error {
 }
 
 func (w *featureWorld) cli(args ...string) ([]byte, error) {
-	out, stderr, code := control(
-		w.t,
-		w.server.base,
-		featureProductToken,
-		featureOperatorToken,
-		args...)
+	out, stderr, code := control(w.t, w.server.base, w.token("administrator"), args...)
 	if code != 0 {
 		return nil, fmt.Errorf("CLI %v exit %d: %s %s", args, code, out, stderr)
 	}

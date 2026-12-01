@@ -1,11 +1,11 @@
 @product
 Feature: Product request contracts
   Malformed requests and unsupported operations return machine-readable problem
-  details. Mutation requests must carry the local browser mutation guard.
+  details. Mutation requests must carry the X-Spaceweave header.
 
   Scenario Outline: Router and parameter failures use problem details
-    Given a running SpaceWeave server in local mode
-    When an anonymous client sends "<method>" to "<path>"
+    Given a running SpaceWeave server
+    When an "administrator" client sends "<method>" to "<path>"
     Then the response is a <status> problem "<problem>"
 
     Examples:
@@ -16,12 +16,12 @@ Feature: Product request contracts
       | GET    | /api/v1/floorplans?limit=x | 400    | invalid-request    |
 
   Scenario: A mutation without the required guard is rejected
-    Given a running SpaceWeave server in local mode
-    When an anonymous client sends "POST" to "/api/v1/floorplans"
+    Given a running SpaceWeave server
+    When an "administrator" client sends "POST" to "/api/v1/floorplans"
     Then the response is a 400 problem "invalid-request"
 
   Scenario Outline: JSON property names must match the contract exactly
-    Given a running SpaceWeave server in local mode
+    Given a running SpaceWeave server
     When a client sends guarded JSON '<body>' to "/api/v1/floorplans/missing/reject"
     Then the response is a 400 problem "invalid-request"
 

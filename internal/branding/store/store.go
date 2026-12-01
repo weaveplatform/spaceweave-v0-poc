@@ -277,7 +277,7 @@ func Upload(ctx context.Context, blobs blob.Store, r io.Reader) (api.Logo, error
 	}
 	kind := core.Sniff(data[:min(len(data), 4096)])
 	if kind == "" {
-		return api.Logo{}, &api.InvalidError{Problems: []string{"a logo must be a PNG, WebP, ICO or SVG image"}}
+		return api.Logo{}, &api.InvalidError{Kind: api.ErrInvalid, Problems: []string{"a logo must be a PNG, WebP, ICO or SVG image"}}
 	}
 	up, err := blobs.BeginUpload(ctx)
 	if err != nil {

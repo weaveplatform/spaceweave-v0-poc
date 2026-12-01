@@ -221,7 +221,7 @@ func describe(k Kind) string {
 // Validate is Check as an error: nil, or an *api.InvalidError.
 func Validate(b api.Brand) error {
 	if problems := Check(b); len(problems) > 0 {
-		return &api.InvalidError{Problems: problems}
+		return &api.InvalidError{Kind: api.ErrInvalid, Problems: problems}
 	}
 	return nil
 }

@@ -5,7 +5,7 @@ import (
 	"net/http"
 
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
-	transport "github.com/weaveplatform/spaceweave/internal/transport/gen/api"
+	transport "github.com/weaveplatform/spaceweave/internal/platform/gen/api"
 	wpapi "github.com/weaveplatform/spaceweave/internal/workplace/api"
 )
 
