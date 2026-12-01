@@ -166,7 +166,7 @@ func TestUnitValidate(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if len(Env) != 11+22 { // 22 blob variables, checked in TestUnitBlobEnvironment
+	if len(Env) != 12+22 { // 22 blob variables, checked in TestUnitBlobEnvironment
 		t.Fatal("Env documents every variable applyEnv reads")
 	}
 }
@@ -206,6 +206,18 @@ func TestUnitDatabase(t *testing.T) {
 		env(map[string]string{"SPACEWEAVE_DATABASE_URL": "postgres://sw:hunter2@db/sw"}))
 	if err != nil || c.DatabaseURL() != "postgres://sw:hunter2@db/sw" {
 		t.Fatalf("environment url: %q %v", c.DatabaseURL(), err)
+	}
+	c, err = Load(write("database:\n  identityUrl: postgres://id@db/sw?search_path=identity\n"), true, env(nil))
+	if err != nil || c.DatabaseURLFor("identity") != "postgres://id@db/sw?search_path=identity" ||
+		c.DatabaseURLFor("workplace") != c.DatabaseURL() {
+		t.Fatalf("identity url: %q %v", c.DatabaseURLFor("identity"), err)
+	}
+	if c := Default(); c.DatabaseURLFor("identity") != c.DatabaseURL() {
+		t.Fatal("identity shares the database by default")
+	}
+	_, err = Load(write("database:\n  identityUrl: postgres://id:pw@db/sw\n"), true, env(nil))
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "database.identityUrl must not hold a password") {
+		t.Fatalf("identity password in the file: %v", err)
 	}
 	for _, bad := range []string{"mysql://db/sw", "sqlite:", "db.sqlite"} {
 		c := Default()

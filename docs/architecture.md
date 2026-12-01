@@ -40,8 +40,14 @@ internal/
 │       ├── inbox/               local input watcher
 │       ├── localimport/catalog/ file-backed catalogue and output directory
 │       └── fakeclaude/          test provider for the optional tracer
-├── gateway/                    portal hosting and read-only operator diagnostics
-├── platform/                   build metadata and shared HTTP/auth/problem conventions
+├── identity/
+│   ├── api/                     principal, people, roles, tokens and the Service/Admin ports
+│   ├── core/                    password, session, token and role rules
+│   ├── store/                   SQL tables and their migrations
+│   └── adapters/                Argon2id passwords and the authentication middleware
+├── gateway/                    portal hosting and the operator API
+├── kernel/                     value types every module shares: error kinds, the principal, slugs
+├── platform/                   build metadata and shared HTTP/problem conventions
 │   └── sqldb/                   PostgreSQL or SQLite pool, context transactions, per-module migrations
 └── layout/                      dependency and ownership import checks
 ```
@@ -61,7 +67,13 @@ internal/
   server. Each module embeds its own numbered migrations for both engines;
   `serve` and `spaceweave migrate up` apply them, recorded per module in
   `schema_migrations`.
-- Staff identity, office-scoped authorisation, booking, cloud durability,
+- [Identity](identity.md) signs people in with sessions and tools with issued
+  tokens, decides each request's principal and enforces one access policy in
+  front of every route and file ([ADR 0038](adr/0038-sign-people-in-with-sessions-and-tools-with-issued-tokens.md)).
+- [`kernel`](../internal/kernel/doc.go) holds the value types modules share:
+  error kinds that every HTTP surface answers the same way, the principal and
+  its capabilities, slugs and page sizes. It imports only the standard library.
+- Single sign-on, SCIM, office-scoped authorisation, booking, cloud durability,
   distributed jobs and React portals remain future implementation work.
 - Chi, Cobra, strict YAML, CLI flags, HTTP paths, catalogue/artifact shapes and
   correctness gates remain in force. See [CLAUDE.md](../CLAUDE.md).

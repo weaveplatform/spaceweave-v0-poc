@@ -4,7 +4,7 @@ Feature: Remote floorplan review
   server's local catalogue. Operator diagnostics use the separate operator API.
 
   Scenario: Import, inspect and approve a floorplan through the remote CLI
-    Given a running SpaceWeave server with separate product and operator credentials
+    Given a running SpaceWeave server
     When the remote CLI uploads an office drawing
     Then the drawing reaches draft processing state
     And the remote CLI lists the imported floorplan
@@ -15,7 +15,7 @@ Feature: Remote floorplan review
     And server logs contain no credentials
 
   Scenario: Delete an approved floorplan through the remote CLI
-    Given a running SpaceWeave server with separate product and operator credentials
+    Given a running SpaceWeave server
     When the remote CLI uploads an office drawing
     Then the drawing reaches draft processing state
     When the remote CLI approves the floorplan

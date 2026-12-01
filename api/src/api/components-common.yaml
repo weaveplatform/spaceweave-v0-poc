@@ -1,7 +1,7 @@
 components:
   parameters:
     LocalMutationGuard:
-      description: Local browser mutation guard. This is not an identity credential; bearer authentication, when configured, is also required.
+      description: "Must be 1 on every write. A signed-in browser's write is refused without it, which stops other sites' pages making changes with its cookie. It is not a credential."
       in: header
       name: X-Spaceweave
       required: true
@@ -443,5 +443,11 @@ components:
       type: object
   securitySchemes:
     bearerAuth:
+      description: A personal (swp_…) or application (swa_…) token.
       scheme: bearer
       type: http
+    sessionCookie:
+      description: The browser's session, set by signing in. On HTTPS the cookie is __Host-spaceweave_session.
+      in: cookie
+      name: spaceweave_session
+      type: apiKey

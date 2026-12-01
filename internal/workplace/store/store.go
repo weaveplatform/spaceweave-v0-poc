@@ -52,7 +52,7 @@ type file struct {
 // organisation until an operator renames it; it must be valid.
 func New(dir string, org api.OrganisationInput) (*Store, error) {
 	if p := core.CheckOrganisation(org); len(p) > 0 {
-		return nil, fmt.Errorf("organisation: %w", &api.InvalidError{Problems: p})
+		return nil, fmt.Errorf("organisation: %w", &api.InvalidError{Kind: api.ErrInvalid, Problems: p})
 	}
 	return &Store{path: filepath.Join(dir, File), org: org, now: time.Now}, nil
 }
@@ -397,7 +397,7 @@ func invalid(problems []string) error {
 	if len(problems) == 0 {
 		return nil
 	}
-	return &api.InvalidError{Problems: problems}
+	return &api.InvalidError{Kind: api.ErrInvalid, Problems: problems}
 }
 
 func inUse(format string, args ...any) error {

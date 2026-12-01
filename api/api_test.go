@@ -50,8 +50,9 @@ func TestUnitCommittedContracts(t *testing.T) {
 						t.Fatalf("missing problem responses: %s", path)
 					}
 					// The operator API reads diagnostics and administers the
-					// installation (the brand and the places plans belong
-					// to); it never changes a floorplan itself.
+					// installation (the brand, the places plans belong to,
+					// and who may sign in); it never changes a floorplan
+					// itself.
 					if tc.name == "operator" && method != "GET" && !slices.ContainsFunc(operatorWrites, func(p string) bool {
 						return path == p || strings.HasPrefix(path, p+"/")
 					}) {
@@ -64,6 +65,10 @@ func TestUnitCommittedContracts(t *testing.T) {
 				"getOperatorPlaces", "updateOrganisation", "createSite", "updateSite", "deleteSite",
 				"createBuilding", "updateBuilding", "deleteBuilding", "createFloor", "updateFloor", "deleteFloor",
 				"assignFloorPlan", "unassignFloorPlan",
+				"listUsers", "inviteUser", "getUser", "updateUser", "resetUserPassword",
+				"listRoles", "createRole", "updateRole", "deleteRole",
+				"getAccessSettings", "updateAccessSettings",
+				"listApplicationTokens", "createApplicationToken", "revokeApplicationToken", "getAudit",
 			}
 			if tc.name == "operator" && len(seen) != len(operatorOps) {
 				t.Fatalf("operator API has operations beyond diagnostics and administration: %v", seen)
@@ -78,7 +83,10 @@ func TestUnitCommittedContracts(t *testing.T) {
 }
 
 // operatorWrites are the path prefixes operator writes may use.
-var operatorWrites = []string{"/branding", "/organisation", "/sites", "/buildings", "/floors"}
+var operatorWrites = []string{
+	"/branding", "/organisation", "/sites", "/buildings", "/floors",
+	"/users", "/roles", "/access-settings", "/application-tokens",
+}
 
 func TestUnitProductMutationHeaderIsPartOfContract(t *testing.T) {
 	doc, err := openapi3.NewLoader().LoadFromData(api.Product)
@@ -87,7 +95,7 @@ func TestUnitProductMutationHeaderIsPartOfContract(t *testing.T) {
 	}
 	for path, item := range doc.Paths.Map() {
 		for method, op := range item.Operations() {
-			if method != "POST" && method != "PUT" && method != "DELETE" {
+			if method != "POST" && method != "PUT" && method != "PATCH" && method != "DELETE" {
 				continue
 			}
 			found := false

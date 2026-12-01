@@ -261,29 +261,9 @@ func as[T any](v any) (T, error) {
 
 // placeFailure says what went wrong in the operator's terms.
 func placeFailure(err error) error {
-	var invalid *wp.InvalidError
-	var conflict *wp.ConflictError
-	switch {
-	case errors.As(err, &invalid):
-		problems := invalid.Problems
-		if len(problems) > maxProblems {
-			problems = append(problems[:maxProblems:maxProblems], fmt.Sprintf("and %d more", len(invalid.Problems)-maxProblems))
-		}
-		return &httpkit.Error{Status: http.StatusUnprocessableEntity, Slug: "invalid-input", Detail: strings.Join(problems, "; ")}
-	case errors.As(err, &conflict):
-		return &httpkit.Error{Status: http.StatusConflict, Slug: "state-conflict", Detail: upper(conflict.Detail) + "."}
-	case errors.Is(err, wp.ErrStale):
-		return &httpkit.Error{
-			Status: http.StatusConflict, Slug: "state-conflict",
-			Detail: "It has changed since it was read. Reload it and make the change again.",
-		}
-	case errors.Is(err, wp.ErrNotFound):
-		return &httpkit.Error{Status: http.StatusNotFound, Slug: "not-found", Detail: "There is no such place."}
-	}
-	return &httpkit.Error{
-		Status: http.StatusServiceUnavailable, Slug: "temporarily-unavailable",
-		Detail: "The places are temporarily unavailable.",
-	}
+	return httpkit.Failure(err, httpkit.Words{ //nolint:wrapcheck // the public problem itself
+		NotFound: "There is no such place.", Unavailable: "The places are temporarily unavailable.",
+	})
 }
 
 func upper(s string) string {

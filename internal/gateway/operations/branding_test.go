@@ -42,7 +42,7 @@ func newBrandServer(t *testing.T, editable bool) *brandServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &brandServer{t: t, s: &Server{Token: "operator-secret", Branding: b}, schema: doc.Components.Schemas["Branding"]}
+	return &brandServer{t: t, s: &Server{Branding: b}, schema: doc.Components.Schemas["Branding"]}
 }
 
 // do sends a request and, on success, checks the reply against the
@@ -150,14 +150,6 @@ func TestUnitOperatorBrandingFrozenAndAbsent(t *testing.T) {
 			t.Errorf("%s without branding: %d", m, code)
 		}
 	}
-	// The product token never reaches the branding routes.
-	req := httptest.NewRequest(http.MethodPut, "/operator/v1/branding", strings.NewReader(`{}`))
-	req.Header.Set("Authorization", "Bearer product-secret")
-	w := httptest.NewRecorder()
-	b.s.Handler().ServeHTTP(w, req)
-	if w.Code != 401 {
-		t.Errorf("product token: %d", w.Code)
-	}
 }
 
 func TestUnitBrandFailure(t *testing.T) {
@@ -166,7 +158,7 @@ func TestUnitBrandFailure(t *testing.T) {
 		many[i] = "p"
 	}
 	for err, want := range map[error]string{
-		&brandapi.InvalidError{Problems: many}:          "and 5 more",
+		&brandapi.InvalidError{Kind: brandapi.ErrInvalid, Problems: many}: "and 5 more",
 		brandapi.ErrNotFound:                            "no such logo",
 		errors.New("/private/disk: input/output error"): "temporarily unavailable",
 	} {

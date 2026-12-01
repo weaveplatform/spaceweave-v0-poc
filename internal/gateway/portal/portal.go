@@ -27,6 +27,11 @@ func Handler(
 ) http.Handler {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler { return allowHost(hosts, next) }, noStore)
+	// Health needs no credentials, so a container's check doesn't hold one.
+	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":"ok"}` + "\n"))
+	})
 	r.Handle("/api", api)
 	r.Handle("/api/*", api)
 	r.Handle("/operator/*", api)

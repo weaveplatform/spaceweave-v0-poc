@@ -41,10 +41,10 @@ func brandingSteps(sc *godog.ScenarioContext, world func() *featureWorld) {
 	sc.Step(`^the response body contains "([^"]+)"$`, contains)
 	sc.Step(`^the response body contains '([^']+)'$`, contains)
 	sc.Step(`^the page loads the brand's full logo$`, func() error { return world().fullLogo() })
-	sc.Step(`^an "operator" client saves the brand '([^']*)'$`, func(brand string) error {
+	sc.Step(`^an "administrator" client saves the brand '([^']*)'$`, func(brand string) error {
 		return world().saveBrand(brand, false)
 	})
-	sc.Step(`^an "operator" client saves the brand '([^']*)' against the version before$`, func(brand string) error {
+	sc.Step(`^an "administrator" client saves the brand '([^']*)' against the version before$`, func(brand string) error {
 		return world().saveBrand(brand, true)
 	})
 }
@@ -73,8 +73,7 @@ func (w *featureWorld) startBranded() error {
 	if err != nil {
 		return fmt.Errorf("write config: %w", err)
 	}
-	s.env = append(s.env, "SPACEWEAVE_API_TOKEN="+featureProductToken, "SPACEWEAVE_OPERATOR_TOKEN="+featureOperatorToken)
-	w.server = serve(w.t, s)
+	w.started(serve(w.t, s))
 	return nil
 }
 
@@ -107,7 +106,7 @@ func (w *featureWorld) brandIs(name, source string) error {
 }
 
 func (w *featureWorld) fullLogo() error {
-	if err := w.request("product", http.MethodGet, "/api/v1/branding", "", false); err != nil {
+	if err := w.request("viewer", http.MethodGet, "/api/v1/branding", "", false); err != nil {
 		return err
 	}
 	b, err := w.brand()
@@ -118,7 +117,7 @@ func (w *featureWorld) fullLogo() error {
 	if !ok {
 		return fmt.Errorf("no full logo: %s", w.body)
 	}
-	return w.request("product", http.MethodGet, logo.URL, "", false)
+	return w.request("viewer", http.MethodGet, logo.URL, "", false)
 }
 
 // saveBrand saves brand against the current version, or against the one
@@ -126,7 +125,7 @@ func (w *featureWorld) fullLogo() error {
 func (w *featureWorld) saveBrand(brand string, stale bool) error {
 	version := w.lastVersion
 	if !stale {
-		if err := w.request("operator", http.MethodGet, "/operator/v1/branding", "", false); err != nil {
+		if err := w.request("administrator", http.MethodGet, "/operator/v1/branding", "", false); err != nil {
 			return err
 		}
 		b, err := w.brand()
@@ -136,5 +135,5 @@ func (w *featureWorld) saveBrand(brand string, stale bool) error {
 		version, w.lastVersion = b.Version, b.Version
 	}
 	body := fmt.Sprintf(`{"basedOn":%q,"brand":%s}`, version, brand)
-	return w.request("operator", http.MethodPut, "/operator/v1/branding", body, true)
+	return w.request("administrator", http.MethodPut, "/operator/v1/branding", body, true)
 }

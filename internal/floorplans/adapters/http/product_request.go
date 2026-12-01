@@ -87,16 +87,35 @@ func (s *Server) validateProductRequest(w http.ResponseWriter, r *http.Request) 
 	return validateProductJSON(w, r)
 }
 
+// maxIdentityBody bounds a sign-in, setup or token request, whose fields
+// are all short.
+const maxIdentityBody = 8 << 10
+
+// identityBodies are the JSON bodies of the sign-in and token routes, by
+// path under the product prefix.
+var identityBodies = map[string]struct {
+	schema string
+	target func() any
+}{
+	"/setup":              {"SetupRequest", func() any { return &transport.SetupRequest{} }},
+	"/session":            {"SignInRequest", func() any { return &transport.SignInRequest{} }},
+	"/invitations/accept": {"AcceptRequest", func() any { return &transport.AcceptRequest{} }},
+	"/me/tokens":          {"PersonalTokenRequest", func() any { return &transport.PersonalTokenRequest{} }},
+}
+
 func validateProductJSON(w http.ResponseWriter, r *http.Request) productResponse {
 	editBody := strings.HasSuffix(r.URL.Path, "/edit") || strings.HasSuffix(r.URL.Path, "/edit/publish")
 	profileBody := r.Method == http.MethodPut && !editBody
 	schema := "ReviewRequest"
 	limit := int64(4*maxNote + 1024)
-	switch {
+	var target any = &transport.ReviewRequest{}
+	switch identity, ok := identityBodies[strings.TrimPrefix(r.URL.Path, productPrefix)]; {
+	case ok:
+		schema, limit, target = identity.schema, maxIdentityBody, identity.target()
 	case editBody:
-		schema, limit = "EditRequest", maxEditBody
+		schema, limit, target = "EditRequest", maxEditBody, &transport.EditRequest{}
 	case profileBody:
-		schema, limit = "LayerProfile", maxProfile
+		schema, limit, target = "LayerProfile", maxProfile, &transport.LayerProfile{}
 	}
 	body := http.MaxBytesReader(w, r.Body, limit)
 	defer body.Close() //nolint:errcheck // the bounded request has been consumed
@@ -123,12 +142,7 @@ func validateProductJSON(w http.ResponseWriter, r *http.Request) productResponse
 			"The body must be one JSON object with non-null fields.",
 		)
 	}
-	var target any = &transport.ReviewRequest{}
-	if editBody {
-		target = &transport.EditRequest{}
-	}
-	if profileBody {
-		target = &transport.LayerProfile{}
+	if _, ok := target.(*transport.LayerProfile); ok {
 		if _, ok := shape["rules"]; !ok || !validProfileRules(shape["rules"]) {
 			return productProblem(
 				http.StatusBadRequest,

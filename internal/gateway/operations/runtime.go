@@ -10,6 +10,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
+	idapi "github.com/weaveplatform/spaceweave/internal/identity/api"
 	"github.com/weaveplatform/spaceweave/internal/platform/httpkit"
 	operator "github.com/weaveplatform/spaceweave/internal/transport/gen/operator"
 )
@@ -19,9 +20,9 @@ type Plans interface{ List() ([]api.Entry, error) }
 
 // Server reads platform state without acquiring business mutation authority.
 type Server struct {
-	Plans                  Plans
-	Version, Tracer, Token string
-	Workers                int
+	Plans           Plans
+	Version, Tracer string
+	Workers         int
 	// Storage is the blob store, as start-up found it.
 	Storage operator.Storage
 	// Branding is the brand operators may change; the branding routes
@@ -30,14 +31,18 @@ type Server struct {
 	// Workplace is the organisation and its places; the place routes
 	// answer 404 without it.
 	Workplace Workplace
+	// Identity is people, roles, tokens and sign-in settings; those routes
+	// answer 404 without it.
+	Identity idapi.Admin
 }
 
 var _ operator.StrictServerInterface = (*Server)(nil)
 
-// Handler requires the installation's separate operator credential.
+// Handler serves the operator API. Who may call each route is decided
+// before it, by the identity middleware the application mounts it behind.
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
-	r.Use(httpkit.Bearer(s.Token, true, "spaceweave-operator"), strictJSON)
+	r.Use(strictJSON)
 	strict := operator.NewStrictHandlerWithOptions(
 		s,
 		nil,

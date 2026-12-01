@@ -43,6 +43,19 @@ A configurable, named set of capabilities.
 **Role assignment**:
 A grant of a role to a person or application within a defined scope.
 
+**Personal token**:
+A secret a person issues for their own tools, which acts as that person with
+their current roles.
+
+**Application token**:
+A secret an administrator issues for an integration, which acts as itself
+with the capabilities chosen for it.
+_Avoid_: API key, service account
+
+**Setup code**:
+The one-time code a new installation is claimed with to create its first
+administrator.
+
 **Organisation-wide administrative capability**:
 Explicit authority to manage settings affecting the whole organisation, such as
 global policies, identity mappings and integrations, beyond office administration.

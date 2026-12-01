@@ -97,3 +97,39 @@ func (p productResponse) VisitGetBrandingAssetResponse(w http.ResponseWriter) er
 func (p productResponse) VisitGetPlacesResponse(w http.ResponseWriter) error {
 	return p.write(w)
 }
+
+func (p productResponse) VisitGetSetupResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}
+
+func (p productResponse) VisitSetUpResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}
+
+func (p productResponse) VisitSignInResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}
+
+func (p productResponse) VisitSignOutResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}
+
+func (p productResponse) VisitAcceptInvitationResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}
+
+func (p productResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}
+
+func (p productResponse) VisitListMyTokensResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}
+
+func (p productResponse) VisitCreateMyTokenResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}
+
+func (p productResponse) VisitRevokeMyTokenResponse(w http.ResponseWriter) error {
+	return p.write(w)
+}

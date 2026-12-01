@@ -28,7 +28,7 @@ func TestUnitMigrateUpAndStatus(t *testing.T) {
 		t.Fatalf("status before: %d %q %s", code, out, e.stderr)
 	}
 	code, out = run("migrate", "up")
-	want := "up to date: sqlite " + filepath.Join(e.dir, "generated", ".spaceweave.db")
+	want := "up to date: things in sqlite " + filepath.Join(e.dir, "generated", ".spaceweave.db")
 	if code != 0 || !strings.Contains(out, want) || !strings.Contains(e.stderr.String(), "migrated module=things") {
 		t.Fatalf("up: %d %q %s", code, out, e.stderr)
 	}

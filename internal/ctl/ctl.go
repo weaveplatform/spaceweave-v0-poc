@@ -54,8 +54,10 @@ func Execute(ctx context.Context, app App, args []string) int {
 	return 1
 }
 
-// New constructs a fresh command tree. Secrets are accepted through environment
-// variables only, so they do not appear in shell history or process arguments.
+// New constructs a fresh command tree. The token comes from
+// SPACEWEAVECTL_TOKEN, or the credentials file `login` saved it to, never
+// from an argument, so it does not appear in shell history or the process
+// list.
 func New(app App) *cobra.Command {
 	getenv := app.Getenv
 	if getenv == nil {
@@ -77,16 +79,30 @@ func New(app App) *cobra.Command {
 	)
 	root.PersistentFlags().
 		StringVar(&endpoint, "endpoint", endpoint, "server origin (SPACEWEAVECTL_ENDPOINT)")
-	client := func() (*sdk.Client, error) {
-		product, _ := getenv("SPACEWEAVECTL_TOKEN")
-		operator, _ := getenv("SPACEWEAVECTL_OPERATOR_TOKEN")
-		options := []sdk.Option{sdk.WithToken(product), sdk.WithOperatorToken(operator)}
+	creds := credentials{file: credentialsFile(getenv)}
+	withToken := func(token string) (*sdk.Client, error) {
+		options := []sdk.Option{sdk.WithToken(token)}
 		if app.HTTPClient != nil {
 			options = append(options, sdk.WithHTTPClient(app.HTTPClient))
 		}
 		return sdk.New(
 			endpoint,
 			options...) //nolint:wrapcheck // SDK errors are the command's public errors
+	}
+	client := func() (*sdk.Client, error) {
+		if v, _ := getenv("SPACEWEAVECTL_OPERATOR_TOKEN"); v != "" {
+			return nil, fmt.Errorf("%w: SPACEWEAVECTL_OPERATOR_TOKEN is retired; one personal or "+
+				"application token in SPACEWEAVECTL_TOKEN now serves both APIs", ErrUsage)
+		}
+		token, _ := getenv("SPACEWEAVECTL_TOKEN")
+		if token == "" {
+			saved, err := creds.token(endpoint)
+			if err != nil {
+				return nil, err
+			}
+			token = saved
+		}
+		return withToken(token)
 	}
 	root.AddCommand(
 		command(
@@ -115,6 +131,12 @@ func New(app App) *cobra.Command {
 		buildings(client),
 		floors(client),
 		operator(client),
+		login(&endpoint, creds, withToken),
+		logout(&endpoint, creds),
+		remote("whoami", "Show who the token belongs to and what it may do", 0, client,
+			func(cmd *cobra.Command, c *sdk.Client, _ []string) (any, error) { return c.Me(cmd.Context()) }),
+		tokens(client),
+		users(client),
 	)
 	return root
 }
@@ -460,7 +482,7 @@ func profiles(client clientFunc) *cobra.Command {
 func operator(client clientFunc) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "operator",
-		Short: "Installation operations with independent operator authority",
+		Short: "Installation diagnostics (needs system.view)",
 	}
 	root.AddCommand(remote(
 		"runtime",

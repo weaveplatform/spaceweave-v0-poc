@@ -66,7 +66,7 @@ func (w *featureWorld) layOut(site, building, floor string) error {
 
 // place runs a CLI command that may fail, keeping its exit for later steps.
 func (w *featureWorld) place(args ...string) error {
-	_, w.cliError, w.cliCode = control(w.t, w.server.base, featureProductToken, featureOperatorToken, args...)
+	_, w.cliError, w.cliCode = control(w.t, w.server.base, w.token("administrator"), args...)
 	return nil
 }
 

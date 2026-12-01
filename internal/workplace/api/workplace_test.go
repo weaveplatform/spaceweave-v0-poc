@@ -49,7 +49,7 @@ func TestUnitErrors(t *testing.T) {
 	if !errors.Is(err, ErrInUse) || errors.Is(err, ErrAssigned) || err.Error() != "workplace: in use: HQ has 1 building" {
 		t.Fatal(err)
 	}
-	err = &InvalidError{Problems: []string{"a", "b"}}
+	err = &InvalidError{Kind: ErrInvalid, Problems: []string{"a", "b"}}
 	if !errors.Is(err, ErrInvalid) || err.Error() != "workplace: invalid: a; b" {
 		t.Fatal(err)
 	}

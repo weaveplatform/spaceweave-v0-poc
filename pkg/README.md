@@ -5,7 +5,7 @@ implementation remains in `internal/`.
 
 | Import suffix | Purpose |
 | --- | --- |
-| `pkg/sdk` | Typed product and operator operations, independent credentials, pagination, multipart uploads, streaming downloads and problem errors. |
+| `pkg/sdk` | Typed product and operator operations, one token for both, pagination, multipart uploads, streaming downloads and problem errors. |
 | `pkg/client/api` | Generated product client and wire types for `/api/v1`. |
 | `pkg/client/operator` | Generated installation client and wire types for `/operator/v1`. |
 
@@ -14,13 +14,12 @@ for ordinary integrations. Construct it with a server origin:
 
 ```go
 client, err := sdk.New("http://127.0.0.1:8000",
-    sdk.WithToken(productToken),
-    sdk.WithOperatorToken(operatorToken),
+    sdk.WithToken(token), // a personal (swp_…) or application (swa_…) token
 )
 ```
 
-Handle `err` before calling the client. Product and operator credentials are
-independent; omit the product token for the default local browser setup.
+Handle `err` before calling the client. The token's roles decide what it may
+do on either API; see [Sign-in, roles and tokens](../docs/identity.md).
 Callers close successful artifact and attachment response bodies. The SDK bounds
 safe GET retries and never retries writes automatically. `*sdk.Problem` supports
 `errors.As` for structured HTTP failure handling.

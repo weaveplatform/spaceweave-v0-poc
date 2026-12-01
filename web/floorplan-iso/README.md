@@ -83,11 +83,9 @@ Static-file mode is entered only when `/api/v1/info` is absent with a bare/HTML
 404. Problem responses, permission refusals, network failures and server errors
 do not trigger generated-file fallback.
 
-The local browser uses tokenless product mode. An optional server
-`SPACEWEAVE_API_TOKEN` protects product routes and generated files; the browser
-has no token login UI. Operator requests always require the independent
-`SPACEWEAVE_OPERATOR_TOKEN`. Credentials are environment-only and are not staff
-SSO. Remote consumers use the [SDK or REST CLI](../../docs/rest-apis.md), rather
+Every route and generated file needs a signed-in session or a token, unless
+an administrator has allowed anonymous viewing (see
+[Sign-in, roles and tokens](../../docs/identity.md)). Remote consumers use the [SDK or REST CLI](../../docs/rest-apis.md), rather
 than reading the output directory. The Docker image includes Node 22 for the
 shared plan validator.
 
@@ -291,8 +289,8 @@ are collapsed until needed.
 
 `admin.html` is where an administrator lays out the organisation's sites,
 buildings and floors and puts floor plans on the floors. It writes through the
-operator API, so it asks for `SPACEWEAVE_OPERATOR_TOKEN` and keeps it in
-`sessionStorage` (this tab only; **Lock** forgets it). Plans are listed and
+operator API, so it asks for a personal token of someone who may manage places
+and keeps it in `sessionStorage` (this tab only; **Lock** forgets it). Plans are listed and
 imported through the product API as on the main page. `js/admin/model.js` holds
 the state and the form checks (mirroring `internal/workplace/core`) and is
 tested in Node; `js/admin/main.js` is the DOM wiring.

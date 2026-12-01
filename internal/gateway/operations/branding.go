@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strings"
 
 	brandapi "github.com/weaveplatform/spaceweave/internal/branding/api"
 	"github.com/weaveplatform/spaceweave/internal/platform/httpkit"
@@ -25,7 +24,7 @@ type Brand interface {
 const BrandAssets = "/api/v1/branding/assets/"
 
 // maxProblems keeps a 422 readable.
-const maxProblems = 20
+const maxProblems = httpkit.MaxProblems
 
 // brandRequest is the save body. It is decoded strictly (decodeStrict): the
 // generated body type drops fields it doesn't know, which would turn a
@@ -149,19 +148,7 @@ func brandView(st brandapi.Settings) (operator.Branding, error) {
 
 // brandFailure says what went wrong in the operator's terms.
 func brandFailure(err error) error {
-	var invalid *brandapi.InvalidError
 	switch {
-	case errors.As(err, &invalid):
-		problems := invalid.Problems
-		if len(problems) > maxProblems {
-			problems = append(problems[:maxProblems:maxProblems], fmt.Sprintf("and %d more", len(invalid.Problems)-maxProblems))
-		}
-		return &httpkit.Error{Status: http.StatusUnprocessableEntity, Slug: "invalid-input", Detail: strings.Join(problems, "; ")}
-	case errors.Is(err, brandapi.ErrStale):
-		return &httpkit.Error{
-			Status: http.StatusConflict, Slug: "state-conflict",
-			Detail: "The brand has changed since it was read. Reload it and make the change again.",
-		}
 	case errors.Is(err, brandapi.ErrNotEditable):
 		return &httpkit.Error{
 			Status: http.StatusForbidden, Slug: "forbidden",
@@ -169,11 +156,10 @@ func brandFailure(err error) error {
 		}
 	case errors.Is(err, brandapi.ErrTooLarge):
 		return &httpkit.Error{Status: http.StatusRequestEntityTooLarge, Slug: "request-too-large", Detail: err.Error()}
-	case errors.Is(err, brandapi.ErrNotFound):
-		return &httpkit.Error{Status: http.StatusNotFound, Slug: "not-found", Detail: "The brand has no such logo."}
 	}
-	return &httpkit.Error{
-		Status: http.StatusServiceUnavailable, Slug: "temporarily-unavailable",
-		Detail: "The brand is temporarily unavailable.",
-	}
+	return httpkit.Failure(err, httpkit.Words{ //nolint:wrapcheck // the public problem itself
+		NotFound:    "The brand has no such logo.",
+		Stale:       "The brand has changed since it was read. Reload it and make the change again.",
+		Unavailable: "The brand is temporarily unavailable.",
+	})
 }

@@ -28,7 +28,7 @@ func TestUnitWorkplace(t *testing.T) {
 			jsonReply(w, map[string]any{"id": "x", "name": "N", "version": 2, "timezone": "UTC", "ordinal": 1, "plans": []any{}})
 		}
 	})
-	c := clientFor(t, handler, WithOperatorToken("op"))
+	c := clientFor(t, handler, WithToken("op"))
 	ctx := t.Context()
 	steps := []struct {
 		call func() error

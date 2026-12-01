@@ -90,7 +90,7 @@ func productProblem(status int, detail string) productResponse {
 		http.StatusConflict: "state-conflict", http.StatusRequestEntityTooLarge: "request-too-large",
 		http.StatusUnsupportedMediaType: "unsupported-media-type", http.StatusUnprocessableEntity: "invalid-input",
 		http.StatusInternalServerError: "internal-error", http.StatusServiceUnavailable: "temporarily-unavailable",
-		http.StatusMethodNotAllowed: "method-not-allowed",
+		http.StatusMethodNotAllowed: "method-not-allowed", http.StatusTooManyRequests: "too-many-requests",
 	}[status]
 	return productResponse{
 		status:      status,
