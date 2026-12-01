@@ -69,12 +69,14 @@ func RunPostgres(ctx context.Context) (PostgresEndpoint, func(), error) {
 }
 
 func runPostgres(ctx context.Context, image string) (PostgresEndpoint, func(), error) {
-	ctr, err := tcpostgres.Run(ctx, image,
-		tcpostgres.WithDatabase("postgres"),
-		tcpostgres.WithUsername("aw"),
-		tcpostgres.WithPassword("aw"),
-		tcpostgres.BasicWaitStrategies(),
-	)
+	ctr, err := started(ctx, func() (*tcpostgres.PostgresContainer, error) {
+		return tcpostgres.Run(ctx, image,
+			tcpostgres.WithDatabase("postgres"),
+			tcpostgres.WithUsername("aw"),
+			tcpostgres.WithPassword("aw"),
+			tcpostgres.BasicWaitStrategies(),
+		)
+	})
 	stop := func() { _ = testcontainers.TerminateContainer(ctr) }
 	if err != nil {
 		stop()
