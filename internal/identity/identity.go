@@ -34,6 +34,9 @@ type Deps struct {
 	// OIDC reaches OpenID Connect providers; without it nobody can sign
 	// in through one.
 	OIDC OIDC
+	// Directory reads Google people's groups; without it a Google
+	// provider that reads groups leaves roles as they are.
+	Directory Directory
 	// Now and Random default to the clock and crypto/rand.
 	Now    func() time.Time
 	Random io.Reader
@@ -45,6 +48,7 @@ type Module struct {
 	st     *store.Store
 	hasher Hasher
 	oidc   OIDC
+	dir    Directory
 	now    func() time.Time
 	random io.Reader
 	log    *slog.Logger
@@ -63,7 +67,7 @@ func New(d Deps) (*Module, error) {
 	if d.Store == nil || d.Hasher == nil {
 		return nil, ErrDeps
 	}
-	m := &Module{st: d.Store, hasher: d.Hasher, oidc: d.OIDC, now: d.Now, random: d.Random, log: d.Log}
+	m := &Module{st: d.Store, hasher: d.Hasher, oidc: d.OIDC, dir: d.Directory, now: d.Now, random: d.Random, log: d.Log}
 	if m.now == nil {
 		m.now = time.Now
 	}

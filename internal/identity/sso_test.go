@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/spaceweave/internal/identity"
+	"github.com/weaveplatform/spaceweave/internal/identity/adapters/oidc"
 	"github.com/weaveplatform/spaceweave/internal/identity/adapters/oidc/oidctest"
 	"github.com/weaveplatform/spaceweave/internal/identity/adapters/password"
 	"github.com/weaveplatform/spaceweave/internal/identity/api"
@@ -202,7 +203,7 @@ func testSSOAccounts(t *testing.T, k *kit) {
 // providerInput is p as an administrator would send it back unchanged.
 func providerInput(p api.Provider) api.ProviderInput {
 	return api.ProviderInput{
-		Name: p.Name, Issuer: p.Issuer, ClientID: p.ClientID, Scopes: p.Scopes, Claims: p.Claims, Domains: p.Domains,
+		Vendor: p.Vendor, GoogleGroups: p.GoogleGroups, Name: p.Name, Issuer: p.Issuer, ClientID: p.ClientID, Scopes: p.Scopes, Claims: p.Claims, Domains: p.Domains,
 		CreateUsers: p.CreateUsers, LinkByEmail: p.LinkByEmail, DefaultRoles: p.DefaultRoles, GroupRoles: p.GroupRoles,
 		Enabled: p.Enabled,
 	}
@@ -540,5 +541,124 @@ func testPasswordSignInOff(t *testing.T, k *kit) {
 	}
 	if _, err := k.m.Accept(ctx, accept); err != nil {
 		t.Fatalf("the code was used up by the refusal: %v", err)
+	}
+}
+
+func testSSOGoogle(t *testing.T, k *kit) {
+	admin := k.setUp(t)
+	iss := issuer(t)
+	key := k.dir.Key
+	p := k.provider(t, admin, iss, func(in *api.ProviderInput) {
+		in.Vendor, in.Name, in.Domains, in.GoogleGroups, in.DirectoryKey = api.VendorGoogle, "Google", []string{"example.com"}, true, &key
+		in.GroupRoles = []api.GroupRole{{Group: "Editors@Example.com", Role: api.RoleEditor}}
+	})
+	if p.Vendor != api.VendorGoogle || !p.DirectoryKeySet || p.GroupRoles[0].Group != "editors@example.com" {
+		t.Fatalf("provider %+v", p)
+	}
+	if c, err := k.m.CheckProvider(admin, p.ID); err != nil || !c.OK {
+		t.Fatalf("check %+v %v", c, err)
+	}
+	roles := func(s api.Session) []string {
+		t.Helper()
+		u, err := k.m.User(admin, s.Principal.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(u.Roles)
+		return u.Roles
+	}
+
+	// A personal Google account with a work address has no hd claim: the
+	// address alone doesn't make someone part of the organisation.
+	iss.As(map[string]any{"sub": "g-pat", "email": "pat@example.com", "email_verified": true})
+	_, err := k.sso(t, iss, p.ID)
+	refusedFor(t, err, api.SSODomain)
+	iss.As(map[string]any{"sub": "g-pat", "email": "pat@gmail.com", "email_verified": true, "hd": "other.com"})
+	_, err = k.sso(t, iss, p.ID)
+	refusedFor(t, err, api.SSODomain)
+
+	// In the organisation, with roles from the groups Google holds.
+	k.dir.Member("pat@example.com", "editors@example.com", "all@example.com")
+	iss.As(map[string]any{"sub": "g-pat", "email": "pat@example.com", "email_verified": true, "hd": "Example.com"})
+	s, err := k.sso(t, iss, p.ID)
+	if err != nil || !slices.Equal(roles(s), []string{api.RoleEditor, api.RoleViewer}) {
+		t.Fatalf("by google group %v %v", roles(s), err)
+	}
+	k.dir.Member("pat@example.com", "all@example.com")
+	if s, err = k.sso(t, iss, p.ID); err != nil || !slices.Equal(roles(s), []string{api.RoleViewer}) {
+		t.Fatalf("left the group %v %v", roles(s), err)
+	}
+	// Google refusing: still signed in, roles as they were, and the check
+	// says what to do.
+	k.dir.Member("pat@example.com", "editors@example.com")
+	k.dir.Forbid(true)
+	if s, err = k.sso(t, iss, p.ID); err != nil || !slices.Equal(roles(s), []string{api.RoleViewer}) {
+		t.Fatalf("directory refused %v %v", roles(s), err)
+	}
+	audited(t, k, admin, "sso.sign-in", "groups couldn't be read")
+	if c, err := k.m.CheckProvider(admin, p.ID); err != nil || c.OK || !strings.Contains(c.Problems[0], "Groups Admin") {
+		t.Fatalf("check %+v %v", c, err)
+	}
+	k.dir.Forbid(false)
+
+	// A module that can't reach Google's directory keeps roles too.
+	blind, err := identity.New(identity.Deps{Store: k.st, Hasher: password.New(password.Cheap), OIDC: oidc.New(oidc.Options{}), Now: k.clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start, err := blind.StartSSO(t.Context(), p.ID, callback, "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	to, err := iss.SignIn(start.RedirectTo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := blind.FinishSSO(t.Context(), api.SSOReturn{
+		Secret: start.Secret, State: to.Query().Get("state"), Code: to.Query().Get("code"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	audited(t, k, admin, "sso.sign-in", "can't reach Google's directory")
+	if c, err := blind.CheckProvider(admin, p.ID); err != nil || c.OK {
+		t.Fatalf("blind check %+v %v", c, err)
+	}
+
+	// What Google needs to be safe, and what only Google takes.
+	bad := "{}"
+	for name, edit := range map[string]func(*api.ProviderInput){
+		"no domains":       func(in *api.ProviderInput) { in.Domains = nil },
+		"another issuer":   func(in *api.ProviderInput) { in.Issuer = "https://idp.example.com" },
+		"a key not a key":  func(in *api.ProviderInput) { in.DirectoryKey = &bad },
+		"groups elsewhere": func(in *api.ProviderInput) { in.Vendor, in.Issuer = api.VendorOkta, "https://x.okta.com" },
+		"an unknown kind":  func(in *api.ProviderInput) { in.Vendor = "ping" },
+	} {
+		in := providerInput(p)
+		edit(&in)
+		var inv *api.InvalidError
+		if _, err := k.m.UpdateProvider(admin, p.ID, p.Version, in); !errors.As(err, &inv) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	long := strings.Repeat("x", 10001)
+	in := providerInput(p)
+	in.DirectoryKey = &long
+	if _, err := k.m.UpdateProvider(admin, p.ID, p.Version, in); !errors.Is(err, api.ErrInvalid) {
+		t.Errorf("long key: %v", err)
+	}
+	in = providerInput(p)
+	in.Vendor, in.GoogleGroups, in.DirectoryKey = api.VendorOIDC, false, &key
+	if _, err := k.m.UpdateProvider(admin, p.ID, p.Version, in); !errors.Is(err, api.ErrInvalid) {
+		t.Errorf("a key for another vendor: %v", err)
+	}
+	// Leaving Google drops the key; an issuer left blank is Google's.
+	in.DirectoryKey = nil
+	other, err := k.m.UpdateProvider(admin, p.ID, p.Version, in)
+	if err != nil || other.DirectoryKeySet || other.Vendor != api.VendorOIDC {
+		t.Fatalf("left google %+v %v", other, err)
+	}
+	g, err := k.m.CreateProvider(admin, api.ProviderInput{Vendor: api.VendorGoogle, Name: "G2", ClientID: "c", Domains: []string{"example.com"}})
+	if err != nil || g.Issuer != api.GoogleIssuer || g.GoogleGroups {
+		t.Fatalf("google defaults %+v %v", g, err)
 	}
 }

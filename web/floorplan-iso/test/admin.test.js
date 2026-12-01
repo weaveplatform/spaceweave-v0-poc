@@ -218,6 +218,7 @@ import {
   can, initials, sectionsFor, homeFor, checkInvite, checkRole, checkToken, tokenInput, checkSettings,
   tokenState, roleNames, MAX_TOKEN_DAYS,
   splitList, issuerProblem, checkProvider, providerInput, providerState, ENTRA_ISSUER,
+  VENDORS, entraIssuer, entraTenant, oktaIssuer, oktaParts, issuerOf, vendorScopes, directoryKeyProblem, GOOGLE_ISSUER,
 } from '../js/admin/model.js';
 
 const ADMIN = { capabilities: ['plans.view', 'places.manage', 'identity.manage', 'tokens.own'] };
@@ -337,7 +338,7 @@ test('the provider form', () => {
     enabled: 'on', linkByEmail: 'on', domains: '@Example.com, other.org', defaultRoles: ['viewer'],
     groups: [' g1 ', '', 'g3'], groupRoles: ['editor', '', ''], scopes: 'openid  email', emailClaim: ' upn ', nameClaim: '', groupsClaim: '',
   }), {
-    name: 'Microsoft', issuer: 'https://login.example.com/t/v2.0', clientId: 'abc', enabled: true, createUsers: false, linkByEmail: true,
+    vendor: 'oidc', name: 'Microsoft', issuer: 'https://login.example.com/t/v2.0', clientId: 'abc', enabled: true, createUsers: false, linkByEmail: true,
     domains: ['example.com', 'other.org'], defaultRoles: ['viewer'], groupRoles: [{ group: 'g1', role: 'editor' }],
     scopes: ['openid', 'email'], claims: { email: 'upn' },
   });
@@ -367,4 +368,53 @@ test('the admin client reaches the provider routes', async () => {
     'DELETE /operator/v1/identity-providers/entra?basedOn=3',
     'POST /operator/v1/identity-providers/entra/check',
   ]);
+});
+
+test('each identity provider has its own form', () => {
+  assert.deepEqual(Object.keys(VENDORS), ['entra', 'google', 'okta', 'oidc']);
+  // Entra: the tenant makes the issuer, and back.
+  assert.equal(entraIssuer(' abc '), 'https://login.microsoftonline.com/abc/v2.0');
+  assert.equal(entraTenant('https://login.microsoftonline.com/abc/v2.0'), 'abc');
+  assert.equal(entraTenant('https://idp.example.com'), '');
+  assert.equal(entraTenant(undefined), '');
+  // Okta: the org server, or a custom one.
+  assert.equal(oktaIssuer('https://Acme.okta.com/admin', ''), 'https://acme.okta.com');
+  assert.equal(oktaIssuer('acme.okta.com', ' default '), 'https://acme.okta.com/oauth2/default');
+  assert.deepEqual(oktaParts('https://acme.okta.com/oauth2/default'), { domain: 'acme.okta.com', server: 'default' });
+  assert.deepEqual(oktaParts('nope'), { domain: '', server: '' });
+  assert.deepEqual(vendorScopes('okta', 'https://acme.okta.com'), ['openid', 'profile', 'email', 'groups']);
+  assert.deepEqual(vendorScopes('okta', 'https://acme.okta.com/oauth2/default'), []);
+  assert.deepEqual(vendorScopes('entra', 'x'), []);
+  assert.equal(issuerOf({ vendor: 'google' }), GOOGLE_ISSUER);
+  assert.equal(issuerOf({ issuer: ' https://idp.example.com/ ' }), 'https://idp.example.com');
+
+  const base = { name: 'X', clientId: 'c', groups: [], groupRoles: [] };
+  assert.deepEqual(checkProvider({ ...base, vendor: 'entra', tenant: 'abc-123' }), []);
+  assert.deepEqual(checkProvider({ ...base, vendor: 'entra', tenant: '' }), ['enter the Directory (tenant) ID']);
+  assert.match(checkProvider({ ...base, vendor: 'entra', tenant: 'common' })[0], /not common/);
+  assert.match(checkProvider({ ...base, vendor: 'entra', tenant: 'a b' })[0], /GUID/);
+  assert.deepEqual(checkProvider({ ...base, vendor: 'okta', oktaDomain: 'acme.okta.com', oktaServer: 'default' }), []);
+  assert.deepEqual(checkProvider({ ...base, vendor: 'okta', oktaDomain: '' }), ['enter your Okta domain']);
+  assert.deepEqual(checkProvider({ ...base, vendor: 'okta', oktaDomain: 'acme', oktaServer: 'a/b' }),
+    ['the Okta domain is a host name, such as example.okta.com', 'the authorization server ID is one word, such as default']);
+
+  // Google: domains when it makes or matches accounts; a real key.
+  const key = JSON.stringify({ type: 'service_account', client_email: 'sa@p.iam.gserviceaccount.com', private_key: '-----BEGIN PRIVATE KEY-----' });
+  assert.deepEqual(checkProvider({ ...base, vendor: 'google', domains: 'example.com', createUsers: 'on', directoryKey: key }), []);
+  assert.match(checkProvider({ ...base, vendor: 'google', domains: '', linkByEmail: 'on' })[0], /Workspace domains/);
+  assert.deepEqual(checkProvider({ ...base, vendor: 'google', domains: '' }), []);
+  assert.match(checkProvider({ ...base, vendor: 'google', domains: 'example.com', directoryKey: '{"type":"user"}' })[0], /service account key/);
+  assert.equal(directoryKeyProblem(key), '');
+  assert.match(directoryKeyProblem('not json'), /JSON file/);
+  assert.match(directoryKeyProblem('x'.repeat(10001)), /at most/);
+
+  assert.deepEqual(providerInput({ ...base, vendor: 'google', name: 'Google', domains: 'example.com', googleGroups: 'on', directoryKey: ` ${key} ` }), {
+    vendor: 'google', name: 'Google', issuer: GOOGLE_ISSUER, clientId: 'c', googleGroups: true, directoryKey: key,
+    enabled: false, createUsers: false, linkByEmail: false, domains: ['example.com'], defaultRoles: [], groupRoles: [],
+  });
+  const okta = providerInput({ ...base, vendor: 'okta', oktaDomain: 'acme.okta.com', oktaServer: '' });
+  assert.equal(okta.issuer, 'https://acme.okta.com');
+  assert.deepEqual(okta.scopes, ['openid', 'profile', 'email', 'groups']);
+  assert.equal('googleGroups' in okta, false);
+  assert.equal(providerInput({ ...base, vendor: 'ping', issuer: 'https://x.io' }).vendor, 'oidc');
 });

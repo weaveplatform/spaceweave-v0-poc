@@ -25,6 +25,18 @@ type OIDC interface {
 	Discover(ctx context.Context, issuer string) error
 }
 
+// Directory is how the module reads a Google person's groups, which
+// Google's ID token never carries.
+type Directory interface {
+	// Groups are the email addresses of the groups email is directly in,
+	// read with key, a service account's JSON key, or with the server's
+	// own Google credentials when key is empty.
+	Groups(ctx context.Context, key, email string) ([]string, error)
+	// Check reads with key once, so an administrator learns of a key
+	// without the role it needs before anyone signs in.
+	Check(ctx context.Context, key string) error
+}
+
 // OIDCClient is this server as a provider knows it.
 type OIDCClient struct {
 	Issuer, ClientID, ClientSecret, RedirectURI string
@@ -162,6 +174,9 @@ func (m *Module) finishSSO(ctx context.Context, in api.SSOReturn, provider *stri
 	if reason != "" {
 		return api.Session{}, "", &api.SSOError{Reason: reason, Detail: "email " + who.Email + ", subject " + who.Subject}
 	}
+	if p.Vendor == api.VendorGoogle && p.GoogleGroups {
+		who = m.googleGroups(ctx, p, who)
+	}
 	roles, err := m.roles(ctx)
 	if err != nil {
 		return api.Session{}, "", err
@@ -179,6 +194,25 @@ func (m *Module) finishSSO(ctx context.Context, in api.SSOReturn, provider *stri
 		return err
 	})
 	return out, a.Next, err //nolint:wrapcheck // from the transaction's steps
+}
+
+// googleGroups reads who's groups from Google, also outside any
+// transaction. When Google can't be read, roles stay as they were: a
+// directory outage must not take everyone's roles away, nor stop them
+// signing in.
+func (m *Module) googleGroups(ctx context.Context, p store.ProviderRecord, who core.Federated) core.Federated {
+	if m.dir == nil {
+		who.Unknown = "this server can't reach Google's directory"
+		return who
+	}
+	groups, err := m.dir.Groups(ctx, p.DirectoryKey, who.Email)
+	if err != nil {
+		m.log.Warn("google groups not read", "provider", p.ID, "err", err)
+		who.Unknown = err.Error()
+		return who
+	}
+	who.Groups = groups
+	return who
 }
 
 // federated is the account who signs in to: the one their subject is
@@ -270,7 +304,7 @@ func (m *Module) syncFederated(
 	// Without the groups claim the groups are unknown, not empty: roles
 	// stay as they were rather than all going.
 	changed := false
-	if !who.Overage {
+	if !who.Overage && who.Unknown == "" {
 		var err error
 		if changed, err = m.st.SyncRoles(ctx, u.ID, give); err != nil {
 			return u, err //nolint:wrapcheck // the store names it
@@ -284,8 +318,11 @@ func (m *Module) syncFederated(
 	if changed {
 		detail += "; roles now " + strings.Join(u.Roles, ", ")
 	}
-	if who.Overage {
+	switch {
+	case who.Overage:
 		detail += "; roles unchanged: the provider left out the groups claim, as there were too many groups"
+	case who.Unknown != "":
+		detail += "; roles unchanged: the groups couldn't be read: " + who.Unknown
 	}
 	return u, m.audit(ctx, "user:"+u.ID, "sso.sign-in", "user:"+u.ID, detail)
 }

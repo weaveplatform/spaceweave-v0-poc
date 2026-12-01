@@ -12,6 +12,7 @@ import (
 
 	"github.com/weaveplatform/spaceweave/internal/app/config"
 	"github.com/weaveplatform/spaceweave/internal/identity"
+	"github.com/weaveplatform/spaceweave/internal/identity/adapters/googledir"
 	"github.com/weaveplatform/spaceweave/internal/identity/adapters/oidc"
 	"github.com/weaveplatform/spaceweave/internal/identity/adapters/password"
 	idstore "github.com/weaveplatform/spaceweave/internal/identity/store"
@@ -48,6 +49,7 @@ func OpenIdentity(dbs *Databases, log *slog.Logger) (*identity.Module, error) {
 	}
 	m, err := identity.New(identity.Deps{
 		Store: idstore.New(db), Hasher: password.New(password.Default), OIDC: oidc.New(oidc.Options{}), Log: log,
+		Directory: googledir.New(googledir.Options{}),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("identity: %w", err)

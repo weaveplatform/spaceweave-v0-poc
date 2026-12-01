@@ -425,7 +425,7 @@ go run ./cmd/spaceweavectl --endpoint http://127.0.0.1:8000 floorplans list --al
 People sign in; a new server is claimed with the one-time setup code it writes
 to `<output>/.setup-code`. Tools send a personal or application token:
 `spaceweavectl login` saves one, or set `SPACEWEAVECTL_TOKEN`. What each may do
-comes from their roles. People can also sign in with Microsoft Entra ID or
+comes from their roles. People can also sign in with Microsoft Entra ID, Google Workspace, Okta or
 another OpenID Connect provider, with roles that follow their groups. See
 [Sign-in, roles and tokens](docs/identity.md), which also covers single
 sign-on, recovery and keeping identity in its own database.
