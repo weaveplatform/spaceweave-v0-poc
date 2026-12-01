@@ -11,7 +11,7 @@ import (
 
 func f(v float64) *float64 { return &v }
 
-func TestChecks(t *testing.T) {
+func TestUnitChecks(t *testing.T) {
 	site := api.SiteInput{Name: "HQ", Timezone: "Europe/London"}
 	for name, c := range map[string]struct {
 		problems []string
@@ -52,7 +52,7 @@ func with(s api.SiteInput, fn func(*api.SiteInput)) api.SiteInput {
 	return s
 }
 
-func TestIDs(t *testing.T) {
+func TestUnitIDs(t *testing.T) {
 	for in, want := range map[string]string{
 		"Tower A":                 "tower-a",
 		"  Level 1 / East wing  ": "level-1-east-wing",

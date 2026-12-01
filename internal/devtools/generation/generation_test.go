@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestVerify(t *testing.T) {
+func TestUnitVerify(t *testing.T) {
 	failure := errors.New("generator failed")
 	for _, tc := range []struct {
 		name                       string
@@ -50,7 +50,7 @@ func TestVerify(t *testing.T) {
 	}
 }
 
-func TestVerifyRequiresOutputs(t *testing.T) {
+func TestUnitVerifyRequiresOutputs(t *testing.T) {
 	if err := Verify(
 		t.TempDir(),
 		func() error { t.Fatal("must not generate over missing baseline"); return nil },

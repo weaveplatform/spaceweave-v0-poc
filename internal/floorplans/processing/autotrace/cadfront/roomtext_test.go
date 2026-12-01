@@ -14,7 +14,7 @@ import (
 // furniture tagged beside them, and an atrium drawn as loose lines on the
 // stairs layer with its name inside.
 
-func TestTextLayers(t *testing.T) {
+func TestUnitTextLayers(t *testing.T) {
 	for name, want := range map[string]textClass{
 		"AR_Zz_20_10_70_65-T_Room Name":    textName,
 		"AR_Zz_20_10_70_65-T_Room Number":  textNumber,
@@ -41,7 +41,7 @@ func TestTextLayers(t *testing.T) {
 	}
 }
 
-func TestLabelKind(t *testing.T) {
+func TestUnitLabelKind(t *testing.T) {
 	for _, tc := range []struct {
 		layer, text string
 		named       bool
@@ -75,7 +75,7 @@ func TestLabelKind(t *testing.T) {
 	}
 }
 
-func TestVoidNames(t *testing.T) {
+func TestUnitVoidNames(t *testing.T) {
 	for text, want := range map[string]bool{
 		"ATRIUM": true, "Atrium 2": true, "VOID": true, "VOID OVER RECEPTION": true,
 		"Open to below": true, "LIGHT WELL": true, "Lightwell B": true, "Luftraum": true,
@@ -96,10 +96,10 @@ func twoRooms() *dxftest.Doc {
 	return d
 }
 
-// TestRoomNameText: on a drawing with a room-name layer only that and a
+// TestUnitRoomNameText: on a drawing with a room-name layer only that and a
 // room-number layer name rooms; furniture, equipment, desk numbers, notes
 // and product sizes never do.
-func TestRoomNameText(t *testing.T) {
+func TestUnitRoomNameText(t *testing.T) {
 	d := twoRooms()
 	d.Add(
 		dxftest.Text("A-ANNO-ROOM", 1000, 4000, 300, "Kitchen"),
@@ -132,9 +132,9 @@ func TestRoomNameText(t *testing.T) {
 	}
 }
 
-// TestUnlayeredRoomText: without a room-name layer, text that looks like a
+// TestUnitUnlayeredRoomText: without a room-name layer, text that looks like a
 // name names a room, and codes and sizes don't.
-func TestUnlayeredRoomText(t *testing.T) {
+func TestUnitUnlayeredRoomText(t *testing.T) {
 	d := twoRooms()
 	d.Add(
 		dxftest.Text("0", 1000, 4000, 300, "Meeting Room"),
@@ -194,7 +194,7 @@ func atriumPlan() *dxftest.Doc {
 	return d
 }
 
-func TestAtrium(t *testing.T) {
+func TestUnitAtrium(t *testing.T) {
 	in, o := read(t, atriumPlan())
 	if len(in.Voids) != 1 || len(in.Edges) < 8 {
 		t.Fatalf("voids %v, %d edges", in.Voids, len(in.Edges))
@@ -224,9 +224,9 @@ func TestAtrium(t *testing.T) {
 	}
 }
 
-// TestVoidLayer: a closed outline on a void layer is a void without a
+// TestUnitVoidLayer: a closed outline on a void layer is a void without a
 // label; one too small, or one its corners' mean is outside, is left be.
-func TestVoidLayer(t *testing.T) {
+func TestUnitVoidLayer(t *testing.T) {
 	const void = "A-FLOR-VOID"
 	d := twoRooms().Layer(void, 1, 0)
 	d.Add(
@@ -254,7 +254,7 @@ func TestVoidLayer(t *testing.T) {
 // where the stair lands: the doorway closes the plant room, the slab edge
 // still closes the atrium, and neither name inside it makes the atrium
 // floor.
-func TestAtriumWithACoreAndADoorway(t *testing.T) {
+func TestUnitAtriumWithACoreAndADoorway(t *testing.T) {
 	const wall, stair, names = "A-WALL", "AR_EF_35_10-M_Stairs and Ramps", "AR_Zz_20_10_70_65-T_Room Name"
 	d := dxftest.New(4).Layer(wall, 7, 0).Layer(stair, 3, 0).Layer(names, 2, 0)
 	d.Add(dxftest.Rect(wall, 0, 0, 24000, 18000))

@@ -97,7 +97,7 @@ func matchesSchema(t *testing.T, method, route string, w *httptest.ResponseRecor
 	}
 }
 
-func TestProductLayoutEdits(t *testing.T) {
+func TestUnitProductLayoutEdits(t *testing.T) {
 	f, e := editFixture(t)
 	edit := "/floorplans/" + e.ID + "/edit"
 
@@ -142,7 +142,7 @@ func TestProductLayoutEdits(t *testing.T) {
 	matchesSchema(t, http.MethodPut, "/floorplans/{id}/edit", w)
 }
 
-func TestProductLayoutEditsAreRefused(t *testing.T) {
+func TestUnitProductLayoutEditsAreRefused(t *testing.T) {
 	f, e := editFixture(t)
 	edit := "/floorplans/" + e.ID + "/edit"
 

@@ -46,7 +46,7 @@ func checkSegs(t *testing.T, got []vector.Seg, want []seg) {
 	}
 }
 
-func TestParsePathCommands(t *testing.T) {
+func TestUnitParsePathCommands(t *testing.T) {
 	const third, twoThirds = 10.0 / 3, 20.0 / 3
 	cases := []struct {
 		name, d string
@@ -196,7 +196,7 @@ func arcMid(t *testing.T, segs []vector.Seg) vector.Point {
 	return bezier(segs[first+n/2], from, 0.5)
 }
 
-func TestArcEndpointsAndFlags(t *testing.T) {
+func TestUnitArcEndpointsAndFlags(t *testing.T) {
 	// A chord of 10 on a radius-10 circle: the centre sits 5√3 off the chord,
 	// so each flag pair picks a distinct arc with a distinct midpoint.
 	h := 5 * math.Sqrt(3)
@@ -253,7 +253,7 @@ func TestArcEndpointsAndFlags(t *testing.T) {
 	}
 }
 
-func TestArcDegenerate(t *testing.T) {
+func TestUnitArcDegenerate(t *testing.T) {
 	cases := []struct {
 		name, d string
 		want    []seg
@@ -275,7 +275,7 @@ func TestArcDegenerate(t *testing.T) {
 	}
 }
 
-func TestArcRepeats(t *testing.T) {
+func TestUnitArcRepeats(t *testing.T) {
 	// Two arcs in one command: the second starts where the first ended.
 	p := &vector.Path{}
 	parsePath("M0 0 A5 5 0 0 1 10 0 5 5 0 0 1 20 0", p)

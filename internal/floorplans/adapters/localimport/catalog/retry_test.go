@@ -10,7 +10,7 @@ import (
 
 var errBusy = errors.New("busy")
 
-func TestRetryOutlastsTransientErrors(t *testing.T) {
+func TestUnitRetryOutlastsTransientErrors(t *testing.T) {
 	busy := func(err error) bool { return errors.Is(err, errBusy) }
 	calls := 0
 	if err := retry(busy, func() error {
@@ -38,7 +38,7 @@ func TestRetryOutlastsTransientErrors(t *testing.T) {
 	}
 }
 
-func TestReadFileAndRenameKeepOSErrors(t *testing.T) {
+func TestUnitReadFileAndRenameKeepOSErrors(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
 	if _, err := readFile(missing); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("read: %v", err)

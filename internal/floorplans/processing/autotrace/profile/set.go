@@ -17,7 +17,7 @@ var BuiltinNames = []string{"uniclass", "aia", "cafm", "generic"}
 var builtinFS embed.FS
 
 // builtins parses the embedded profiles once. They are part of the
-// program, so a broken one is a bug that TestBuiltinsParse catches before
+// program, so a broken one is a bug that TestUnitBuiltinsParse catches before
 // it ships; panicking here only stops a broken build tracing anything.
 var builtins = sync.OnceValue(func() map[string]*Profile {
 	out := map[string]*Profile{}

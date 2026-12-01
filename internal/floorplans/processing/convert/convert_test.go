@@ -59,7 +59,7 @@ func wellFormed(t *testing.T, path string) {
 	}
 }
 
-func TestDXFHasAnExactScale(t *testing.T) {
+func TestUnitDXFHasAnExactScale(t *testing.T) {
 	for name, b := range map[string][]byte{"plan.dxf": dxftest.Plan().Bytes(), "binary.dxf": dxftest.Plan().Binary()} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -101,7 +101,7 @@ func TestDXFHasAnExactScale(t *testing.T) {
 	}
 }
 
-func TestUnitlessDXFAssumesAScale(t *testing.T) {
+func TestUnitUnitlessDXFAssumesAScale(t *testing.T) {
 	d := dxftest.New(0).Add(dxftest.Rect("0", 0, 0, 12000, 8000))
 	res, err := File(
 		context.Background(),
@@ -117,7 +117,7 @@ func TestUnitlessDXFAssumesAScale(t *testing.T) {
 	}
 }
 
-func TestSVGInMillimetresHasAPaperScale(t *testing.T) {
+func TestUnitSVGInMillimetresHasAPaperScale(t *testing.T) {
 	svg := `<svg xmlns="http://www.w3.org/2000/svg" width="200mm" height="100mm" viewBox="0 0 200 100">
 	<rect x="10" y="10" width="180" height="80" fill="none" stroke="black"/></svg>`
 	res, err := File(
@@ -138,7 +138,7 @@ func TestSVGInMillimetresHasAPaperScale(t *testing.T) {
 	}
 }
 
-func TestSVGInPixelsHasNoScale(t *testing.T) {
+func TestUnitSVGInPixelsHasNoScale(t *testing.T) {
 	svg := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><line x1="0" y1="0" x2="200" y2="100" stroke="black"/></svg>`
 	res, err := File(
 		context.Background(),
@@ -154,7 +154,7 @@ func TestSVGInPixelsHasNoScale(t *testing.T) {
 	}
 }
 
-func TestFileRefusals(t *testing.T) {
+func TestUnitFileRefusals(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	if _, err := File(
@@ -228,7 +228,7 @@ func TestFileRefusals(t *testing.T) {
 	}
 }
 
-func TestFileTimesOut(t *testing.T) {
+func TestUnitFileTimesOut(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, err := File(
@@ -247,7 +247,7 @@ func TestFileTimesOut(t *testing.T) {
 
 // A DWG renders exactly as the DXF it was written from: the same image,
 // scale and view, so a tracer reading either gets the same plan.
-func TestDWGConvertsLikeItsDXF(t *testing.T) {
+func TestUnitDWGConvertsLikeItsDXF(t *testing.T) {
 	ctx := context.Background()
 	o := Options{MaxSide: 1000}
 	want, err := File(ctx, write(t, "office.dxf", dxftest.Office(4).Bytes()), t.TempDir(), o)
@@ -284,7 +284,7 @@ func TestDWGConvertsLikeItsDXF(t *testing.T) {
 	}
 }
 
-func TestDWGRefusals(t *testing.T) {
+func TestUnitDWGRefusals(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	// Named and sniffed as a supported DWG, but nothing after the version
@@ -302,7 +302,7 @@ func TestDWGRefusals(t *testing.T) {
 // The versions Sniff accepts are the ones the reader reads: any other
 // would pass the upload and then fail in the worker, or be refused when
 // it would have read.
-func TestDWGReleasesMatchTheReader(t *testing.T) {
+func TestUnitDWGReleasesMatchTheReader(t *testing.T) {
 	for code, rel := range dwgReleases {
 		if rel.read != slices.Contains(dwgtest.Versions, code) {
 			t.Errorf(

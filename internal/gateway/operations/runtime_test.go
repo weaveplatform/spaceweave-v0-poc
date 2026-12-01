@@ -22,7 +22,7 @@ type reader struct {
 
 func (r reader) List() ([]domain.Entry, error) { return r.entries, r.err }
 
-func TestRuntimeSurface(t *testing.T) {
+func TestUnitRuntimeSurface(t *testing.T) {
 	statuses := []domain.Status{
 		domain.Queued,
 		domain.Converting,

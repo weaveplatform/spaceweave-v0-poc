@@ -18,10 +18,10 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/vector"
 )
 
-// TestQualityTrials keeps architecture-only reconstruction distinct from
+// TestUnitQualityTrials keeps architecture-only reconstruction distinct from
 // preservation of supplied space geometry. It emits portable JSON rows;
 // private drawings and overlays stay in the caller's scratch directory.
-func TestQualityTrials(t *testing.T) {
+func TestUnitQualityTrials(t *testing.T) {
 	dir := os.Getenv("SPACEWEAVE_DWG_DIR")
 	if dir == "" {
 		t.Skip("set SPACEWEAVE_DWG_DIR")

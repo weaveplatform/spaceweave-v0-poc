@@ -89,7 +89,7 @@ func (f *fixture) del(path string) *httptest.ResponseRecorder {
 	return f.do(r)
 }
 
-func TestAttachAndDetach(t *testing.T) {
+func TestUnitAttachAndDetach(t *testing.T) {
 	f := newFixture(t)
 	e := f.draftDrawing()
 	files := "/api/plans/" + e.ID + "/files"
@@ -140,7 +140,7 @@ func TestAttachAndDetach(t *testing.T) {
 	}
 }
 
-func TestAttachRejections(t *testing.T) {
+func TestUnitAttachRejections(t *testing.T) {
 	f := newFixture(t)
 	f.srv.MaxUpload = 4096
 	e := f.draftDrawing()
@@ -248,7 +248,7 @@ func TestAttachRejections(t *testing.T) {
 	}
 }
 
-func TestAttachNoTempDir(t *testing.T) {
+func TestUnitAttachNoTempDir(t *testing.T) {
 	f := newFixture(t)
 	e := f.draftDrawing()
 	missing := filepath.Join(t.TempDir(), "absent")

@@ -9,7 +9,7 @@ import (
 )
 
 // Walls drawn as their faces, or hatched, are filled and read as walls.
-func TestReadOutlinedAndHatchedWalls(t *testing.T) {
+func TestUnitReadOutlinedAndHatchedWalls(t *testing.T) {
 	tr := fixture(t, "office")
 	for _, style := range []synth.WallStyle{synth.Outline, synth.Hatch} {
 		so := everything
@@ -29,7 +29,7 @@ func TestReadOutlinedAndHatchedWalls(t *testing.T) {
 	}
 }
 
-func TestExteriorWidth(t *testing.T) {
+func TestUnitExteriorWidth(t *testing.T) {
 	// Panes narrower than the wall outnumber it; a stair far wider is
 	// dropped; the widest tenth by length is the wall's 9 px.
 	ext := []strip{{4, 500}, {4, 300}, {9, 100}, {40, 50}, {5, 100}}
@@ -42,7 +42,7 @@ func TestExteriorWidth(t *testing.T) {
 	}
 }
 
-func TestWallWidthWithoutStrips(t *testing.T) {
+func TestUnitWallWidthWithoutStrips(t *testing.T) {
 	// One room in a frame: no strip, so no wall width and nothing filled.
 	w, h := 40, 30
 	ink := make([]bool, w*h)
@@ -65,7 +65,7 @@ func TestWallWidthWithoutStrips(t *testing.T) {
 }
 
 // A dense strip is a room's worth of floor, not the walls' outline network.
-func TestNetworkWidth(t *testing.T) {
+func TestUnitNetworkWidth(t *testing.T) {
 	g := region{area: 400, ridge: 100, width: 4, maxD: 4, box: [4]int{0, 0, 99, 3}}
 	if _, ok := networkWidth([]region{g}); ok {
 		t.Error("a solid bar taken as a network")
@@ -82,7 +82,7 @@ func TestNetworkWidth(t *testing.T) {
 	}
 }
 
-func TestCount(t *testing.T) {
+func TestUnitCount(t *testing.T) {
 	if s := count(1, "wall", "walls"); s != "1 wall" {
 		t.Error(s)
 	}
@@ -91,7 +91,7 @@ func TestCount(t *testing.T) {
 	}
 }
 
-func TestCrossesOffTheMask(t *testing.T) {
+func TestUnitCrossesOffTheMask(t *testing.T) {
 	m := mask{w: 4, h: 4, px: make([]bool, 16)}
 	m.px[5] = true
 	if m.crosses(horizontal, -1, 0, 3) || m.crosses(horizontal, 4, 0, 3) {

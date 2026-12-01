@@ -102,7 +102,7 @@ func sharedWidth(u, v [4]float64) float64 {
 }
 
 // The same cases as test/geometry.test.js's, so the two copies agree.
-func TestOverlapArea(t *testing.T) {
+func TestUnitOverlapArea(t *testing.T) {
 	sq := func(x0, y0, x1, y1 float64) [][2]float64 {
 		return [][2]float64{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}
 	}

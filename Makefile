@@ -105,7 +105,7 @@ gate: verify-generate vet lint test eval acceptance cover vuln build
 
 ## quality: report-only CAD package and raster extraction trials (private CAD needs SPACEWEAVE_DWG_DIR)
 quality:
-	SPACEWEAVE_QUALITY_TRIALS=1 $(GO) test -count=1 -run 'TestQualityTrials|TestRasterTrials' -v ./internal/floorplans/processing/autotrace ./internal/floorplans/processing/autotrace/cadfront
+	SPACEWEAVE_QUALITY_TRIALS=1 $(GO) test -count=1 -run 'TestUnitQualityTrials|TestUnitRasterTrials' -v ./internal/floorplans/processing/autotrace ./internal/floorplans/processing/autotrace/cadfront
 
 .PHONY: quality
 

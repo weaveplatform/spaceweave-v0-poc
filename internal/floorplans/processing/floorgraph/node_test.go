@@ -14,7 +14,7 @@ import (
 
 // The site's own validator, on the plans built from the golden evidence and
 // the synthetic cases: what the worker publishes must pass it.
-func TestSiteValidator(t *testing.T) {
+func TestUnitSiteValidator(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node is not installed")

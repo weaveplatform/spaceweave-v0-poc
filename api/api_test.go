@@ -13,7 +13,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/devtools/openapibundle"
 )
 
-func TestCommittedContracts(t *testing.T) {
+func TestUnitCommittedContracts(t *testing.T) {
 	for _, tc := range []struct {
 		name, prefix string
 		document     []byte
@@ -80,7 +80,7 @@ func TestCommittedContracts(t *testing.T) {
 // operatorWrites are the path prefixes operator writes may use.
 var operatorWrites = []string{"/branding", "/organisation", "/sites", "/buildings", "/floors"}
 
-func TestProductMutationHeaderIsPartOfContract(t *testing.T) {
+func TestUnitProductMutationHeaderIsPartOfContract(t *testing.T) {
 	doc, err := openapi3.NewLoader().LoadFromData(api.Product)
 	if err != nil {
 		t.Fatal(err)

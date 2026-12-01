@@ -10,7 +10,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/vector"
 )
 
-func TestCommon(t *testing.T) {
+func TestUnitCommon(t *testing.T) {
 	l := one[*cad.Line](t, dxftest.E("LINE"))
 	if l.Common != (cad.Common{Layer: "0", Color: cad.ByLayer}) {
 		t.Errorf("defaults %+v, want layer 0 and BYLAYER", l.Common)
@@ -33,14 +33,14 @@ func TestCommon(t *testing.T) {
 	}
 }
 
-func TestLine(t *testing.T) {
+func TestUnitLine(t *testing.T) {
 	l := one[*cad.Line](t, dxftest.Line("W", 1, 2, 3, 4))
 	if l.A != (cad.Point{X: 1, Y: 2}) || l.B != (cad.Point{X: 3, Y: 4}) || l.Layer != "W" {
 		t.Errorf("line %+v", l)
 	}
 }
 
-func TestCircleAndArc(t *testing.T) {
+func TestUnitCircleAndArc(t *testing.T) {
 	c := one[*cad.Circle](t, dxftest.E("CIRCLE", 10, 1.0, 20, 2.0, 40, 3.5))
 	if c.Center != (cad.Point{X: 1, Y: 2}) || c.Radius != 3.5 {
 		t.Errorf("circle %+v", c)
@@ -53,7 +53,7 @@ func TestCircleAndArc(t *testing.T) {
 	}
 }
 
-func TestEllipse(t *testing.T) {
+func TestUnitEllipse(t *testing.T) {
 	e := one[*cad.Ellipse](t, dxftest.E("ELLIPSE",
 		10, 1.0, 20, 2.0, 11, 4.0, 21, 0.0, 40, 0.25, 41, 0.5, 42, 2.5, 230, -1.0))
 	want := &cad.Ellipse{
@@ -70,7 +70,7 @@ func TestEllipse(t *testing.T) {
 	}
 }
 
-func TestLWPolyline(t *testing.T) {
+func TestUnitLWPolyline(t *testing.T) {
 	p := one[*cad.Polyline](t, dxftest.E("LWPOLYLINE", 90, 3, 70, 129, 43, 5.0,
 		// A Y or bulge before any X has no vertex to land on.
 		20, 99.0, 42, 9.0,
@@ -96,7 +96,7 @@ func TestLWPolyline(t *testing.T) {
 	}
 }
 
-func TestPolyline(t *testing.T) {
+func TestUnitPolyline(t *testing.T) {
 	p := one[*cad.Polyline](t,
 		dxftest.E("POLYLINE", 8, "P", 66, 1, 70, 1, 40, 3.0, 41, 4.0),
 		dxftest.E("VERTEX", 10, 1.0, 20, 2.0, 42, 0.5),
@@ -111,7 +111,7 @@ func TestPolyline(t *testing.T) {
 	}
 }
 
-func TestPolylineMeshesSkipped(t *testing.T) {
+func TestUnitPolylineMeshesSkipped(t *testing.T) {
 	for _, flags := range []int{16, 64, 17} {
 		m := model(t,
 			dxftest.E("POLYLINE", 66, 1, 70, flags),
@@ -130,7 +130,7 @@ func TestPolylineMeshesSkipped(t *testing.T) {
 	}
 }
 
-func TestPolylineWithoutSEQEND(t *testing.T) {
+func TestUnitPolylineWithoutSEQEND(t *testing.T) {
 	m := model(t,
 		dxftest.E("POLYLINE"),
 		dxftest.E("VERTEX", 10, 1.0),
@@ -149,7 +149,7 @@ func TestPolylineWithoutSEQEND(t *testing.T) {
 	}
 }
 
-func TestSpline(t *testing.T) {
+func TestUnitSpline(t *testing.T) {
 	s := one[*cad.Spline](t, dxftest.E("SPLINE", 70, 11, 71, 2, 72, 6, 73, 3, 74, 2,
 		21, 99.0, // no fit point yet
 		40, 0.0, 40, 0.0, 40, 0.0, 40, 1.0, 40, 1.0, 40, 1.0,
@@ -177,7 +177,7 @@ func TestSpline(t *testing.T) {
 	}
 }
 
-func TestText(t *testing.T) {
+func TestUnitText(t *testing.T) {
 	base := []any{10, 1.0, 20, 2.0, 11, 7.0, 21, 8.0, 40, 2.5, 41, 0.8, 50, 90.0, 1, "Room"}
 	at := func(extra ...any) *cad.Text {
 		t.Helper()
@@ -226,7 +226,7 @@ func TestText(t *testing.T) {
 	}
 }
 
-func TestMText(t *testing.T) {
+func TestUnitMText(t *testing.T) {
 	m := one[*cad.MText](t, dxftest.E("MTEXT", 10, 1.0, 20, 2.0, 40, 3.0, 50, 45.0, 71, 7,
 		3, "first ", 1, "last", 3, "second "))
 	// Chunks in code 3 come first, in order, whatever their position
@@ -247,7 +247,7 @@ func TestMText(t *testing.T) {
 	}
 }
 
-func TestInsert(t *testing.T) {
+func TestUnitInsert(t *testing.T) {
 	in := one[*cad.Insert](t, dxftest.E("INSERT", 8, "F", 2, "DESK", 10, 1.0, 20, 2.0))
 	want := &cad.Insert{
 		Common: cad.Common{Layer: "F", Color: cad.ByLayer},
@@ -264,7 +264,7 @@ func TestInsert(t *testing.T) {
 	}
 }
 
-func TestInsertAttributes(t *testing.T) {
+func TestUnitInsertAttributes(t *testing.T) {
 	in := one[*cad.Insert](
 		t,
 		dxftest.E("INSERT", 2, "ROOM", 66, 1, 10, 0.0, 20, 0.0),
@@ -313,7 +313,7 @@ func TestInsertAttributes(t *testing.T) {
 	}
 }
 
-func TestInsertAttributesWithoutSEQEND(t *testing.T) {
+func TestUnitInsertAttributesWithoutSEQEND(t *testing.T) {
 	m := model(t,
 		dxftest.E("INSERT", 2, "ROOM", 66, 1),
 		dxftest.E("ATTRIB", 1, "a"),
@@ -327,7 +327,7 @@ func TestInsertAttributesWithoutSEQEND(t *testing.T) {
 	}
 }
 
-func TestInsertWithoutAttributesFlag(t *testing.T) {
+func TestUnitInsertWithoutAttributesFlag(t *testing.T) {
 	// Without 66 the ATTRIB is not the insert's; it is a stray entity of a
 	// type that isn't drawn on its own.
 	m := model(t, dxftest.E("INSERT", 2, "ROOM"), dxftest.E("ATTRIB", 1, "a"))
@@ -339,7 +339,7 @@ func TestInsertWithoutAttributesFlag(t *testing.T) {
 	}
 }
 
-func TestSolidAndTrace(t *testing.T) {
+func TestUnitSolidAndTrace(t *testing.T) {
 	for _, kind := range []string{"SOLID", "TRACE"} {
 		s := one[*cad.Solid](
 			t,
@@ -352,17 +352,17 @@ func TestSolidAndTrace(t *testing.T) {
 	}
 }
 
-func TestDimension(t *testing.T) {
+func TestUnitDimension(t *testing.T) {
 	d := one[*cad.Dimension](t, dxftest.E("DIMENSION", 8, "DIM", 2, "*D7"))
 	if d.Block != "*D7" || d.Layer != "DIM" {
 		t.Errorf("dimension %+v", d)
 	}
 }
 
-// TestBinaryRangesMatchBuilder documents a mismatch between dxftest's binary
+// TestUnitBinaryRangesMatchBuilder documents a mismatch between dxftest's binary
 // writer and the reader's kind table: the builder writes codes 110-149 (and
 // 160-179, 400-409, 440-469, 1004, 1010-1071) as strings, but binary DXF
 // stores them as numbers, so the reader goes out of step.
-func TestBinaryRangesMatchBuilder(t *testing.T) {
+func TestUnitBinaryRangesMatchBuilder(t *testing.T) {
 	readBoth(t, dxftest.New(4).Add(dxftest.E("LINE", 8, "A", 140, 2.5, 10, 1.0)))
 }

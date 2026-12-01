@@ -89,13 +89,13 @@ func validTrace() *Trace {
 	}
 }
 
-func TestCheckAcceptsAValidTrace(t *testing.T) {
+func TestUnitCheckAcceptsAValidTrace(t *testing.T) {
 	if problems := Check(validTrace()); len(problems) != 0 {
 		t.Fatal(problems)
 	}
 }
 
-func TestCheckFindsEachMistake(t *testing.T) {
+func TestUnitCheckFindsEachMistake(t *testing.T) {
 	cases := []struct {
 		name   string
 		break_ func(*Trace)
@@ -209,7 +209,7 @@ func TestCheckFindsEachMistake(t *testing.T) {
 }
 
 // A room may say it is a room, or be a zone; saying nothing is a room.
-func TestCheckAcceptsEachKind(t *testing.T) {
+func TestUnitCheckAcceptsEachKind(t *testing.T) {
 	tr := validTrace()
 	tr.Rooms[0].Kind = KindZone
 	tr.Rooms[1].Kind = KindRoom
@@ -220,7 +220,7 @@ func TestCheckAcceptsEachKind(t *testing.T) {
 
 // A zone's edge is dashed in its own colour, the dashes running on round
 // corners, with its name drawn once.
-func TestShapesDrawsAZoneDashed(t *testing.T) {
+func TestUnitShapesDrawsAZoneDashed(t *testing.T) {
 	tr := validTrace()
 	tr.Rooms = []Room{{
 		ID: "z", Name: "Open plan", Kind: KindZone, Zone: "work", Floor: "carpet",
@@ -249,7 +249,7 @@ func TestShapesDrawsAZoneDashed(t *testing.T) {
 	}
 }
 
-func TestCheckCapsProblems(t *testing.T) {
+func TestUnitCheckCapsProblems(t *testing.T) {
 	tr := validTrace()
 	for range 100 {
 		tr.Furniture = append(tr.Furniture, Item{Type: "hovercraft"})
@@ -259,7 +259,7 @@ func TestCheckCapsProblems(t *testing.T) {
 	}
 }
 
-func TestShapes(t *testing.T) {
+func TestUnitShapes(t *testing.T) {
 	tr := validTrace()
 	tr.Outline = [][2]float64{{0, 0}, {100, 0}, {100, 100}, {0, 100}}
 	tr.Walls = append(
@@ -335,7 +335,7 @@ func script(t *testing.T, body string) string {
 
 // The real validator, on a real conversion: the site's own invariants must
 // accept a valid trace and report a broken one.
-func TestNodeValidatorAgainstTheSite(t *testing.T) {
+func TestUnitNodeValidatorAgainstTheSite(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)
 	v := NodeValidator{
 		Node: node(t),
@@ -389,7 +389,7 @@ func TestNodeValidatorAgainstTheSite(t *testing.T) {
 	}
 }
 
-func TestNodeValidatorFailures(t *testing.T) {
+func TestUnitNodeValidatorFailures(t *testing.T) {
 	n := node(t)
 	cases := map[string]string{
 		"exit":      `process.exit(3)`,
@@ -432,7 +432,7 @@ func TestNodeValidatorFailures(t *testing.T) {
 	}
 }
 
-func TestCheckFootprintMistakes(t *testing.T) {
+func TestUnitCheckFootprintMistakes(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		polygons [][][][2]float64

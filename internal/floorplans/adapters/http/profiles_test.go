@@ -35,7 +35,7 @@ func (f *fixture) get(path string) *httptest.ResponseRecorder {
 	return f.do(httptest.NewRequest(http.MethodGet, path, nil))
 }
 
-func TestProfiles(t *testing.T) {
+func TestUnitProfiles(t *testing.T) {
 	f := profileFixture(t)
 	if info := decode[Info](t, f.get("/api/info")); !info.Profiles || info.Profile != "" {
 		t.Fatalf("no profile in use yet: %+v", info)
@@ -115,7 +115,7 @@ func TestProfiles(t *testing.T) {
 	}
 }
 
-func TestProfileServerErrors(t *testing.T) {
+func TestUnitProfileServerErrors(t *testing.T) {
 	f := profileFixture(t)
 	dir := filepath.Join(f.store.Dir, "profiles")
 	if err := os.MkdirAll(filepath.Join(dir, "acme.yaml"), 0o750); err != nil {
@@ -138,7 +138,7 @@ func TestProfileServerErrors(t *testing.T) {
 	}
 }
 
-func TestProfilesNeedALibrary(t *testing.T) {
+func TestUnitProfilesNeedALibrary(t *testing.T) {
 	f := newFixture(t)
 	if w := f.get("/api/profiles/acme"); w.Code != 404 {
 		t.Fatalf("no profiles without a library: %d", w.Code)
@@ -148,9 +148,9 @@ func TestProfilesNeedALibrary(t *testing.T) {
 	}
 }
 
-// TestRetrace is a layer's new role taking effect: the draft goes back to
+// TestUnitRetrace is a layer's new role taking effect: the draft goes back to
 // the queue with no note, so the tracer starts afresh with the profile.
-func TestRetrace(t *testing.T) {
+func TestUnitRetrace(t *testing.T) {
 	f := profileFixture(t)
 	src := filepath.Join(t.TempDir(), "a.png")
 	if err := os.WriteFile(src, pngBytes(t, 4, 4, 0), 0o600); err != nil {

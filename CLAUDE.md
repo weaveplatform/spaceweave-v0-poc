@@ -15,6 +15,11 @@ These apply to every weaveplatform repository created from this template.
   [chi](https://github.com/go-chi/chi).
 - **CI.** OS matrices use the `-latest` runner labels. Actions are pinned by commit
   SHA with the version in a comment; Dependabot keeps them current.
+- **Test names** say their kind: `TestUnit…` runs in-process with fakes;
+  `TestAcc…` runs against something real (a container, a cloud, the built
+  binary) or a contract suite, and everything in `test/acceptance` is `TestAcc…`.
+  `internal/layout` enforces it, so `-run '^TestUnit'` or `-run '^TestAcc'`
+  picks one kind.
 - **Linting.** golangci-lint with `.golangci.yml` is the only linter, and it blocks.
 - **Builds** run with `GOWORK=off` so a local `go.work` never hides a missing
   dependency that CI would catch.

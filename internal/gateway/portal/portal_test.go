@@ -11,7 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func TestStaticFilesHostsAndAPIMount(t *testing.T) {
+func TestUnitStaticFilesHostsAndAPIMount(t *testing.T) {
 	site, generated := t.TempDir(), t.TempDir()
 	for path, body := range map[string]string{
 		filepath.Join(site, "index.html"):        "<title>site</title>",

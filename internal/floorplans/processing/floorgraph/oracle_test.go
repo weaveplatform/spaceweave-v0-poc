@@ -244,7 +244,7 @@ func swingAgreement(want, got *plan.Trace) float64 {
 // names, the openings with their swings. Rooms a hand trace splits without a
 // wall between them (office's coffee area and retreat; corporate's open
 // plan) can't come back from walls alone, which bounds the room numbers.
-func TestOracle(t *testing.T) {
+func TestUnitOracle(t *testing.T) {
 	for _, tc := range []struct {
 		name                                  string
 		recall, precision, named, kind, swing float64

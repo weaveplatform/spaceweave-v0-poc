@@ -81,7 +81,7 @@ func readJSON(t *testing.T, path string, into any) {
 	}
 }
 
-func TestSaveAndPublishAnEdit(t *testing.T) {
+func TestUnitSaveAndPublishAnEdit(t *testing.T) {
 	ed, v, e := draft(t)
 	ctx := t.Context()
 	dir := ed.Store.PlanDir(e.ID)
@@ -166,7 +166,7 @@ func TestSaveAndPublishAnEdit(t *testing.T) {
 	}
 }
 
-func TestDiscardAnEdit(t *testing.T) {
+func TestUnitDiscardAnEdit(t *testing.T) {
 	ed, _, e := draft(t)
 	if _, err := ed.SaveEdit(t.Context(), e.ID, e.UpdatedAt, moved(3)); err != nil {
 		t.Fatal(err)
@@ -185,7 +185,7 @@ func TestDiscardAnEdit(t *testing.T) {
 	}
 }
 
-func TestEditsAreRefused(t *testing.T) {
+func TestUnitEditsAreRefused(t *testing.T) {
 	ed, v, e := draft(t)
 	ctx := t.Context()
 	at := e.UpdatedAt
@@ -237,7 +237,7 @@ func TestEditsAreRefused(t *testing.T) {
 	}
 }
 
-func TestCheckItems(t *testing.T) {
+func TestUnitCheckItems(t *testing.T) {
 	nan := 0.0
 	nan /= nan
 	problems := checkItems([]api.Item{
@@ -260,7 +260,7 @@ func TestCheckItems(t *testing.T) {
 	}
 }
 
-func TestEditWriteFailures(t *testing.T) {
+func TestUnitEditWriteFailures(t *testing.T) {
 	ed, _, e := draft(t)
 	ctx := t.Context()
 	if _, err := ed.SaveEdit(ctx, e.ID, e.UpdatedAt.Add(time.Second), moved(3)); !errors.Is(err, api.ErrStale) {

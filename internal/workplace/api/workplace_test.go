@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestTreeNestsAndSorts(t *testing.T) {
+func TestUnitTreeNestsAndSorts(t *testing.T) {
 	p := Places{
 		Organisation: Organisation{ID: OrganisationID, Name: "Acme", Version: 1},
 		Sites:        []Site{{ID: "s2", SiteInput: SiteInput{Name: "north"}}, {ID: "s1", SiteInput: SiteInput{Name: "HQ"}}},
@@ -44,7 +44,7 @@ func TestTreeNestsAndSorts(t *testing.T) {
 	}
 }
 
-func TestErrors(t *testing.T) {
+func TestUnitErrors(t *testing.T) {
 	var err error = &ConflictError{Kind: ErrInUse, Detail: "HQ has 1 building"}
 	if !errors.Is(err, ErrInUse) || errors.Is(err, ErrAssigned) || err.Error() != "workplace: in use: HQ has 1 building" {
 		t.Fatal(err)

@@ -47,7 +47,7 @@ func (f *fixture) places() (int, transport.Places) {
 	return w.Code, out
 }
 
-func TestProductPlaces(t *testing.T) {
+func TestUnitProductPlaces(t *testing.T) {
 	f := productFixture(t)
 	if code, _ := f.places(); code != http.StatusNotFound {
 		t.Fatalf("without a workplace: %d", code)
@@ -98,7 +98,7 @@ func (brokenPlaces) Places(context.Context) (wpapi.Places, error) {
 	return wpapi.Places{}, errors.New("/private/.workplace.json: permission denied")
 }
 
-func TestProductPlacesUnavailable(t *testing.T) {
+func TestUnitProductPlacesUnavailable(t *testing.T) {
 	f := productFixture(t)
 	f.srv.Workplace = brokenPlaces{}
 	f.h = f.srv.ProductHandler()

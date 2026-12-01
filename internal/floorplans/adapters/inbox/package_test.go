@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-func TestSpacePlanOf(t *testing.T) {
+func TestUnitSpacePlanOf(t *testing.T) {
 	for name, want := range map[string][2]string{
 		"Floor 02 space.dwg":          {"Floor 02", RoleSpaces},
 		"Floor 02 - space plan.dxf":   {"Floor 02", RoleSpaces},
@@ -81,10 +81,10 @@ func (p *packager) watch(t *testing.T, dir string, hold time.Duration) (*syncBuf
 	return logs, start(t, w)
 }
 
-// TestSpacePlansJoinTheirDrawing is a floor's files dropped together: the
+// TestUnitSpacePlansJoinTheirDrawing is a floor's files dropped together: the
 // drawing becomes a plan, and its space plan and a print of it are
 // attached to that plan rather than traced on their own.
-func TestSpacePlansJoinTheirDrawing(t *testing.T) {
+func TestUnitSpacePlansJoinTheirDrawing(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "Floor 02 space.dwg"), []byte("spaces"))
 	write(t, filepath.Join(dir, "Floor 02.spaces.png"), []byte("print"))
@@ -120,9 +120,9 @@ func TestSpacePlansJoinTheirDrawing(t *testing.T) {
 	}
 }
 
-// TestSpacePlanWaitsForItsDrawing is a space plan copied in before its
+// TestUnitSpacePlanWaitsForItsDrawing is a space plan copied in before its
 // drawing: it waits, and joins the drawing's plan once there is one.
-func TestSpacePlanWaitsForItsDrawing(t *testing.T) {
+func TestUnitSpacePlanWaitsForItsDrawing(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "L3 - space plan.dxf"), []byte("spaces"))
 	p := &packager{}
@@ -140,9 +140,9 @@ func TestSpacePlanWaitsForItsDrawing(t *testing.T) {
 	}
 }
 
-// TestSpacePlanWithoutADrawing is a file only named like a space plan:
+// TestUnitSpacePlanWithoutADrawing is a file only named like a space plan:
 // once Hold passes with no drawing of its stem, it is a plan of its own.
-func TestSpacePlanWithoutADrawing(t *testing.T) {
+func TestUnitSpacePlanWithoutADrawing(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "Open space.dwg"), []byte("a drawing"))
 	p := &packager{}
@@ -154,9 +154,9 @@ func TestSpacePlanWithoutADrawing(t *testing.T) {
 	}
 }
 
-// TestAttachFailure is a space plan its plan refuses: logged, and offered
+// TestUnitAttachFailure is a space plan its plan refuses: logged, and offered
 // again at the next rescan.
-func TestAttachFailure(t *testing.T) {
+func TestUnitAttachFailure(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "A.dwg"), []byte("drawing"))
 	write(t, filepath.Join(dir, "A space.dwg"), []byte("spaces"))
@@ -175,9 +175,9 @@ func TestAttachFailure(t *testing.T) {
 	}
 }
 
-// TestNoAttachIngestsEverything is a watcher with no Attach: every file is
+// TestUnitNoAttachIngestsEverything is a watcher with no Attach: every file is
 // a plan, as before floor packages.
-func TestNoAttachIngestsEverything(t *testing.T) {
+func TestUnitNoAttachIngestsEverything(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "A.dwg"), []byte("drawing"))
 	write(t, filepath.Join(dir, "A space.dwg"), []byte("spaces"))

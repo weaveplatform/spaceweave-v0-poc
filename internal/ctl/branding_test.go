@@ -9,7 +9,7 @@ import (
 	"github.com/weaveplatform/spaceweave/pkg/sdk"
 )
 
-func TestBranding(t *testing.T) {
+func TestUnitBranding(t *testing.T) {
 	f := newFixture(t)
 	dir := t.TempDir()
 	write := func(name, body string) string {

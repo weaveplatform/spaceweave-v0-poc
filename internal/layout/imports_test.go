@@ -140,7 +140,7 @@ func productionViolation(source, imported string) string {
 	return ""
 }
 
-func TestProductionImportsRespectModuleOwnership(t *testing.T) {
+func TestUnitProductionImportsRespectModuleOwnership(t *testing.T) {
 	_, file, _, ok := runtime.Caller(0)
 	if !ok {
 		t.Fatal("locate repository root")
@@ -193,7 +193,7 @@ func TestProductionImportsRespectModuleOwnership(t *testing.T) {
 	}
 }
 
-func TestEntrypointAndPublicImports(t *testing.T) {
+func TestUnitEntrypointAndPublicImports(t *testing.T) {
 	cases := []struct {
 		source, imported string
 		allowed          bool
@@ -214,7 +214,7 @@ func TestEntrypointAndPublicImports(t *testing.T) {
 	}
 }
 
-func TestImportRules(t *testing.T) {
+func TestUnitImportRules(t *testing.T) {
 	cases := []struct {
 		name, source, imported string
 		allowed                bool

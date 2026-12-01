@@ -10,7 +10,7 @@ import (
 	"github.com/weaveplatform/spaceweave/pkg/client/operator"
 )
 
-func TestWorkplace(t *testing.T) {
+func TestUnitWorkplace(t *testing.T) {
 	var got []string
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)

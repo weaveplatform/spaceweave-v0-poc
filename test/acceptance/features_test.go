@@ -45,7 +45,7 @@ type featureWorld struct {
 	places map[string]string
 }
 
-func TestAcceptanceFeatures(t *testing.T) {
+func TestAccFeatures(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("stopping the server needs an interrupt signal")
 	}

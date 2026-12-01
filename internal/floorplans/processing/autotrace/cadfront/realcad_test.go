@@ -26,7 +26,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/vector"
 )
 
-// TestRealCAD measures the CAD tracer against real drawings, which can't
+// TestUnitRealCAD measures the CAD tracer against real drawings, which can't
 // live in the repository: set SPACEWEAVE_DWG_DIR to a directory holding
 // arex/ (architectural plans, one DWG per floor, Uniclass 2015 / BS 1192
 // layers, millimetres) and space/ (the same floors' CAFM space plans, whose
@@ -38,7 +38,7 @@ import (
 // tracer's own layer rules, so a rule that misreads a layer shows up as an
 // error rather than agreeing with itself. What each number means is in
 // the table's legend (realcadLegend).
-func TestRealCAD(t *testing.T) {
+func TestUnitRealCAD(t *testing.T) {
 	dir := os.Getenv("SPACEWEAVE_DWG_DIR")
 	if dir == "" {
 		t.Skip("set SPACEWEAVE_DWG_DIR to a directory with arex/ and space/ drawings")

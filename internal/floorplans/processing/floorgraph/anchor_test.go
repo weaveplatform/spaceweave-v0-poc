@@ -7,7 +7,7 @@ import "testing"
 // close. The geometry is made up: a 20 px wall and a 4 px one end to end
 // with their lower faces in line, and a 4 px partition stopping against a
 // 30 px column's face.
-func TestEndsInsideAThickWallAnchor(t *testing.T) {
+func TestUnitEndsInsideAThickWallAnchor(t *testing.T) {
 	thick := func(x0, y0, x1, y1, t float64) Segment {
 		return Segment{A: P(x0, y0), B: P(x1, y1), Thickness: t, Weight: 1}
 	}
@@ -31,7 +31,7 @@ func TestEndsInsideAThickWallAnchor(t *testing.T) {
 	}
 }
 
-func TestAnchor(t *testing.T) {
+func TestUnitAnchor(t *testing.T) {
 	segs := []seg{
 		newSeg(P(0, 0), P(100, 0), P(1, 0), 0, 20, 1, false),
 		newSeg(P(50, 0.2), P(50, 50), P(0, 1), 1, 4, 1, false),

@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestWords(t *testing.T) {
+func TestUnitWords(t *testing.T) {
 	for in, want := range map[string][]string{
 		"A-WALL-FULL":   {"A", "WALL", "FULL"},
 		"TaskChair02":   {"TASK", "CHAIR", "02"},
@@ -25,7 +25,7 @@ func TestWords(t *testing.T) {
 	}
 }
 
-func TestCodes(t *testing.T) {
+func TestUnitCodes(t *testing.T) {
 	for _, c := range []struct {
 		name, code string
 		want       bool
@@ -44,9 +44,9 @@ func TestCodes(t *testing.T) {
 	}
 }
 
-// TestBuiltinsParse loads every built-in profile, which the program
+// TestUnitBuiltinsParse loads every built-in profile, which the program
 // would otherwise only find broken on its first drawing.
-func TestBuiltinsParse(t *testing.T) {
+func TestUnitBuiltinsParse(t *testing.T) {
 	for _, name := range BuiltinNames {
 		p, ok := Builtin(name)
 		if !ok || len(p.Rules) == 0 || p.Description == "" {
@@ -61,9 +61,9 @@ func TestBuiltinsParse(t *testing.T) {
 	}
 }
 
-// TestBuiltinConventions is the built-ins' precedence, name by name: the
+// TestUnitBuiltinConventions is the built-ins' precedence, name by name: the
 // order a careful reader would apply.
-func TestBuiltinConventions(t *testing.T) {
+func TestUnitBuiltinConventions(t *testing.T) {
 	for _, c := range []struct {
 		layer  string
 		role   Role
@@ -109,7 +109,7 @@ func TestBuiltinConventions(t *testing.T) {
 	}
 }
 
-func TestClientOverrides(t *testing.T) {
+func TestUnitClientOverrides(t *testing.T) {
 	p, err := Parse("acme", []byte(`
 description: Acme's drawings
 rules:
@@ -156,7 +156,7 @@ rules:
 	}
 }
 
-func TestStrictParsing(t *testing.T) {
+func TestUnitStrictParsing(t *testing.T) {
 	for doc, want := range map[string]string{
 		"rules:\n  - role: wall\n    layr: A\n":               `unknown key "layr" (a rule's keys are role, layer`,
 		"rule:\n  - role: wall\n":                             `unknown key "rule" (a profile's keys are description, rules)`,
@@ -186,7 +186,7 @@ func TestStrictParsing(t *testing.T) {
 	}
 }
 
-func TestEncodeRoundTrip(t *testing.T) {
+func TestUnitEncodeRoundTrip(t *testing.T) {
 	in := &Profile{Description: "d", Rules: []Rule{
 		{Role: Wall, Layer: `odd\*name`, Note: "why"},
 		{Role: RoomName, Words: []string{"ROOM*"}, With: []string{"NAME"}, Priority: 5},
@@ -202,7 +202,7 @@ func TestEncodeRoundTrip(t *testing.T) {
 	}
 }
 
-func TestGlob(t *testing.T) {
+func TestUnitGlob(t *testing.T) {
 	for _, c := range []struct {
 		glob, name string
 		want       bool
@@ -228,7 +228,7 @@ func TestGlob(t *testing.T) {
 	}
 }
 
-func TestRolesAreKnown(t *testing.T) {
+func TestUnitRolesAreKnown(t *testing.T) {
 	if !Known(Wall) || Known(Unknown) || Known("walls") {
 		t.Error("Known")
 	}
@@ -241,7 +241,7 @@ func TestRolesAreKnown(t *testing.T) {
 	}
 }
 
-func TestLibrary(t *testing.T) {
+func TestUnitLibrary(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "profiles")
 	l := &Library{Dir: dir}
 	if name, err := l.Active(); err != nil || name != "" {
@@ -322,7 +322,7 @@ func TestLibrary(t *testing.T) {
 	}
 }
 
-func TestLibraryErrors(t *testing.T) {
+func TestUnitLibraryErrors(t *testing.T) {
 	dir := t.TempDir()
 	// A file where the folder should be.
 	blocked := filepath.Join(dir, "file")

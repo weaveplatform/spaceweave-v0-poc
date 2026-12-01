@@ -18,7 +18,7 @@ func testRoutes(path string) http.Handler {
 	return r
 }
 
-func TestRouterSeparatesAuthoritiesAndProtectsLegacyAssets(t *testing.T) {
+func TestUnitRouterSeparatesAuthoritiesAndProtectsLegacyAssets(t *testing.T) {
 	site := t.TempDir()
 	generated := filepath.Join(site, "generated")
 	if err := os.Mkdir(generated, 0o700); err != nil {

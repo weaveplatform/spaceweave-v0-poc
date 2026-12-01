@@ -7,7 +7,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/plan"
 )
 
-func TestSpaceIdentity(t *testing.T) {
+func TestUnitSpaceIdentity(t *testing.T) {
 	room := func(name string) plan.Room {
 		return plan.Room{
 			Name:    name,
@@ -41,7 +41,7 @@ func TestSpaceIdentity(t *testing.T) {
 	}
 }
 
-func TestSpaceIdentityReportsSplitsAndBoundaryError(t *testing.T) {
+func TestUnitSpaceIdentityReportsSplitsAndBoundaryError(t *testing.T) {
 	room := func(x0, x1 float64) plan.Room {
 		return plan.Room{
 			Name:    "Zone",
@@ -68,7 +68,7 @@ func TestSpaceIdentityReportsSplitsAndBoundaryError(t *testing.T) {
 	}
 }
 
-func TestSpaceConflicts(t *testing.T) {
+func TestUnitSpaceConflicts(t *testing.T) {
 	box := func(x0, y0, x1, y1 float64) plan.Room {
 		return plan.Room{Polygon: [][2]float64{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}}
 	}

@@ -22,7 +22,7 @@ import (
 	"github.com/weaveplatform/spaceweave/pkg/containertest"
 )
 
-func TestOpenBlobStoreOnDisk(t *testing.T) {
+func TestUnitOpenBlobStoreOnDisk(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "blobs")
 	st, info, err := OpenBlobStore(t.Context(), config.Blob{Backend: "fs", FS: config.BlobFS{Root: root}})
 	if err != nil {
@@ -39,7 +39,7 @@ func TestOpenBlobStoreOnDisk(t *testing.T) {
 	}
 }
 
-func TestOpenBlobStoreRefusesWhatItCannotBuild(t *testing.T) {
+func TestUnitOpenBlobStoreRefusesWhatItCannotBuild(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -60,7 +60,7 @@ func TestOpenBlobStoreRefusesWhatItCannotBuild(t *testing.T) {
 
 // A store that builds but does not answer fails start-up, naming where it
 // looked, rather than failing the first upload.
-func TestOpenBlobStoreProbesTheStore(t *testing.T) {
+func TestUnitOpenBlobStoreProbesTheStore(t *testing.T) {
 	t.Setenv("AWS_ACCESS_KEY_ID", "test")
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "test")
 	t.Setenv("AWS_MAX_ATTEMPTS", "1")
@@ -72,7 +72,7 @@ func TestOpenBlobStoreProbesTheStore(t *testing.T) {
 	}
 }
 
-func TestAzureClientCredentials(t *testing.T) {
+func TestUnitAzureClientCredentials(t *testing.T) {
 	base := config.BlobAzure{Account: "acct", Container: "c"}
 	with := func(f func(*config.BlobAzure)) config.BlobAzure { a := base; f(&a); return a }
 	cases := map[string]struct {
@@ -117,7 +117,7 @@ func TestAzureClientCredentials(t *testing.T) {
 	}
 }
 
-func TestLocation(t *testing.T) {
+func TestUnitLocation(t *testing.T) {
 	cases := map[string]config.Blob{
 		"":                         {Backend: "fs", FS: config.BlobFS{Root: "/srv/blobs"}},
 		"s3://plans":               {Backend: "s3", S3: config.BlobS3{Bucket: "plans"}},
@@ -252,7 +252,7 @@ func (u probeUpload) Commit(context.Context, blob.Digests) (blob.Info, error) {
 	return blob.Info{}, u.err
 }
 
-func TestProbeStoreFailures(t *testing.T) {
+func TestUnitProbeStoreFailures(t *testing.T) {
 	boom := errors.New("boom")
 	cases := map[string]probeFake{
 		"cannot begin":  {beginErr: boom},

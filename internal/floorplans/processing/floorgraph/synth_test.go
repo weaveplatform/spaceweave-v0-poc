@@ -183,7 +183,7 @@ func roomNamed(t *testing.T, r *Result, name string) plan.Room {
 	return plan.Room{}
 }
 
-func TestPartitioned(t *testing.T) {
+func TestUnitPartitioned(t *testing.T) {
 	r := mustBuild(t, partitioned())
 	tr := r.Trace
 	if n, m := kindCount(r, exterior), kindCount(r, interior); n != 4 || m != 2 {
@@ -240,7 +240,7 @@ func TestPartitioned(t *testing.T) {
 	}
 }
 
-func TestLShapeHasOutline(t *testing.T) {
+func TestUnitLShapeHasOutline(t *testing.T) {
 	r := mustBuild(t, lShape())
 	want := [][2]float64{{0, 0}, {400, 0}, {400, 200}, {200, 200}, {200, 400}, {0, 400}}
 	got := r.Trace.Outline
@@ -261,7 +261,7 @@ func TestLShapeHasOutline(t *testing.T) {
 	}
 }
 
-func TestSlantedFacade(t *testing.T) {
+func TestUnitSlantedFacade(t *testing.T) {
 	r := mustBuild(t, slanted())
 	var slants []plan.Wall
 	for _, w := range r.Trace.Walls {
@@ -280,7 +280,7 @@ func TestSlantedFacade(t *testing.T) {
 	}
 }
 
-func TestGlassPartition(t *testing.T) {
+func TestUnitGlassPartition(t *testing.T) {
 	r := mustBuild(t, glazed())
 	g := wallsOf(r, glass)
 	if len(g) != 1 || g[0].From != [2]float64{200, 0} || g[0].To != [2]float64{200, 300} {
@@ -293,7 +293,7 @@ func TestGlassPartition(t *testing.T) {
 	}
 }
 
-func TestUnclosedFallsBackToHull(t *testing.T) {
+func TestUnitUnclosedFallsBackToHull(t *testing.T) {
 	r := mustBuild(t, unclosed())
 	if len(r.Trace.Rooms) != 0 || r.Trace.Outline != nil {
 		t.Fatalf("rooms %v outline %v", roomNames(r), r.Trace.Outline)
@@ -308,7 +308,7 @@ func TestUnclosedFallsBackToHull(t *testing.T) {
 }
 
 // A single wall encloses nothing and its hull is the wall itself.
-func TestSingleWall(t *testing.T) {
+func TestUnitSingleWall(t *testing.T) {
 	r := mustBuild(t, Input{Walls: []Segment{wall(0, 0, 100, 30)}, Scale: scale50, Coverage: -1})
 	if len(r.Trace.Walls) != 1 || r.Trace.Walls[0].Kind != exterior {
 		t.Fatalf("walls %+v", r.Trace.Walls)
@@ -317,7 +317,7 @@ func TestSingleWall(t *testing.T) {
 
 // Two crossing walls: the hull touches only their ends, so the longest
 // becomes exterior.
-func TestCrossFallsBackToLongest(t *testing.T) {
+func TestUnitCrossFallsBackToLongest(t *testing.T) {
 	r := mustBuild(
 		t,
 		Input{
@@ -332,7 +332,7 @@ func TestCrossFallsBackToLongest(t *testing.T) {
 	}
 }
 
-func TestCoreBecomesRooms(t *testing.T) {
+func TestUnitCoreBecomesRooms(t *testing.T) {
 	r := mustBuild(t, cored())
 	names := roomNames(r)
 	slices.Sort(names)
@@ -360,7 +360,7 @@ func TestCoreBecomesRooms(t *testing.T) {
 	}
 }
 
-func TestDoors(t *testing.T) {
+func TestUnitDoors(t *testing.T) {
 	r := mustBuild(t, doors())
 	type got struct {
 		a, b         float64
@@ -406,7 +406,7 @@ func TestDoors(t *testing.T) {
 
 // Swing and hinge on both kinds of wall, both ways round, with the opening's
 // ends given either way.
-func TestSwingAndHinge(t *testing.T) {
+func TestUnitSwingAndHinge(t *testing.T) {
 	cases := []struct {
 		name         string
 		a, b, leaf   Point
@@ -455,7 +455,7 @@ func TestSwingAndHinge(t *testing.T) {
 
 // A double door with no leaf in a wall between two equal rooms falls back
 // to opening N; on a vertical wall, E.
-func TestGuessedSwingDefaults(t *testing.T) {
+func TestUnitGuessedSwingDefaults(t *testing.T) {
 	for _, tc := range []struct {
 		in    Input
 		swing string
@@ -473,7 +473,7 @@ func TestGuessedSwingDefaults(t *testing.T) {
 	}
 }
 
-func TestOpeningsAtWallEndsAndAstray(t *testing.T) {
+func TestUnitOpeningsAtWallEndsAndAstray(t *testing.T) {
 	in := Input{
 		Walls: append(box(0, 0, 400, 300), wall(200, 0, 200, 250)),
 		Openings: []Opening{
@@ -514,7 +514,7 @@ func TestOpeningsAtWallEndsAndAstray(t *testing.T) {
 	}
 }
 
-func TestDimensionLabelsSkipped(t *testing.T) {
+func TestUnitDimensionLabelsSkipped(t *testing.T) {
 	in := Input{Walls: box(0, 0, 400, 300), Scale: scale50, Coverage: -1}
 	for i, s := range []string{`12'-3"`, "3600", "12.5 m²", "4.2 x 3.1", "3.60", "Area 20 sq ft", "12m2"} {
 		in.Labels = append(in.Labels, Label{At: P(50+float64(i)*20, 100), Text: s, Height: 40})
@@ -535,7 +535,7 @@ func TestDimensionLabelsSkipped(t *testing.T) {
 	}
 }
 
-func TestLooksLikeDimension(t *testing.T) {
+func TestUnitLooksLikeDimension(t *testing.T) {
 	for s, want := range map[string]bool{
 		`12'-3"`: true, "3600": true, "12.5 m²": true, "4.2 x 3.1": true, `12'-3" x 18'-11"`: true,
 		"Office 06": false, "x": false, "WC": false, "Room": false, "101": true, "2F": false,
@@ -546,7 +546,7 @@ func TestLooksLikeDimension(t *testing.T) {
 	}
 }
 
-func TestClassify(t *testing.T) {
+func TestUnitClassify(t *testing.T) {
 	for name, want := range map[string][2]string{
 		"Men's WC":                {"service", "tile"},
 		"Lifts":                   {"service", "carpet"},
@@ -567,7 +567,7 @@ func TestClassify(t *testing.T) {
 	}
 }
 
-func TestLabelTieBreaks(t *testing.T) {
+func TestUnitLabelTieBreaks(t *testing.T) {
 	in := Input{Walls: box(0, 0, 400, 300), Scale: scale50, Coverage: -1}
 	in.Labels = []Label{
 		{At: P(100, 100), Text: "Bb", Height: 10},
@@ -589,7 +589,7 @@ func TestLabelTieBreaks(t *testing.T) {
 	}
 }
 
-func TestScaleEstimates(t *testing.T) {
+func TestUnitScaleEstimates(t *testing.T) {
 	base := func() Input {
 		return Input{Walls: append(box(0, 0, 500, 400), wall(250, 0, 250, 400)), Coverage: -1}
 	}
@@ -653,7 +653,7 @@ func TestScaleEstimates(t *testing.T) {
 
 // Walls that stop short of a corner, or run past it, are closed up: the
 // building still has its room.
-func TestCornersClose(t *testing.T) {
+func TestUnitCornersClose(t *testing.T) {
 	in := Input{
 		Walls: []Segment{
 			wall(4, 0, 396, 0),      // short of both corners
@@ -681,7 +681,7 @@ func TestCornersClose(t *testing.T) {
 
 // Pieces of one wall found separately, overlapping or with small gaps and a
 // little off line, come out as one wall.
-func TestCollinearMerge(t *testing.T) {
+func TestUnitCollinearMerge(t *testing.T) {
 	in := Input{
 		Walls: append(box(0, 0, 400, 300),
 			wall(200, 0, 200, 100), wall(201, 98, 201, 200), wall(200, 203, 200, 300),
@@ -696,7 +696,7 @@ func TestCollinearMerge(t *testing.T) {
 }
 
 // A wall drawn a degree off vertical is snapped about its middle.
-func TestSnapNearAxis(t *testing.T) {
+func TestUnitSnapNearAxis(t *testing.T) {
 	in := Input{
 		Walls:    append(box(0, 0, 400, 300), wall(197, 0, 203, 300)),
 		Scale:    scale50,
@@ -709,7 +709,7 @@ func TestSnapNearAxis(t *testing.T) {
 	}
 }
 
-func TestNoWalls(t *testing.T) {
+func TestUnitNoWalls(t *testing.T) {
 	for name, in := range map[string]Input{
 		"empty":    {},
 		"unusable": {Walls: []Segment{{A: P(math.Inf(1), 0), B: P(1, 1)}, {A: P(2e6, 0), B: P(1, 1)}}},
@@ -733,7 +733,7 @@ func TestNoWalls(t *testing.T) {
 	}
 }
 
-func TestPassThrough(t *testing.T) {
+func TestUnitPassThrough(t *testing.T) {
 	w, d := 1.6, 0.8
 	in := partitioned()
 	in.Title = "  "
@@ -762,7 +762,7 @@ func TestPassThrough(t *testing.T) {
 }
 
 // A wall much thicker than its kind's default carries its own thickness.
-func TestThicknessOverride(t *testing.T) {
+func TestUnitThicknessOverride(t *testing.T) {
 	in := partitioned()
 	in.Walls[5].Thickness = 15
 	r := mustBuild(t, in)
@@ -782,7 +782,7 @@ func TestThicknessOverride(t *testing.T) {
 
 // A wall sticking out of the building leaves its end outside the outline,
 // so an L-shaped outline can't be given.
-func TestOutlineDroppedForStrayWall(t *testing.T) {
+func TestUnitOutlineDroppedForStrayWall(t *testing.T) {
 	in := lShape()
 	// A wall with a door in it outside the outline is a room left open,
 	// not loose linework: the outline is what's wrong.
@@ -804,7 +804,7 @@ func TestOutlineDroppedForStrayWall(t *testing.T) {
 // Loose lines off the building (a fin, a bracket) are left out and the
 // outline kept; a long one, or furniture outside, says it's the outline
 // that's wrong.
-func TestStrayWallsLeftOut(t *testing.T) {
+func TestUnitStrayWallsLeftOut(t *testing.T) {
 	in := lShape()
 	in.Walls = append(in.Walls, wall(400, 100, 430, 100), wall(300, 300, 350, 350))
 	r := mustBuild(t, in)
@@ -825,7 +825,7 @@ func TestStrayWallsLeftOut(t *testing.T) {
 }
 
 // A second building apart from the first isn't made into rooms.
-func TestSeparateBuilding(t *testing.T) {
+func TestUnitSeparateBuilding(t *testing.T) {
 	in := Input{
 		Walls:    append(box(0, 0, 400, 300), box(500, 0, 600, 100)...),
 		Scale:    scale50,
@@ -842,7 +842,7 @@ func TestSeparateBuilding(t *testing.T) {
 }
 
 // Slivers between double wall lines and rooms under 0.5 m² aren't rooms.
-func TestSliversAreNotRooms(t *testing.T) {
+func TestUnitSliversAreNotRooms(t *testing.T) {
 	in := Input{
 		Walls: append(
 			box(0, 0, 400, 300),

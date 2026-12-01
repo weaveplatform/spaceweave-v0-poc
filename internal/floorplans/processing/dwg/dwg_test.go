@@ -22,9 +22,9 @@ var fixtures = map[string]func() *dxftest.Doc{
 	"grid":      func() *dxftest.Doc { return dxftest.Grid(30, 30) },
 }
 
-// TestMatchesDXF writes each fixture, as the DXF reader reads it, as DWG of
+// TestUnitMatchesDXF writes each fixture, as the DXF reader reads it, as DWG of
 // every version and checks the DWG reader reads back the same drawing.
-func TestMatchesDXF(t *testing.T) {
+func TestUnitMatchesDXF(t *testing.T) {
 	for name, fixture := range fixtures {
 		want := dwgtest.FromDXF(fixture())
 		for _, v := range dwgtest.Versions {
@@ -161,9 +161,9 @@ func normal(v reflect.Value) any {
 	}
 }
 
-// TestExtras checks what the reader does with objects it doesn't draw or
+// TestUnitExtras checks what the reader does with objects it doesn't draw or
 // can't decode.
-func TestExtras(t *testing.T) {
+func TestUnitExtras(t *testing.T) {
 	for _, v := range dwgtest.Versions {
 		t.Run(v, func(t *testing.T) {
 			want := dwgtest.FromDXF(dxftest.Office(4))
@@ -184,7 +184,7 @@ func TestExtras(t *testing.T) {
 	}
 }
 
-func TestOfficeFixture(t *testing.T) {
+func TestUnitOfficeFixture(t *testing.T) {
 	for _, v := range dwgtest.Versions {
 		doc, err := Read(bytes.NewReader(dwgtest.Office(v)))
 		if err != nil {

@@ -92,12 +92,12 @@ func readReport(t *testing.T, s *site, id string) (layerReport, []string) {
 	return r, rooms
 }
 
-// TestLayerRoleFromThePage is the layers panel end to end: a drawing whose
+// TestAccLayerRoleFromThePage is the layers panel end to end: a drawing whose
 // partition is on a layer no profile names is traced without it, the
 // report says the layer's role was a guess, and giving the layer the wall
 // role through the API saves it in a client profile and retraces the plan,
 // which then finds the partition and the two rooms it divides.
-func TestLayerRoleFromThePage(t *testing.T) {
+func TestAccLayerRoleFromThePage(t *testing.T) {
 	v := serve(t, newAutoSite(t))
 	var info server.Info
 	if code := v.call(

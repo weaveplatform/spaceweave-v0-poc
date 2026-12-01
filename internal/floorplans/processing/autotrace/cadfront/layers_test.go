@@ -55,10 +55,10 @@ func analyse(
 	return in, by, o
 }
 
-// TestClientProfileFindsWalls is a partition on a layer no convention
+// TestUnitClientProfileFindsWalls is a partition on a layer no convention
 // knows: not a wall in a drawing that names its wall layer, until a
 // client profile says it is one.
-func TestClientProfileFindsWalls(t *testing.T) {
+func TestUnitClientProfileFindsWalls(t *testing.T) {
 	const odd = "Q-TRENNWAND"
 	in, layers, o := analyse(t, dxftest.Partitioned(4, odd), nil)
 	tol := 0.02 * o.View.Factor() * 1000
@@ -103,10 +103,10 @@ func TestClientProfileFindsWalls(t *testing.T) {
 	}
 }
 
-// TestGuessedRoles are layers no rule names, reported by what was made
+// TestUnitGuessedRoles are layers no rule names, reported by what was made
 // of them: walls in a drawing that names no wall layer, doors found by
 // their swings, text taken as room names.
-func TestGuessedRoles(t *testing.T) {
+func TestUnitGuessedRoles(t *testing.T) {
 	_, layers, _ := analyse(t, dxftest.Unlayered(4), nil)
 	for name, role := range map[string]profile.Role{"L1": profile.Wall, "L2": profile.RoomName, "0": profile.Door} {
 		if l := layers[name]; l.Role != role || l.Source != profile.Guess {
@@ -132,7 +132,7 @@ func TestGuessedRoles(t *testing.T) {
 	}
 }
 
-func TestRoleFacets(t *testing.T) {
+func TestUnitRoleFacets(t *testing.T) {
 	for _, r := range profile.Roles {
 		if _, ok := roleFacets[r.Role]; !ok {
 			t.Errorf("role %q has no facets: the reader would treat it as no role at all", r.Role)

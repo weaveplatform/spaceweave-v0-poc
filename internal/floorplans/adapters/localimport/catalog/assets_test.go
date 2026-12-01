@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestOwnedArtifactsAndAttachments(t *testing.T) {
+func TestUnitOwnedArtifactsAndAttachments(t *testing.T) {
 	store, _ := open(t)
 	entry, _, err := store.Ingest(image(t, "office.png", "source pixels"))
 	if err != nil {
@@ -72,7 +72,7 @@ func TestOwnedArtifactsAndAttachments(t *testing.T) {
 	}
 }
 
-func TestAssetRefusesUnknownAndEscapingFiles(t *testing.T) {
+func TestUnitAssetRefusesUnknownAndEscapingFiles(t *testing.T) {
 	store, _ := open(t)
 	entry, _, err := store.Ingest(image(t, "office.png", "source pixels"))
 	if err != nil {
@@ -107,7 +107,7 @@ func TestAssetRefusesUnknownAndEscapingFiles(t *testing.T) {
 	}
 }
 
-func TestCADAssetsUsePortableOctetStream(t *testing.T) {
+func TestUnitCADAssetsUsePortableOctetStream(t *testing.T) {
 	store, _ := open(t)
 	entry, _, err := store.Ingest(image(t, "drawing.dxf", "original drawing bytes"))
 	if err != nil {

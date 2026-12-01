@@ -6,7 +6,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/vector"
 )
 
-func TestACI(t *testing.T) {
+func TestUnitACI(t *testing.T) {
 	c := func(r, g, b uint8) vector.Color { return vector.Color{R: r, G: g, B: b} }
 	tests := []struct {
 		i    int

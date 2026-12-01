@@ -119,7 +119,7 @@ func errorOf(t *testing.T, w *httptest.ResponseRecorder) string {
 	return decode[map[string]string](t, w)["error"]
 }
 
-func TestInfoAndUnknownAPI(t *testing.T) {
+func TestUnitInfoAndUnknownAPI(t *testing.T) {
 	f := newFixture(t)
 	w := f.do(httptest.NewRequest(http.MethodGet, "/api/info", nil))
 	info := decode[Info](t, w)
@@ -151,7 +151,7 @@ func TestInfoAndUnknownAPI(t *testing.T) {
 	}
 }
 
-func TestUpload(t *testing.T) {
+func TestUnitUpload(t *testing.T) {
 	f := newFixture(t)
 	ct, body := form(t, "image", "Studio Plan.png", pngBytes(t, 20, 10, 0))
 	w := f.post("/api/plans", ct, body)
@@ -192,7 +192,7 @@ func hugePNG() []byte {
 	return b.Bytes()
 }
 
-func TestUploadRejections(t *testing.T) {
+func TestUnitUploadRejections(t *testing.T) {
 	f := newFixture(t)
 	f.srv.MaxUpload = 4096
 	ok := pngBytes(t, 4, 4, 1)
@@ -259,7 +259,7 @@ func TestUploadRejections(t *testing.T) {
 	}
 }
 
-func TestUploadServerErrors(t *testing.T) {
+func TestUnitUploadServerErrors(t *testing.T) {
 	f := newFixture(t)
 	missing := filepath.Join(t.TempDir(), "absent")
 	t.Setenv("TMPDIR", missing)
@@ -285,7 +285,7 @@ func TestUploadServerErrors(t *testing.T) {
 	}
 }
 
-func TestRequestsFromOtherPagesAreRefused(t *testing.T) {
+func TestUnitRequestsFromOtherPagesAreRefused(t *testing.T) {
 	f := newFixture(t)
 	ct, body := form(t, "image", "a.png", pngBytes(t, 4, 4, 0))
 	r := httptest.NewRequest(http.MethodPost, "/api/plans", body)
@@ -305,7 +305,7 @@ func TestRequestsFromOtherPagesAreRefused(t *testing.T) {
 	}
 }
 
-func TestReview(t *testing.T) {
+func TestUnitReview(t *testing.T) {
 	f := newFixture(t)
 	f.srv.Wake, f.srv.Log = nil, nil // optional
 	f.h = f.srv.Handler()
@@ -386,7 +386,7 @@ func TestReview(t *testing.T) {
 	}
 }
 
-func TestRejectWakesTheWorker(t *testing.T) {
+func TestUnitRejectWakesTheWorker(t *testing.T) {
 	f := newFixture(t)
 	src := filepath.Join(t.TempDir(), "a.png")
 	if err := os.WriteFile(src, pngBytes(t, 4, 4, 0), 0o600); err != nil {
@@ -405,7 +405,7 @@ func TestRejectWakesTheWorker(t *testing.T) {
 	}
 }
 
-func TestUploadDrawing(t *testing.T) {
+func TestUnitUploadDrawing(t *testing.T) {
 	for _, c := range []struct{ name, id, head string }{
 		{"Office.dxf", "dxf", "  0\nSECTION\n  2\nENTITIES\n  0\nENDSEC\n  0\nEOF\n"},
 		{"Office.DWG", "dwg", "AC1032\x00\x00\x00\x00\x00\x00"},

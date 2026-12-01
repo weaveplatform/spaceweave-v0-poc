@@ -75,7 +75,7 @@ func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 
 func nearPt(a, b cad.Point) bool { return near(a.X, b.X) && near(a.Y, b.Y) }
 
-func TestPlanASCIIMatchesBinary(t *testing.T) {
+func TestUnitPlanASCIIMatchesBinary(t *testing.T) {
 	d := readBoth(t, dxftest.Plan())
 	if d.Units != cad.Millimeters || d.Version != "AC1027" {
 		t.Errorf("units %v, version %q", d.Units, d.Version)
@@ -113,7 +113,7 @@ func TestPlanASCIIMatchesBinary(t *testing.T) {
 	}
 }
 
-func TestPlanLayers(t *testing.T) {
+func TestUnitPlanLayers(t *testing.T) {
 	d := readBoth(t, dxftest.Plan())
 	want := map[string]cad.Layer{
 		"0":      {Name: "0", Color: 7},
@@ -130,7 +130,7 @@ func TestPlanLayers(t *testing.T) {
 	}
 }
 
-func TestLayerTable(t *testing.T) {
+func TestUnitLayerTable(t *testing.T) {
 	d := readRaw(t,
 		0, "SECTION", 2, "TABLES",
 		// Other tables' entries are not layers and must not become one.
@@ -155,7 +155,7 @@ func TestLayerTable(t *testing.T) {
 	}
 }
 
-func TestHeaderUnits(t *testing.T) {
+func TestUnitHeaderUnits(t *testing.T) {
 	for _, u := range []cad.Units{
 		cad.Unitless, cad.Inches, cad.Feet, cad.Millimeters,
 		cad.Centimeters, cad.Meters, cad.Decimeters, 21,
@@ -170,7 +170,7 @@ func TestHeaderUnits(t *testing.T) {
 	}
 }
 
-func TestHeaderIgnoresOtherVariables(t *testing.T) {
+func TestUnitHeaderIgnoresOtherVariables(t *testing.T) {
 	d := readRaw(t,
 		0, "SECTION", 2, "HEADER",
 		9, "$EXTMIN", 10, 1.0, 20, 2.0,
@@ -199,7 +199,7 @@ func legacyText(version, s string) []byte {
 		0, "ENDSEC", 0, "EOF")
 }
 
-func TestLegacyCodePage(t *testing.T) {
+func TestUnitLegacyCodePage(t *testing.T) {
 	cases := []struct {
 		version, in, want string
 	}{
@@ -237,14 +237,14 @@ func TestLegacyCodePage(t *testing.T) {
 	}
 }
 
-func TestNoVersionIsUTF8(t *testing.T) {
+func TestUnitNoVersionIsUTF8(t *testing.T) {
 	d := readRaw(t, 0, "SECTION", 2, "ENTITIES", 0, "TEXT", 1, "a\xb0", 0, "ENDSEC")
 	if txt, _ := d.Model[0].(*cad.Text); txt == nil || txt.Content != "a�" {
 		t.Errorf("text %+v", d.Model[0])
 	}
 }
 
-func TestBlocks(t *testing.T) {
+func TestUnitBlocks(t *testing.T) {
 	d := readRaw(t,
 		0, "SECTION", 2, "BLOCKS",
 		0, "BLOCK", 8, "0", 2, "CHAIR", 10, 5.0, 20, -2.0,
@@ -263,7 +263,7 @@ func TestBlocks(t *testing.T) {
 	}
 }
 
-func TestEntitiesSectionsAppend(t *testing.T) {
+func TestUnitEntitiesSectionsAppend(t *testing.T) {
 	// Two ENTITIES sections, the second with a stray pair before its first
 	// entity: both contribute, in order.
 	d := readRaw(t,
@@ -275,7 +275,7 @@ func TestEntitiesSectionsAppend(t *testing.T) {
 	}
 }
 
-func TestUnknownSectionsAndComments(t *testing.T) {
+func TestUnitUnknownSectionsAndComments(t *testing.T) {
 	d := readRaw(t,
 		999, "written by hand",
 		0, "SECTION", 2, "CLASSES", 0, "CLASS", 1, "X", 0, "ENDSEC",
@@ -293,7 +293,7 @@ func TestUnknownSectionsAndComments(t *testing.T) {
 	}
 }
 
-func TestUnknownEntitiesNoted(t *testing.T) {
+func TestUnitUnknownEntitiesNoted(t *testing.T) {
 	d := readBoth(t, dxftest.New(4).Add(
 		dxftest.E("WIPEOUT"), dxftest.E("LEADER"), dxftest.E("WIPEOUT"),
 		dxftest.E("3DFACE", 67, 1),
@@ -315,7 +315,7 @@ func TestUnknownEntitiesNoted(t *testing.T) {
 	}
 }
 
-func TestBOMAndLineEndings(t *testing.T) {
+func TestUnitBOMAndLineEndings(t *testing.T) {
 	plan := dxftest.Plan().Bytes()
 	want, err := Read(bytes.NewReader(plan))
 	if err != nil {
@@ -336,14 +336,14 @@ func TestBOMAndLineEndings(t *testing.T) {
 	}
 }
 
-func TestMissingEOFIsFine(t *testing.T) {
+func TestUnitMissingEOFIsFine(t *testing.T) {
 	d := readRaw(t, 0, "SECTION", 2, "ENTITIES", 0, "LINE", 0, "ENDSEC")
 	if len(d.Model) != 1 {
 		t.Errorf("model %+v", d.Model)
 	}
 }
 
-func TestBadNumbersAreZero(t *testing.T) {
+func TestUnitBadNumbersAreZero(t *testing.T) {
 	// A garbled number loses one coordinate, not the drawing.
 	d := readRaw(
 		t,
@@ -370,7 +370,7 @@ func TestBadNumbersAreZero(t *testing.T) {
 	}
 }
 
-func TestNotDXF(t *testing.T) {
+func TestUnitNotDXF(t *testing.T) {
 	cases := map[string]string{
 		"empty":            "",
 		"text":             "hello world\n",
@@ -392,17 +392,17 @@ func TestNotDXF(t *testing.T) {
 	}
 }
 
-// TestEOFBeforeAnySection shows a two-line "0 / EOF" file read as an empty
+// TestUnitEOFBeforeAnySection shows a two-line "0 / EOF" file read as an empty
 // drawing, though file() promises that anything before the first section
 // other than a comment means the input isn't DXF.
-func TestEOFBeforeAnySection(t *testing.T) {
+func TestUnitEOFBeforeAnySection(t *testing.T) {
 	d, err := Read(strings.NewReader("0\nEOF\n"))
 	if !errors.Is(err, ErrNotDXF) {
 		t.Errorf("Read = %+v, %v; want ErrNotDXF", d, err)
 	}
 }
 
-func TestTruncatedStructures(t *testing.T) {
+func TestUnitTruncatedStructures(t *testing.T) {
 	sec := func(name string, rest ...any) []any { return append([]any{0, "SECTION", 2, name}, rest...) }
 	cases := map[string][]any{
 		"section name":     {0, "SECTION"},
@@ -429,10 +429,10 @@ func TestTruncatedStructures(t *testing.T) {
 	}
 }
 
-// TestEveryTruncation cuts the sample plan at every line (ASCII) and every
+// TestUnitEveryTruncation cuts the sample plan at every line (ASCII) and every
 // byte (binary). A cut file must fail cleanly or, when the cut falls between
 // sections, read as what came before it.
-func TestEveryTruncation(t *testing.T) {
+func TestUnitEveryTruncation(t *testing.T) {
 	plan := dxftest.Plan()
 	check := func(name string, in []byte) {
 		d, err := Read(bytes.NewReader(in))
@@ -457,7 +457,7 @@ func TestEveryTruncation(t *testing.T) {
 	}
 }
 
-func TestBinaryCleanEndBetweenSections(t *testing.T) {
+func TestUnitBinaryCleanEndBetweenSections(t *testing.T) {
 	// A binary file that stops after a complete section reads like an ASCII
 	// file that lacks its closing EOF.
 	data := bin(t, 0, "SECTION", 2, "HEADER", 9, "$INSUNITS", 70, int16(6), 0, "ENDSEC")

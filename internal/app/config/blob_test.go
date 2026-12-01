@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestBlobFile(t *testing.T) {
+func TestUnitBlobFile(t *testing.T) {
 	c, err := Load(write(t, `
 blob:
   backend: gcs
@@ -28,7 +28,7 @@ blob:
 
 // A secret written into the file is refused rather than read, so it can
 // never sit in a spaceweave.yaml that gets committed.
-func TestBlobSecretsAreNotFileSettings(t *testing.T) {
+func TestUnitBlobSecretsAreNotFileSettings(t *testing.T) {
 	for _, key := range []string{"account_key", "sas_token", "connection_string"} {
 		_, err := Load(write(t, "blob:\n  azure:\n    "+key+": secret\n"), true, env(nil))
 		if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), key) {
@@ -37,7 +37,7 @@ func TestBlobSecretsAreNotFileSettings(t *testing.T) {
 	}
 }
 
-func TestBlobEnvironment(t *testing.T) {
+func TestUnitBlobEnvironment(t *testing.T) {
 	vars := map[string]string{"SPACEWEAVE_BLOB_S3_PATH_STYLE": "true"}
 	var b Blob
 	for k := range b.strings() {
@@ -77,7 +77,7 @@ func TestBlobEnvironment(t *testing.T) {
 	}
 }
 
-func TestBlobValidate(t *testing.T) {
+func TestUnitBlobValidate(t *testing.T) {
 	azure := func(c *Config) {
 		c.Blob = Blob{Backend: "azure", Azure: BlobAzure{Account: "acct", Container: "plans"}}
 	}
@@ -131,7 +131,7 @@ func TestBlobValidate(t *testing.T) {
 	}
 }
 
-func TestEffectiveCredential(t *testing.T) {
+func TestUnitEffectiveCredential(t *testing.T) {
 	cases := map[string]BlobAzure{
 		AzureDefault:          {},
 		AzureConnectionString: {ConnectionString: "c", AccountKey: "k"},
@@ -146,7 +146,7 @@ func TestEffectiveCredential(t *testing.T) {
 	}
 }
 
-func TestByteSize(t *testing.T) {
+func TestUnitByteSize(t *testing.T) {
 	for in, want := range map[string]ByteSize{
 		"0": 0, "1024": 1024, "512KiB": 512 << 10, "16 MiB": 16 << 20, "2GiB": 2 << 30, "7B": 7,
 	} {

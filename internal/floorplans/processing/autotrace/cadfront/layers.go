@@ -31,7 +31,7 @@ type facets struct {
 	inert bool
 }
 
-// roleFacets must give every role in profile.Roles; TestRoleFacets
+// roleFacets must give every role in profile.Roles; TestUnitRoleFacets
 // checks. A layer no rule matches gets the zero facets: its lines are
 // walls if nothing else is (roleNone) and its text names a room if it
 // looks like a name.

@@ -10,7 +10,7 @@ func near(a, b, eps float64) bool { return math.Abs(a-b) <= eps }
 
 func nearPt(a, b Point, eps float64) bool { return near(a.X, b.X, eps) && near(a.Y, b.Y, eps) }
 
-func TestPointArithmetic(t *testing.T) {
+func TestUnitPointArithmetic(t *testing.T) {
 	p, q := Point{X: 3, Y: 4}, Point{X: 1, Y: -2}
 	if got := p.Add(q); got != (Point{X: 4, Y: 2}) {
 		t.Errorf("Add = %v", got)
@@ -26,7 +26,7 @@ func TestPointArithmetic(t *testing.T) {
 	}
 }
 
-func TestRectExtendUnionCenter(t *testing.T) {
+func TestUnitRectExtendUnionCenter(t *testing.T) {
 	var r Rect
 	if !r.Empty() {
 		t.Fatal("zero Rect should be empty")
@@ -66,7 +66,7 @@ func TestRectExtendUnionCenter(t *testing.T) {
 	}
 }
 
-func TestAffineThenOrder(t *testing.T) {
+func TestUnitAffineThenOrder(t *testing.T) {
 	p := Point{X: 1, Y: 0}
 	// Then must apply the receiver first: scale-then-move and move-then-scale
 	// differ, and getting this backwards misplaces every block insert.
@@ -93,7 +93,7 @@ func TestAffineThenOrder(t *testing.T) {
 	}
 }
 
-func TestAffineRotateFactorAngle(t *testing.T) {
+func TestUnitAffineRotateFactorAngle(t *testing.T) {
 	// Counter-clockwise: the x axis turns onto the y axis.
 	if got := Rotate(math.Pi / 2).Apply(Point{X: 1}); !nearPt(got, Point{Y: 1}, 1e-12) {
 		t.Errorf("Rotate(π/2)(1,0) = %v, want (0,1)", got)
@@ -125,7 +125,7 @@ func TestAffineRotateFactorAngle(t *testing.T) {
 	}
 }
 
-func TestColorLuma(t *testing.T) {
+func TestUnitColorLuma(t *testing.T) {
 	if got := Black.Luma(); got != 0 {
 		t.Errorf("black luma = %v", got)
 	}
@@ -158,7 +158,7 @@ func equalOps(a, b []Op) bool {
 	return true
 }
 
-func TestPolyline(t *testing.T) {
+func TestUnitPolyline(t *testing.T) {
 	pts := []Point{{}, {X: 1}, {X: 1, Y: 1}}
 	var open, closed, empty Path
 	open.Polyline(pts, false)
@@ -199,7 +199,7 @@ func cubicAt(p0, p1, p2, p3 Point, t float64) Point {
 		Add(p3.Mul(t * t * t))
 }
 
-func TestEllipseArcPieces(t *testing.T) {
+func TestUnitEllipseArcPieces(t *testing.T) {
 	c := Point{X: 1, Y: 1}
 	major := Point{X: 2, Y: 2} // tilted 45°
 	const ratio = 0.5
@@ -261,7 +261,7 @@ func TestEllipseArcPieces(t *testing.T) {
 	}
 }
 
-func TestEllipseArcJoin(t *testing.T) {
+func TestUnitEllipseArcJoin(t *testing.T) {
 	var p Path
 	// join on an empty path has nothing to continue, so it must still start a
 	// subpath rather than emit a dangling LineTo.
@@ -281,7 +281,7 @@ func TestEllipseArcJoin(t *testing.T) {
 	}
 }
 
-func TestCircle(t *testing.T) {
+func TestUnitCircle(t *testing.T) {
 	var p Path
 	p.Circle(Point{X: 10, Y: -5}, 3)
 	if last := p.Segs[len(p.Segs)-1].Op; last != Close {
@@ -293,7 +293,7 @@ func TestCircle(t *testing.T) {
 	}
 }
 
-func TestPathBoundsAndTransformed(t *testing.T) {
+func TestUnitPathBoundsAndTransformed(t *testing.T) {
 	p := &Path{Stroke: true, Width: 2, Color: Color{R: 9}}
 	p.MoveTo(Point{X: 0, Y: 0})
 	p.CubicTo(Point{X: 1, Y: 5}, Point{X: 2, Y: -1}, Point{X: 3, Y: 0})
@@ -327,7 +327,7 @@ func TestPathBoundsAndTransformed(t *testing.T) {
 	}
 }
 
-func TestTextBoundsAlign(t *testing.T) {
+func TestUnitTextBoundsAlign(t *testing.T) {
 	base := Text{At: Point{X: 100, Y: 50}, Height: 10, Content: "abcd"}
 	width := 4 * avgAdvance * 10.0
 	for _, tc := range []struct {
@@ -385,7 +385,7 @@ func TestTextBoundsAlign(t *testing.T) {
 	}
 }
 
-func TestTextTransformed(t *testing.T) {
+func TestUnitTextTransformed(t *testing.T) {
 	tx := &Text{At: Point{X: 3, Y: 4}, Height: 2, Content: "A", Angle: 0.2}
 
 	scaled, ok := tx.Transformed(Scale(3, 3).Then(Rotate(0.5))).(*Text)
@@ -435,7 +435,7 @@ func TestTextTransformed(t *testing.T) {
 	}
 }
 
-func TestImageBoundsTransformed(t *testing.T) {
+func TestUnitImageBoundsTransformed(t *testing.T) {
 	img := image.NewGray(image.Rect(0, 0, 10, 20))
 	// Pixel y runs down, drawing y up: flip and lift by the image height.
 	im := &Image{Img: img, M: Scale(0.5, -0.5).Then(Translate(0, 10))}
@@ -456,7 +456,7 @@ func TestImageBoundsTransformed(t *testing.T) {
 	}
 }
 
-func TestDrawingAddBounds(t *testing.T) {
+func TestUnitDrawingAddBounds(t *testing.T) {
 	var d Drawing
 	if !d.Bounds().Empty() {
 		t.Error("empty drawing has bounds")

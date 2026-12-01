@@ -8,7 +8,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/vector"
 )
 
-func TestWalkSkipBlockAndParents(t *testing.T) {
+func TestUnitWalkSkipBlockAndParents(t *testing.T) {
 	door := &Insert{
 		Common:    Common{Layer: "doors"},
 		Block:     "D",
@@ -69,7 +69,7 @@ func TestWalkSkipBlockAndParents(t *testing.T) {
 
 var errStop = errors.New("stop")
 
-func TestWalkStopsOnError(t *testing.T) {
+func TestUnitWalkStopsOnError(t *testing.T) {
 	doc := metricDoc(&Insert{Block: "B"}, line(0, 0, 1, 0))
 	doc.Blocks["B"] = &Block{Name: "B", Entities: []Entity{line(0, 0, 1, 0)}}
 	n := 0
@@ -94,7 +94,7 @@ func TestWalkStopsOnError(t *testing.T) {
 	}
 }
 
-func TestWalkVisitCap(t *testing.T) {
+func TestUnitWalkVisitCap(t *testing.T) {
 	defer func(n int) { maxVisits = n }(maxVisits)
 	maxVisits = 10
 	// Empty blocks draw nothing, so only the walk's own cap stops this.
@@ -105,7 +105,7 @@ func TestWalkVisitCap(t *testing.T) {
 	}
 }
 
-func TestWalkPaperAndStats(t *testing.T) {
+func TestUnitWalkPaperAndStats(t *testing.T) {
 	doc := NewDocument()
 	doc.Paper = []Entity{line(0, 0, 1, 0)}
 	w, err := Walk(doc, func(*Placed) error { return nil })
@@ -114,7 +114,7 @@ func TestWalkPaperAndStats(t *testing.T) {
 	}
 }
 
-func TestTextLines(t *testing.T) {
+func TestUnitTextLines(t *testing.T) {
 	if got := TextLines(line(0, 0, 1, 1), vector.Identity); got != nil {
 		t.Errorf("TextLines(line) = %v", got)
 	}

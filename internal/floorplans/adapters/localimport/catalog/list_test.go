@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestListReturnsEntriesWithoutPersistenceEnvelope(t *testing.T) {
+func TestUnitListReturnsEntriesWithoutPersistenceEnvelope(t *testing.T) {
 	store, dir := open(t)
 	entries, err := store.List()
 	if err != nil || entries == nil || len(entries) != 0 {

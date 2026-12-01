@@ -14,7 +14,7 @@ func outlineBounds(t *testing.T, tx *Text) Rect {
 	return p.Bounds()
 }
 
-func TestOutlineCapHeight(t *testing.T) {
+func TestUnitOutlineCapHeight(t *testing.T) {
 	// "H" has flat tops and sits on the baseline, so its outline spans exactly
 	// the cap height: Height is the cap height, not the em.
 	tx := &Text{
@@ -39,7 +39,7 @@ func TestOutlineCapHeight(t *testing.T) {
 	}
 }
 
-func TestOutlineAlign(t *testing.T) {
+func TestUnitOutlineAlign(t *testing.T) {
 	at := Point{X: 100, Y: 0}
 	mk := func(a Align) *Text { return &Text{At: at, Height: 10, Content: "Hello", Align: a} }
 	left := outlineBounds(t, mk(Left))
@@ -65,7 +65,7 @@ func TestOutlineAlign(t *testing.T) {
 	}
 }
 
-func TestOutlineVAlign(t *testing.T) {
+func TestUnitOutlineVAlign(t *testing.T) {
 	mk := func(v VAlign) Rect {
 		return outlineBounds(t, &Text{At: Point{X: 0, Y: 50}, Height: 10, Content: "H", VAlign: v})
 	}
@@ -84,7 +84,7 @@ func TestOutlineVAlign(t *testing.T) {
 	}
 }
 
-func TestOutlineWidthFactorAndAngle(t *testing.T) {
+func TestUnitOutlineWidthFactorAndAngle(t *testing.T) {
 	plain := outlineBounds(t, &Text{Height: 10, Content: "HHH"})
 	zero := outlineBounds(t, &Text{Height: 10, Content: "HHH", WidthFactor: 0})
 	wide := outlineBounds(t, &Text{Height: 10, Content: "HHH", WidthFactor: 2})
@@ -108,7 +108,7 @@ func TestOutlineWidthFactorAndAngle(t *testing.T) {
 	}
 }
 
-func TestOutlineNothingToDraw(t *testing.T) {
+func TestUnitOutlineNothingToDraw(t *testing.T) {
 	for _, tx := range []*Text{
 		{Height: 10, Content: ""},
 		{Height: 0, Content: "A"},
@@ -121,7 +121,7 @@ func TestOutlineNothingToDraw(t *testing.T) {
 	}
 }
 
-func TestOutlineMissingGlyphFallsBack(t *testing.T) {
+func TestUnitOutlineMissingGlyphFallsBack(t *testing.T) {
 	// Go Regular has no CJK; a missing glyph is drawn as "?" so the tracer
 	// still sees that text was there.
 	missing := &Text{Height: 10, Content: "漢"}
@@ -134,7 +134,7 @@ func TestOutlineMissingGlyphFallsBack(t *testing.T) {
 	}
 }
 
-func TestOutlineSubpathsClosed(t *testing.T) {
+func TestUnitOutlineSubpathsClosed(t *testing.T) {
 	// Every contour must be closed or the rasterizer joins the last point of
 	// one glyph to the first of the next.
 	p := (&Text{Height: 10, Content: "ab"}).Outline()
@@ -161,7 +161,7 @@ func TestOutlineSubpathsClosed(t *testing.T) {
 	}
 }
 
-func TestTextWidth(t *testing.T) {
+func TestUnitTextWidth(t *testing.T) {
 	w := func(s string, h, f float64) float64 {
 		return (&Text{Content: s, Height: h, WidthFactor: f}).TextWidth()
 	}

@@ -13,9 +13,9 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/vector"
 )
 
-// TestEdgeLoop checks a boundary of every edge type reads as the DXF
+// TestUnitEdgeLoop checks a boundary of every edge type reads as the DXF
 // reader reads the same boundary, which is the behaviour the two share.
-func TestEdgeLoop(t *testing.T) {
+func TestUnitEdgeLoop(t *testing.T) {
 	// DXF stores the angles in degrees; DWG in radians.
 	pairs := []any{
 		8,
@@ -280,7 +280,7 @@ func TestEdgeLoop(t *testing.T) {
 	}
 }
 
-func TestEdgeLoopBadType(t *testing.T) {
+func TestUnitEdgeLoopBadType(t *testing.T) {
 	w := &dwgtest.Bits{}
 	w.BL(2)
 	w.RC(9)
@@ -293,7 +293,7 @@ func TestEdgeLoopBadType(t *testing.T) {
 	}
 }
 
-func TestSweep(t *testing.T) {
+func TestUnitSweep(t *testing.T) {
 	for _, c := range []struct {
 		a0, a1 float64
 		ccw    bool

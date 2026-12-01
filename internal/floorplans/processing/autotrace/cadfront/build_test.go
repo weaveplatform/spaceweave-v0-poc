@@ -9,10 +9,10 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/plan"
 )
 
-// TestBuildOffice runs the office through the shared core: the evidence
+// TestUnitBuildOffice runs the office through the shared core: the evidence
 // must be enough for a trace that passes plan.Check, with the drawing's
 // room names.
-func TestBuildOffice(t *testing.T) {
+func TestUnitBuildOffice(t *testing.T) {
 	in, _ := read(t, dxftest.Office(4))
 	in.Title = "Office"
 	res, err := floorgraph.Build(in)
@@ -36,7 +36,7 @@ func TestBuildOffice(t *testing.T) {
 		len(res.Trace.Furniture), res.Caveats)
 }
 
-func TestBuildUnlayered(t *testing.T) {
+func TestUnitBuildUnlayered(t *testing.T) {
 	in, _ := read(t, dxftest.Unlayered(4))
 	in.Title = "Two rooms"
 	res, err := floorgraph.Build(in)

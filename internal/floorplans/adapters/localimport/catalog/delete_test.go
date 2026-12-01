@@ -10,7 +10,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
 )
 
-func TestDeleteAnApprovedPlan(t *testing.T) {
+func TestUnitDeleteAnApprovedPlan(t *testing.T) {
 	s, dir := open(t)
 	s.Inbox = t.TempDir()
 	drawing := filepath.Join(s.Inbox, "office.png")
@@ -57,7 +57,7 @@ func TestDeleteAnApprovedPlan(t *testing.T) {
 	}
 }
 
-func TestDeleteKeepsWhatIsNotThePlans(t *testing.T) {
+func TestUnitDeleteKeepsWhatIsNotThePlans(t *testing.T) {
 	s, dir := open(t)
 	s.Inbox = t.TempDir()
 	drawing := filepath.Join(s.Inbox, "office.png")
@@ -94,7 +94,7 @@ func TestDeleteKeepsWhatIsNotThePlans(t *testing.T) {
 	}
 }
 
-func TestDeleteFailures(t *testing.T) {
+func TestUnitDeleteFailures(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("directory permissions do not stop removals on Windows")
 	}

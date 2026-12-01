@@ -82,7 +82,7 @@ func (p *placeServer) create(path, body string, schema string) string {
 	return v["id"].(string)
 }
 
-func TestOperatorPlaces(t *testing.T) {
+func TestUnitOperatorPlaces(t *testing.T) {
 	p := newPlaceServer(t)
 	site := p.create("/sites", `{"name":"HQ","timezone":"Europe/London","latitude":51.5,"longitude":-0.12}`, "Site")
 	building := p.create("/sites/"+site+"/buildings", `{"name":"Tower A"}`, "Building")
@@ -150,7 +150,7 @@ func TestOperatorPlaces(t *testing.T) {
 	}
 }
 
-func TestOperatorPlaceRefusals(t *testing.T) {
+func TestUnitOperatorPlaceRefusals(t *testing.T) {
 	p := newPlaceServer(t)
 	site := p.create("/sites", `{"name":"HQ","timezone":"UTC"}`, "Site")
 	floorless := p.create("/sites/"+site+"/buildings", `{"name":"A"}`, "Building")
@@ -195,7 +195,7 @@ func TestOperatorPlaceRefusals(t *testing.T) {
 	}
 }
 
-func TestOperatorPlacesUnavailable(t *testing.T) {
+func TestUnitOperatorPlacesUnavailable(t *testing.T) {
 	p := newPlaceServer(t)
 	floorID := func() string {
 		site := p.create("/sites", `{"name":"HQ","timezone":"UTC"}`, "Site")
@@ -251,7 +251,7 @@ func (broken) UnassignPlan(context.Context, string, int, string) (wp.Floor, erro
 	return wp.Floor{}, errBroken
 }
 
-func TestPlaceFailureLimitsProblems(t *testing.T) {
+func TestUnitPlaceFailureLimitsProblems(t *testing.T) {
 	problems := make([]string, maxProblems+3)
 	for i := range problems {
 		problems[i] = fmt.Sprint("p", i)

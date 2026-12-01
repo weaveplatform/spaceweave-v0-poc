@@ -74,7 +74,7 @@ func (b *brandServer) save(basedOn, brand string) (int, map[string]any, string) 
 		strings.NewReader(`{"basedOn":"`+basedOn+`","brand":`+brand+`}`))
 }
 
-func TestOperatorBranding(t *testing.T) {
+func TestUnitOperatorBranding(t *testing.T) {
 	b := newBrandServer(t, true)
 	code, v, _ := b.do(http.MethodGet, "/branding", "", nil)
 	if code != 200 || v["name"] != "Acme" || v["source"] != "config" {
@@ -132,7 +132,7 @@ func TestOperatorBranding(t *testing.T) {
 	}
 }
 
-func TestOperatorBrandingFrozenAndAbsent(t *testing.T) {
+func TestUnitOperatorBrandingFrozenAndAbsent(t *testing.T) {
 	b := newBrandServer(t, false)
 	code, v, _ := b.do(http.MethodGet, "/branding", "", nil)
 	if code != 200 || v["editable"] != false {
@@ -160,7 +160,7 @@ func TestOperatorBrandingFrozenAndAbsent(t *testing.T) {
 	}
 }
 
-func TestBrandFailure(t *testing.T) {
+func TestUnitBrandFailure(t *testing.T) {
 	many := make([]string, maxProblems+5)
 	for i := range many {
 		many[i] = "p"

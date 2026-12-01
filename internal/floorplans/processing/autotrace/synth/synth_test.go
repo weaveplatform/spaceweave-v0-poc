@@ -49,7 +49,7 @@ func count(g *image.Gray, r image.Rectangle) int {
 	return n
 }
 
-func TestRenderFixtures(t *testing.T) {
+func TestUnitRenderFixtures(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		size image.Point
@@ -67,7 +67,7 @@ func TestRenderFixtures(t *testing.T) {
 	}
 }
 
-func TestWallBandsAndCorners(t *testing.T) {
+func TestUnitWallBandsAndCorners(t *testing.T) {
 	// 0.2 m at 40 px/m is 8 px; the default extension closes the corner.
 	g := Render(New(40).Box(40, 40, 200, 120).Trace(), Options{})
 	if !ink(g, 120, 36) || !ink(g, 120, 43) || ink(g, 120, 34) || ink(g, 120, 46) {
@@ -88,7 +88,7 @@ func TestWallBandsAndCorners(t *testing.T) {
 	}
 }
 
-func TestWallOptions(t *testing.T) {
+func TestUnitWallOptions(t *testing.T) {
 	zero := 0.0
 	tr := New(40).
 		Wall("glass", [2]float64{20, 20}, [2]float64{120, 20}).
@@ -110,7 +110,7 @@ func TestWallOptions(t *testing.T) {
 	}
 }
 
-func TestDoorSwingsAndHinges(t *testing.T) {
+func TestUnitDoorSwingsAndHinges(t *testing.T) {
 	// The south wall of a box runs right to left, so a is its far end: the
 	// hinge must follow the coordinates, not the wall's direction.
 	for _, c := range []struct {
@@ -145,7 +145,7 @@ func TestDoorSwingsAndHinges(t *testing.T) {
 	}
 }
 
-func TestWindows(t *testing.T) {
+func TestUnitWindows(t *testing.T) {
 	tr := New(40).
 		Wall("interior", [2]float64{20, 40}, [2]float64{220, 40}, Window(80, 140)).
 		Wall("exterior", [2]float64{20, 100}, [2]float64{220, 100}, Window(80, 140)).
@@ -161,7 +161,7 @@ func TestWindows(t *testing.T) {
 	}
 }
 
-func TestTextAndFurniture(t *testing.T) {
+func TestUnitTextAndFurniture(t *testing.T) {
 	r, sz, w, d, rot := 0.5, 0.6, 1.6, 0.8, 30.0
 	label := [2]float64{100, 60}
 	tr := New(40).
@@ -199,7 +199,7 @@ func TestTextAndFurniture(t *testing.T) {
 	_ = Render(tr, Options{Text: true})
 }
 
-func TestCentroid(t *testing.T) {
+func TestUnitCentroid(t *testing.T) {
 	c := centroid([][2]float64{{0, 0}, {4, 0}, {4, 2}, {0, 2}})
 	if c.X != 2 || c.Y != 1 {
 		t.Errorf("rectangle centroid %v", c)
@@ -210,7 +210,7 @@ func TestCentroid(t *testing.T) {
 	}
 }
 
-func TestFinishing(t *testing.T) {
+func TestUnitFinishing(t *testing.T) {
 	tr := fixture(t, "office")
 	hard := Render(tr, Options{Text: true})
 	for _, v := range hard.Pix {
@@ -239,7 +239,7 @@ func TestFinishing(t *testing.T) {
 	}
 }
 
-func TestShapesOffTheImage(t *testing.T) {
+func TestUnitShapesOffTheImage(t *testing.T) {
 	tr := New(40).Wall("interior", [2]float64{-400, -400}, [2]float64{-300, -400}).Trace()
 	g := Render(tr, Options{Size: image.Point{50, 50}})
 	if count(g, g.Rect) != 0 {
@@ -247,7 +247,7 @@ func TestShapesOffTheImage(t *testing.T) {
 	}
 }
 
-func TestBuilder(t *testing.T) {
+func TestUnitBuilder(t *testing.T) {
 	b := New(50)
 	b.Wall("interior", [2]float64{0, 0}, [2]float64{10, 0})
 	tr := b.Trace()
@@ -281,7 +281,7 @@ func fixtureBox(t *testing.T) *plan.Trace {
 
 // Walls can be drawn thinner or bolder, as their faces only, or hatched;
 // openings and everything else stay as they are.
-func TestWallStyles(t *testing.T) {
+func TestUnitWallStyles(t *testing.T) {
 	tr := New(40).Box(40, 40, 200, 120).Trace() // 8 px walls about y = 40
 	if g := Render(tr, Options{WallScale: 0.5}); !ink(g, 120, 39) || ink(g, 120, 36) {
 		t.Error("half-weight wall is not 4 px")

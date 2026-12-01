@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestInvalidError(t *testing.T) {
+func TestUnitInvalidError(t *testing.T) {
 	err := fmt.Errorf("save: %w", &InvalidError{Problems: []string{"name: too long", "theme 1: needs a title"}})
 	var inv *InvalidError
 	if !errors.Is(err, ErrInvalid) || !errors.As(err, &inv) || len(inv.Problems) != 2 {
@@ -22,7 +22,7 @@ func TestInvalidError(t *testing.T) {
 	}
 }
 
-func TestView(t *testing.T) {
+func TestUnitView(t *testing.T) {
 	s := Settings{
 		Brand:  Brand{Name: "Acme", Logos: map[LogoKind]Logo{LogoFull: {SHA256: "abc", Type: "image/png", Size: 3}}},
 		Source: Edited, Editable: true, Version: "v1",

@@ -27,7 +27,7 @@ func moduleOptions(t *testing.T) floorplans.Options {
 	}
 }
 
-func TestModuleTracesReviewsAndReloadsFloorplan(t *testing.T) {
+func TestUnitModuleTracesReviewsAndReloadsFloorplan(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("Node is required for the real floorplan validator")
 	}
@@ -91,7 +91,7 @@ func TestModuleTracesReviewsAndReloadsFloorplan(t *testing.T) {
 	}
 }
 
-func TestModuleRejectsMissingTracingPrerequisites(t *testing.T) {
+func TestUnitModuleRejectsMissingTracingPrerequisites(t *testing.T) {
 	for _, prerequisite := range []string{"node", "validator"} {
 		t.Run(prerequisite, func(t *testing.T) {
 			opts := moduleOptions(t)
@@ -118,7 +118,7 @@ func TestModuleRejectsMissingTracingPrerequisites(t *testing.T) {
 	}
 }
 
-func TestModuleInboxCallbacks(t *testing.T) {
+func TestUnitModuleInboxCallbacks(t *testing.T) {
 	opts := moduleOptions(t)
 	// Only checked to exist here: nothing is traced.
 	executable, err := os.Executable()

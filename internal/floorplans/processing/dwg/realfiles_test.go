@@ -15,11 +15,11 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/vector"
 )
 
-// TestRealFiles reads every .dwg under $SPACEWEAVE_DWG_DIR, logs what each
+// TestUnitRealFiles reads every .dwg under $SPACEWEAVE_DWG_DIR, logs what each
 // holds and renders it to a PNG (in $SPACEWEAVE_DWG_OUT, or a temporary
 // directory) to compare with a plot of the drawing. Third-party drawings
 // can't live in the repository, so this runs only when pointed at some.
-func TestRealFiles(t *testing.T) {
+func TestUnitRealFiles(t *testing.T) {
 	dir := os.Getenv("SPACEWEAVE_DWG_DIR")
 	if dir == "" {
 		t.Skip("set SPACEWEAVE_DWG_DIR to a directory of .dwg files")

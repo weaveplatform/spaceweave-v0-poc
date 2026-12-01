@@ -91,7 +91,7 @@ func write(t *testing.T, path string, data []byte) {
 	}
 }
 
-func TestEligible(t *testing.T) {
+func TestUnitEligible(t *testing.T) {
 	for name, want := range map[string]bool{
 		"plan.png": true, "Plan.JPG": true, "a.jpeg": true, "b.webp": true,
 		".plan.png": false, "notes.txt": false, "plan.png.part": false, "gif.gif": false,
@@ -102,7 +102,7 @@ func TestEligible(t *testing.T) {
 	}
 }
 
-func TestIngestsSettledImagesOnce(t *testing.T) {
+func TestUnitIngestsSettledImagesOnce(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "before.png"), []byte("already here"))
 	write(t, filepath.Join(dir, "notes.txt"), []byte("not an image"))
@@ -166,7 +166,7 @@ func TestIngestsSettledImagesOnce(t *testing.T) {
 	}
 }
 
-func TestFailedIngestIsRetriedAndRemovalForgets(t *testing.T) {
+func TestUnitFailedIngestIsRetriedAndRemovalForgets(t *testing.T) {
 	dir := t.TempDir()
 	rec := &recorder{fail: map[string]int{"flaky.png": 1}}
 	var logs bytes.Buffer
@@ -215,7 +215,7 @@ func TestFailedIngestIsRetriedAndRemovalForgets(t *testing.T) {
 	}
 }
 
-func TestZeroSettleAndDefaults(t *testing.T) {
+func TestUnitZeroSettleAndDefaults(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "a.png"), []byte("x"))
 	write(t, filepath.Join(dir, "empty.png"), nil)
@@ -230,7 +230,7 @@ func TestZeroSettleAndDefaults(t *testing.T) {
 	}
 }
 
-func TestUnusableFolder(t *testing.T) {
+func TestUnitUnusableFolder(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "file")
 	write(t, file, nil)
 	w := &Watcher{Dir: filepath.Join(file, "inbox"), Ingest: func(string) error { return nil }}
@@ -239,7 +239,7 @@ func TestUnusableFolder(t *testing.T) {
 	}
 }
 
-func TestListingErrorsAreLogged(t *testing.T) {
+func TestUnitListingErrorsAreLogged(t *testing.T) {
 	// Rescans alone: on Windows a file-event watch holds the folder open, so
 	// removing it below fails whenever the watch was added first.
 	newWatcher = func() (*fsnotify.Watcher, error) { return nil, errors.New("no file events") }
@@ -259,7 +259,7 @@ func TestListingErrorsAreLogged(t *testing.T) {
 	stop()
 }
 
-func TestWithoutFileEvents(t *testing.T) {
+func TestUnitWithoutFileEvents(t *testing.T) {
 	newWatcher = func() (*fsnotify.Watcher, error) { return nil, errors.New("no inotify") }
 	defer func() { newWatcher = fsnotify.NewWatcher }()
 	dir := t.TempDir()
@@ -282,7 +282,7 @@ func TestWithoutFileEvents(t *testing.T) {
 	}
 }
 
-func TestEventErrorsAndClosedChannels(t *testing.T) {
+func TestUnitEventErrorsAndClosedChannels(t *testing.T) {
 	var logs syncBuffer
 	w := &Watcher{
 		Dir: t.TempDir(), Settle: 10 * time.Millisecond, Rescan: time.Hour,

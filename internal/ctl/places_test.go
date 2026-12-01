@@ -7,7 +7,7 @@ import (
 	"github.com/weaveplatform/spaceweave/pkg/sdk"
 )
 
-func TestPlaces(t *testing.T) {
+func TestUnitPlaces(t *testing.T) {
 	f := newFixture(t)
 	op := sdk.OperatorPrefix
 	for _, c := range []struct {

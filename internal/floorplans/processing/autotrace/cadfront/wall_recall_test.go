@@ -8,7 +8,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/floorgraph"
 )
 
-func TestMeasuredWallJunction(t *testing.T) {
+func TestUnitMeasuredWallJunction(t *testing.T) {
 	d := dxftest.New(4).Layer("A-WALL", 7, 0).Add(
 		dxftest.Rect("A-WALL", -100, -100, 12100, 8100),
 		dxftest.Rect("A-WALL", 100, 100, 11900, 7900),

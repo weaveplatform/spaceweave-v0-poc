@@ -16,7 +16,7 @@ import (
 
 func office2000() []byte { return dwgtest.Office("AC1015") }
 
-func TestReadErrors(t *testing.T) {
+func TestUnitReadErrors(t *testing.T) {
 	for name, c := range map[string]struct {
 		data []byte
 		want error
@@ -43,7 +43,7 @@ func TestReadErrors(t *testing.T) {
 	}
 }
 
-func TestReadFile(t *testing.T) {
+func TestUnitReadFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "office.dwg")
 	if err := os.WriteFile(path, office2000(), 0o600); err != nil {
 		t.Fatal(err)
@@ -68,7 +68,7 @@ func r2000Locator(data []byte, n int) (int, int) {
 	return int(binary.LittleEndian.Uint32(rec[1:])), int(binary.LittleEndian.Uint32(rec[5:]))
 }
 
-func TestR2000Errors(t *testing.T) {
+func TestUnitR2000Errors(t *testing.T) {
 	good := office2000()
 	damage := map[string]func(b []byte) []byte{
 		"no locators":  func(b []byte) []byte { binary.LittleEndian.PutUint32(b[0x15:], 1); return b },
@@ -85,9 +85,9 @@ func TestR2000Errors(t *testing.T) {
 	}
 }
 
-// TestDamagedSections checks a drawing whose header, classes or object
+// TestUnitDamagedSections checks a drawing whose header, classes or object
 // map is damaged still reads, with a note saying what is missing.
-func TestDamagedSections(t *testing.T) {
+func TestUnitDamagedSections(t *testing.T) {
 	good := office2000()
 	for name, c := range map[string]struct {
 		section int
@@ -149,9 +149,9 @@ func objectAt(t *testing.T, data []byte, handle uint64) int {
 	return 0
 }
 
-// TestFindSpaces checks model and paper space are found without the block
+// TestUnitFindSpaces checks model and paper space are found without the block
 // control object: from the header, and failing that by name.
-func TestFindSpaces(t *testing.T) {
+func TestUnitFindSpaces(t *testing.T) {
 	good := office2000()
 	want, err := Read(bytes.NewReader(good))
 	if err != nil {
@@ -172,7 +172,7 @@ func TestFindSpaces(t *testing.T) {
 	}
 }
 
-func TestStringStream(t *testing.T) {
+func TestUnitStringStream(t *testing.T) {
 	// A size with its top bit set has a high short before it.
 	w := &dwgtest.Bits{}
 	w.TU("hi")
@@ -195,7 +195,7 @@ func TestStringStream(t *testing.T) {
 	}
 }
 
-func TestOpenErrors(t *testing.T) {
+func TestUnitOpenErrors(t *testing.T) {
 	objs := func(f func(w *dwgtest.Bits)) *decoder {
 		w := &dwgtest.Bits{}
 		f(w)
@@ -232,7 +232,7 @@ func TestOpenErrors(t *testing.T) {
 	}
 }
 
-func TestTrueColor(t *testing.T) {
+func TestUnitTrueColor(t *testing.T) {
 	for v, want := range map[uint32]int{0xC0000000: cad.ByLayer, 0xC1000000: cad.ByBlock, 0xC3000005: 5} {
 		if c, rgb := trueColor(v); c != want || rgb != nil {
 			t.Errorf("%#x: %d %v", v, c, rgb)
@@ -243,7 +243,7 @@ func TestTrueColor(t *testing.T) {
 	}
 }
 
-func TestObjectMapErrors(t *testing.T) {
+func TestUnitObjectMapErrors(t *testing.T) {
 	// A run whose modular char never ends keeps what came before.
 	run := []byte{0, 7, 1, 10, 0xff, 0xff, 0xff, 0, 0}
 	got, err := readObjectMap(run)

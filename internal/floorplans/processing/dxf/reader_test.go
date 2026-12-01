@@ -14,7 +14,7 @@ import (
 
 var errBoom = errors.New("boom")
 
-func TestKind(t *testing.T) {
+func TestUnitKind(t *testing.T) {
 	// The ends of every range: an off-by-one here shifts every later pair of
 	// a binary file and garbles the rest of it.
 	cases := map[int]valueKind{
@@ -60,7 +60,7 @@ func TestKind(t *testing.T) {
 	}
 }
 
-func TestPairNumbers(t *testing.T) {
+func TestUnitPairNumbers(t *testing.T) {
 	floats := map[string]float64{
 		"1.5":   1.5,
 		"  -2 ": -2,
@@ -91,7 +91,7 @@ func TestPairNumbers(t *testing.T) {
 	}
 }
 
-func TestTruncate(t *testing.T) {
+func TestUnitTruncate(t *testing.T) {
 	if got := truncate("short"); got != "short" {
 		t.Errorf("truncate(short) = %q", got)
 	}
@@ -120,7 +120,7 @@ func pairs(t *testing.T, data []byte) ([]pair, error) {
 	}
 }
 
-func TestASCIISource(t *testing.T) {
+func TestUnitASCIISource(t *testing.T) {
 	// A BOM, padded codes, CRLF and LF mixed, and a value with spaces kept.
 	in := "\xef\xbb\xbf  0\r\nSECTION\r\n  2\nHEADER\n999\n a comment \n"
 	got, err := pairs(t, []byte(in))
@@ -138,7 +138,7 @@ func TestASCIISource(t *testing.T) {
 	}
 }
 
-func TestASCIISourceErrors(t *testing.T) {
+func TestUnitASCIISourceErrors(t *testing.T) {
 	_, err := pairs(t, []byte("0\nSECTION\n12x\nfoo\n"))
 	if !errors.Is(err, ErrNotDXF) || !strings.Contains(err.Error(), "line 3") {
 		t.Errorf("bad code: %v, want ErrNotDXF naming line 3", err)
@@ -149,7 +149,7 @@ func TestASCIISourceErrors(t *testing.T) {
 	}
 }
 
-func TestASCIILineTooLong(t *testing.T) {
+func TestUnitASCIILineTooLong(t *testing.T) {
 	long := strings.Repeat("7", maxLine+1)
 	// On the code line and on the value line the scanner's error must come
 	// through, not be mistaken for the end of the file.
@@ -164,7 +164,7 @@ func TestASCIILineTooLong(t *testing.T) {
 	}
 }
 
-func TestASCIIReadError(t *testing.T) {
+func TestUnitASCIIReadError(t *testing.T) {
 	_, err := Read(iotest.ErrReader(errBoom))
 	if !errors.Is(err, errBoom) {
 		t.Errorf("Read = %v, want the reader's error", err)
@@ -203,7 +203,7 @@ func le(t *testing.T, b *bytes.Buffer, v any) {
 	}
 }
 
-func TestBinarySourceKinds(t *testing.T) {
+func TestUnitBinarySourceKinds(t *testing.T) {
 	data := bin(t,
 		0, "SECTION",
 		10, 1.25,
@@ -238,7 +238,7 @@ func TestBinarySourceKinds(t *testing.T) {
 	}
 }
 
-func TestBinarySourceTruncated(t *testing.T) {
+func TestUnitBinarySourceTruncated(t *testing.T) {
 	cases := map[string][]byte{
 		"half a code":  {0x00},
 		"float":        {10, 0, 1, 2, 3},
@@ -258,7 +258,7 @@ func TestBinarySourceTruncated(t *testing.T) {
 	}
 }
 
-func TestBinaryReadError(t *testing.T) {
+func TestUnitBinaryReadError(t *testing.T) {
 	// A failing reader is reported as a truncated file: the binary reader
 	// cannot tell the two apart and either way the rest is gone.
 	r := io.MultiReader(
@@ -272,7 +272,7 @@ func TestBinaryReadError(t *testing.T) {
 	}
 }
 
-func TestBinaryFloatExact(t *testing.T) {
+func TestUnitBinaryFloatExact(t *testing.T) {
 	// Formatting with the shortest round-tripping form keeps every bit.
 	for _, f := range []float64{0.1, 1.0 / 3, math.MaxFloat64, -math.SmallestNonzeroFloat64} {
 		got, err := pairs(t, bin(t, 10, f))

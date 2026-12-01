@@ -19,7 +19,7 @@ func explicitBox(x0, y0, x1, y1 float64, name, number, kind string) Space {
 	}
 }
 
-func TestPackageSpaces(t *testing.T) {
+func TestUnitPackageSpaces(t *testing.T) {
 	in := officeFloor()
 	in.Labels = nil
 	in.Spaces = []Space{
@@ -50,7 +50,7 @@ func TestPackageSpaces(t *testing.T) {
 	}
 }
 
-func TestPackageSpacesPartialAndVoid(t *testing.T) {
+func TestUnitPackageSpacesPartialAndVoid(t *testing.T) {
 	in := officeFloor()
 	in.Spaces = []Space{explicitBox(500, 0, 1000, 800, "East", "02", plan.KindZone)}
 	r := mustBuild(t, in)
@@ -75,7 +75,7 @@ func TestPackageSpacesPartialAndVoid(t *testing.T) {
 	}
 }
 
-func TestPackageSpaceSnapTrials(t *testing.T) {
+func TestUnitPackageSpaceSnapTrials(t *testing.T) {
 	for _, mode := range []SpaceSnap{SpaceSnapWalls, SpaceSnapNone, SpaceSnap300mm} {
 		t.Run([]string{"none", "walls", "300mm"}[mode], func(t *testing.T) {
 			in := officeFloor()
@@ -93,7 +93,7 @@ func TestPackageSpaceSnapTrials(t *testing.T) {
 	}
 }
 
-func TestPackageSpaceInvalidAndNumber(t *testing.T) {
+func TestUnitPackageSpaceInvalidAndNumber(t *testing.T) {
 	in := officeFloor()
 	in.Spaces = []Space{
 		{Name: "Broken", Polygon: [][2]float64{{0, 0}, {100, 100}, {0, 100}, {100, 0}}},
@@ -107,7 +107,7 @@ func TestPackageSpaceInvalidAndNumber(t *testing.T) {
 	roomNamed(t, mustBuild(t, in), "0.01")
 }
 
-func TestContainingZoneKeepsSmallerRooms(t *testing.T) {
+func TestUnitContainingZoneKeepsSmallerRooms(t *testing.T) {
 	in := officeFloor()
 	in.Spaces = []Space{
 		explicitBox(0, 0, 1000, 800, "Whole-floor zone", "01", plan.KindZone),
@@ -131,7 +131,7 @@ func TestContainingZoneKeepsSmallerRooms(t *testing.T) {
 	}
 }
 
-func TestPackageSpaceBeyondInferredFloor(t *testing.T) {
+func TestUnitPackageSpaceBeyondInferredFloor(t *testing.T) {
 	// An unclosed bay is pruned from the wall graph's outer face. Its
 	// registered outline still supplies floor supported by the drawing.
 	in := Input{
@@ -147,7 +147,7 @@ func TestPackageSpaceBeyondInferredFloor(t *testing.T) {
 	}
 }
 
-func TestPackageSpaceResidualWidth(t *testing.T) {
+func TestUnitPackageSpaceResidualWidth(t *testing.T) {
 	in := officeFloor()
 	// Cutting the inferred office back by 20 cm leaves a wall-face strip,
 	// not a second office. Uncovered usable floor still needs inference.
@@ -166,7 +166,7 @@ func TestPackageSpaceResidualWidth(t *testing.T) {
 	}
 }
 
-func TestPackageSpaceImageBounds(t *testing.T) {
+func TestUnitPackageSpaceImageBounds(t *testing.T) {
 	in := Input{
 		Size: [2]int{600, 450},
 		Walls: append(box(0, 0, 500, 400),
@@ -185,7 +185,7 @@ func TestPackageSpaceImageBounds(t *testing.T) {
 	}
 }
 
-func TestPackageSpaceWithoutClosedWalls(t *testing.T) {
+func TestUnitPackageSpaceWithoutClosedWalls(t *testing.T) {
 	in := Input{
 		Walls:  []Segment{wall(0, 0, 500, 0), wall(500, 0, 500, 400)},
 		Scale:  scale50,
@@ -196,7 +196,7 @@ func TestPackageSpaceWithoutClosedWalls(t *testing.T) {
 	}
 }
 
-func TestPackageFootprintRetainsBaysAndRecesses(t *testing.T) {
+func TestUnitPackageFootprintRetainsBaysAndRecesses(t *testing.T) {
 	in := Input{
 		Size: [2]int{700, 450},
 		Walls: append(box(0, 0, 500, 400),
@@ -218,7 +218,7 @@ func TestPackageFootprintRetainsBaysAndRecesses(t *testing.T) {
 	}
 }
 
-func TestPackageFootprintHolesAndSeparateParts(t *testing.T) {
+func TestUnitPackageFootprintHolesAndSeparateParts(t *testing.T) {
 	in := officeFloor()
 	in.Walls = append(in.Walls, box(600, 300, 700, 400)...)
 	in.Walls = append(in.Walls, wall(1200, 0, 1300, 0), wall(1300, 0, 1300, 100))
@@ -244,7 +244,7 @@ func TestPackageFootprintHolesAndSeparateParts(t *testing.T) {
 	}
 }
 
-func TestPackageRejectsUnusableSourceCoordinates(t *testing.T) {
+func TestUnitPackageRejectsUnusableSourceCoordinates(t *testing.T) {
 	for _, poly := range [][][2]float64{
 		{{0, 0}},
 		{{0, 0}, {1, math.NaN()}, {0, 1}},

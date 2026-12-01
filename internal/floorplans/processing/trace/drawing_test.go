@@ -10,7 +10,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/plan"
 )
 
-func TestDrawingDescribesItsScale(t *testing.T) {
+func TestUnitDrawingDescribesItsScale(t *testing.T) {
 	cases := []struct {
 		d    Drawing
 		want []string
@@ -39,7 +39,7 @@ func TestDrawingDescribesItsScale(t *testing.T) {
 	}
 }
 
-func TestPinFixesAnExactScale(t *testing.T) {
+func TestUnitPinFixesAnExactScale(t *testing.T) {
 	r := &run{job: Job{Drawing: &Drawing{Format: "DXF", PxPerMetre: 25}}}
 	tr := &plan.Trace{
 		Calibration: plan.Calibration{PxPerMetre: [2]float64{20, 25}, Evidence: "door 0.9 m"},
@@ -73,7 +73,7 @@ func TestPinFixesAnExactScale(t *testing.T) {
 	}
 }
 
-func TestOpeningSaysTheDrawingsScale(t *testing.T) {
+func TestUnitOpeningSaysTheDrawingsScale(t *testing.T) {
 	srv := fakeclaude.New(func(int, fakeclaude.Request) fakeclaude.Reply {
 		return fakeclaude.Reply{StopReason: "refusal"}
 	})

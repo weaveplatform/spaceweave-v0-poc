@@ -92,7 +92,7 @@ func assertProblem(t *testing.T, w *httptest.ResponseRecorder, status int) {
 	}
 }
 
-func TestProductUploadPaginationAndReview(t *testing.T) {
+func TestUnitProductUploadPaginationAndReview(t *testing.T) {
 	f := productFixture(t)
 	first := productUpload(t, f, "alpha.png", 1)
 	second := productUpload(t, f, "zulu.png", 2)
@@ -188,7 +188,7 @@ func TestProductUploadPaginationAndReview(t *testing.T) {
 	}
 }
 
-func TestProductProfilesAndContractValidation(t *testing.T) {
+func TestUnitProductProfilesAndContractValidation(t *testing.T) {
 	f := productFixture(t)
 	entry := productUpload(t, f, "office.png", 1)
 	for _, bad := range []string{
@@ -268,7 +268,7 @@ func TestProductProfilesAndContractValidation(t *testing.T) {
 	)
 }
 
-func TestProductMultipartBoundsAndAssets(t *testing.T) {
+func TestUnitProductMultipartBoundsAndAssets(t *testing.T) {
 	f := productFixture(t)
 	entry := productUpload(t, f, "office.png", 1)
 	ct, data := productForm(
@@ -373,7 +373,7 @@ var errProductPrivate = errors.New("provider token /private/tenant/secret")
 
 func (failingProductStore) List() ([]api.Entry, error) { return nil, errProductPrivate }
 
-func TestProductRedactsUnexpectedFailures(t *testing.T) {
+func TestUnitProductRedactsUnexpectedFailures(t *testing.T) {
 	f := productFixture(t)
 	f.srv.Store = failingProductStore{f.srv.Store}
 	w := f.do(httptest.NewRequest(http.MethodGet, "/api/v1/floorplans", nil))
@@ -384,7 +384,7 @@ func TestProductRedactsUnexpectedFailures(t *testing.T) {
 	}
 }
 
-func TestProductResponsesMatchPublishedSchemas(t *testing.T) {
+func TestUnitProductResponsesMatchPublishedSchemas(t *testing.T) {
 	f := productFixture(t)
 	entry := productUpload(t, f, "office.png", 1)
 	spec, err := transport.GetSpec()
@@ -427,7 +427,7 @@ func TestProductResponsesMatchPublishedSchemas(t *testing.T) {
 	}
 }
 
-func TestProductRejectsMalformedAndProtectedMutations(t *testing.T) {
+func TestUnitProductRejectsMalformedAndProtectedMutations(t *testing.T) {
 	f := productFixture(t)
 	entry := productUpload(t, f, "office.png", 1)
 	for _, request := range []struct {
@@ -508,7 +508,7 @@ func TestProductRejectsMalformedAndProtectedMutations(t *testing.T) {
 	)
 }
 
-func TestProductArtifactsCannotEscapeTheirPlan(t *testing.T) {
+func TestUnitProductArtifactsCannotEscapeTheirPlan(t *testing.T) {
 	f := productFixture(t)
 	entry := productUpload(t, f, "office.png", 1)
 	assertProblem(
@@ -560,7 +560,7 @@ func TestProductArtifactsCannotEscapeTheirPlan(t *testing.T) {
 	})
 }
 
-func TestProductUnavailableProfilesAndCorruptArtifacts(t *testing.T) {
+func TestUnitProductUnavailableProfilesAndCorruptArtifacts(t *testing.T) {
 	f := productFixture(t)
 	entry := productUpload(t, f, "office.png", 1)
 	f.srv.Profiles = nil

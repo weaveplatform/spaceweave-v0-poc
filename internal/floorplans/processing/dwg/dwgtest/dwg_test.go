@@ -7,7 +7,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/cad"
 )
 
-func TestR2000(t *testing.T) {
+func TestUnitR2000(t *testing.T) {
 	doc := cad.NewDocument()
 	doc.Layers["BY BLOCK"] = &cad.Layer{Name: "BY BLOCK", Color: cad.ByBlock}
 	doc.Layers["BY LAYER"] = &cad.Layer{Name: "BY LAYER", Color: cad.ByLayer}
@@ -21,7 +21,7 @@ func TestR2000(t *testing.T) {
 	}
 }
 
-func TestUnknownVersion(t *testing.T) {
+func TestUnitUnknownVersion(t *testing.T) {
 	defer func() {
 		if recover() == nil {
 			t.Error("an unknown version didn't panic")
@@ -30,7 +30,7 @@ func TestUnknownVersion(t *testing.T) {
 	File("AC1021", cad.NewDocument())
 }
 
-func TestBits(t *testing.T) {
+func TestUnitBits(t *testing.T) {
 	w := &Bits{}
 	w.T("Ω") // not in Windows-1252: written as its UTF-8 bytes
 	if w.Len() != 2+8+2*8 {

@@ -63,7 +63,7 @@ func read(t *testing.T, r io.ReadSeekCloser) string {
 	return string(data)
 }
 
-func TestBuiltinAndConfigured(t *testing.T) {
+func TestUnitBuiltinAndConfigured(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := newStore(t, nil, true)
 	if st := get(t, s); st.Source != api.Builtin || st.Brand.Name != "" || !st.Editable || st.Version == "" {
@@ -88,7 +88,7 @@ func TestBuiltinAndConfigured(t *testing.T) {
 	}
 }
 
-func TestSaveAndReset(t *testing.T) {
+func TestUnitSaveAndReset(t *testing.T) {
 	ctx := context.Background()
 	s, _, dir := newStore(t, configured(), true)
 	base := get(t, s)
@@ -129,7 +129,7 @@ func TestSaveAndReset(t *testing.T) {
 	}
 }
 
-func TestLogos(t *testing.T) {
+func TestUnitLogos(t *testing.T) {
 	ctx := context.Background()
 	s, blobs, _ := newStore(t, nil, true)
 	st, err := s.PutLogo(ctx, get(t, s).Version, api.LogoIcon, strings.NewReader(svgLogo))
@@ -193,7 +193,7 @@ func TestLogos(t *testing.T) {
 	}
 }
 
-func TestLogoChecks(t *testing.T) {
+func TestUnitLogoChecks(t *testing.T) {
 	ctx := context.Background()
 	s, blobs, _ := newStore(t, nil, true)
 	v := get(t, s).Version
@@ -240,7 +240,7 @@ func TestLogoChecks(t *testing.T) {
 	}
 }
 
-func TestNotEditable(t *testing.T) {
+func TestUnitNotEditable(t *testing.T) {
 	ctx := context.Background()
 	s, _, _ := newStore(t, configured(), false)
 	v := get(t, s).Version
@@ -256,7 +256,7 @@ func TestNotEditable(t *testing.T) {
 	}
 }
 
-func TestBrokenEditFile(t *testing.T) {
+func TestUnitBrokenEditFile(t *testing.T) {
 	ctx := context.Background()
 	for name, content := range map[string]string{
 		"not json":      "{",

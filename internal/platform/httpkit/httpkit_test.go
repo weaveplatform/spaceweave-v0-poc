@@ -11,7 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func TestSurfaceCredentials(t *testing.T) {
+func TestUnitSurfaceCredentials(t *testing.T) {
 	for _, tc := range []struct {
 		name, configured, authorization string
 		required                        bool
@@ -59,7 +59,7 @@ func TestSurfaceCredentials(t *testing.T) {
 	}
 }
 
-func TestProblemHandlers(t *testing.T) {
+func TestUnitProblemHandlers(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		handler func(http.ResponseWriter, *http.Request, error)

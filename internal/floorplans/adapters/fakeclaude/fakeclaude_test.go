@@ -24,7 +24,7 @@ func post(t *testing.T, s *Server, body string) (*http.Response, string) {
 	return resp, string(b)
 }
 
-func TestPlainJSONReply(t *testing.T) {
+func TestUnitPlainJSONReply(t *testing.T) {
 	s := New(func(n int, req Request) Reply {
 		if req.Model != "m" || n != 0 {
 			t.Errorf("request %d model %q", n, req.Model)
@@ -69,7 +69,7 @@ func TestPlainJSONReply(t *testing.T) {
 	}
 }
 
-func TestStreamReply(t *testing.T) {
+func TestUnitStreamReply(t *testing.T) {
 	s := New(func(int, Request) Reply {
 		return Reply{Content: []Block{{Text: "a"}, {Name: "t", ID: "given", RawInput: `{"cut`}}}
 	})
@@ -88,7 +88,7 @@ func TestStreamReply(t *testing.T) {
 	}
 }
 
-func TestStreamRefusal(t *testing.T) {
+func TestUnitStreamRefusal(t *testing.T) {
 	s := New(func(int, Request) Reply { return Reply{StopReason: "refusal", Category: "bio"} })
 	defer s.Close()
 	_, body := post(t, s, `{"model":"m","stream":true}`)
@@ -97,7 +97,7 @@ func TestStreamRefusal(t *testing.T) {
 	}
 }
 
-func TestScriptedFailureAndBadRequests(t *testing.T) {
+func TestUnitScriptedFailureAndBadRequests(t *testing.T) {
 	s := New(func(int, Request) Reply { return Reply{Status: http.StatusTooManyRequests} })
 	defer s.Close()
 	resp, body := post(t, s, `{"model":"m"}`)
@@ -118,7 +118,7 @@ type failingReader struct{}
 
 func (failingReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
 
-func TestUnreadableBody(t *testing.T) {
+func TestUnitUnreadableBody(t *testing.T) {
 	s := New(func(int, Request) Reply { return Reply{} })
 	defer s.Close()
 	req, err := http.NewRequest(http.MethodPost, "/v1/messages", failingReader{})

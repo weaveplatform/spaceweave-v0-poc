@@ -6,7 +6,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/platform/httpkit"
 )
 
-func TestEncodeUnreserved(t *testing.T) {
+func TestUnitEncodeUnreserved(t *testing.T) {
 	for in, want := range map[string]string{
 		"plan-1_a.b~c.png": "plan-1_a.b~c.png",
 		"a b+c;d.png":      "a%20b%2Bc%3Bd.png",
@@ -19,13 +19,13 @@ func TestEncodeUnreserved(t *testing.T) {
 	}
 }
 
-func TestEscapeQuoted(t *testing.T) {
+func TestUnitEscapeQuoted(t *testing.T) {
 	if got, want := httpkit.EscapeQuoted(`a"b\c`), `a\"b\\c`; got != want {
 		t.Errorf("EscapeQuoted = %q, want %q", got, want)
 	}
 }
 
-func TestPrintableASCII(t *testing.T) {
+func TestUnitPrintableASCII(t *testing.T) {
 	for in, want := range map[string]bool{
 		"plan 1.png": true,
 		"~":          true,

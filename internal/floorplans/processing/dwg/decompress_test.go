@@ -48,7 +48,7 @@ func lzSamples() map[string][]byte {
 	}
 }
 
-func TestDecompressRoundTrip(t *testing.T) {
+func TestUnitDecompressRoundTrip(t *testing.T) {
 	for name, data := range lzSamples() {
 		for enc, compress := range map[string]func([]byte) []byte{
 			"lz": dwgtest.Compress, "literal": dwgtest.CompressLiteral,
@@ -69,7 +69,7 @@ func TestDecompressRoundTrip(t *testing.T) {
 	}
 }
 
-func TestDecompressMalformed(t *testing.T) {
+func TestUnitDecompressMalformed(t *testing.T) {
 	abcd := []byte{0x01, 'a', 'b', 'c', 'd'} // a four-byte literal run
 	with := func(tail ...byte) []byte { return append(bytes.Clone(abcd), tail...) }
 	long := make([]byte, 0x0F+0xFF+1+3) // the count 0x00 0x00 0x01 encodes

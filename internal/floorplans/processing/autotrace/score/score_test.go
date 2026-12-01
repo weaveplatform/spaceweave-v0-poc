@@ -17,7 +17,7 @@ func wall(x0, y0, x1, y1 float64, ops ...plan.Opening) plan.Wall {
 
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 
-func TestWallsIdentical(t *testing.T) {
+func TestUnitWallsIdentical(t *testing.T) {
 	tr := trace(wall(0, 0, 100, 0), wall(100, 0, 100, 50))
 	r, p := Walls(tr, tr, 1)
 	if !near(r, 1) || !near(p, 1) {
@@ -25,7 +25,7 @@ func TestWallsIdentical(t *testing.T) {
 	}
 }
 
-func TestWallsHalf(t *testing.T) {
+func TestUnitWallsHalf(t *testing.T) {
 	want := trace(wall(0, 0, 100, 0))
 	got := trace(wall(0, 1, 50, 1), wall(0, 40, 50, 40))
 	r, p := Walls(got, want, 1.2)
@@ -39,7 +39,7 @@ func TestWallsHalf(t *testing.T) {
 	}
 }
 
-func TestWallsEmpty(t *testing.T) {
+func TestUnitWallsEmpty(t *testing.T) {
 	r, p := Walls(trace(), trace(wall(0, 0, 10, 0)), 3)
 	if r != 0 || p != 1 {
 		t.Fatalf("recall %v precision %v, want 0, 1", r, p)
@@ -50,7 +50,7 @@ func TestWallsEmpty(t *testing.T) {
 	}
 }
 
-func TestDistClampsToEnds(t *testing.T) {
+func TestUnitDistClampsToEnds(t *testing.T) {
 	s := Segment{{0, 0}, {10, 0}}
 	for _, c := range []struct {
 		p    [2]float64
@@ -62,7 +62,7 @@ func TestDistClampsToEnds(t *testing.T) {
 	}
 }
 
-func TestRooms(t *testing.T) {
+func TestUnitRooms(t *testing.T) {
 	want := &plan.Trace{
 		Rooms: []plan.Room{{Name: "Office"}, {Name: "Office"}, {Name: "Women's WC"}, {Name: "Lab"}},
 	}
@@ -84,7 +84,7 @@ func TestRooms(t *testing.T) {
 	}
 }
 
-func TestOpenings(t *testing.T) {
+func TestUnitOpenings(t *testing.T) {
 	want := trace(
 		wall(0, 0, 200, 0,
 			plan.Opening{A: 20, B: 50, Kind: "door"},
@@ -114,7 +114,7 @@ func TestOpenings(t *testing.T) {
 	}
 }
 
-func TestOnWallAndSkew(t *testing.T) {
+func TestUnitOnWallAndSkew(t *testing.T) {
 	w := wall(0, 0, 10, 100)
 	if p := OnWall(w, 50); !near(p[0], 5) || !near(p[1], 50) {
 		t.Errorf("vertical-ish: %v", p)
@@ -131,7 +131,7 @@ func TestOnWallAndSkew(t *testing.T) {
 	}
 }
 
-func TestFixtureAgainstItself(t *testing.T) {
+func TestUnitFixtureAgainstItself(t *testing.T) {
 	b, err := os.ReadFile("../../plan/testdata/office.trace.json")
 	if err != nil {
 		t.Fatal(err)
@@ -156,7 +156,7 @@ func TestFixtureAgainstItself(t *testing.T) {
 
 // A matched door counts as swung only when it opens to the same side, and as
 // hinged only when it hangs from the same end; double doors have no hinge.
-func TestOpeningSwingAndHinge(t *testing.T) {
+func TestUnitOpeningSwingAndHinge(t *testing.T) {
 	want := trace(wall(0, 0, 300, 0,
 		plan.Opening{A: 20, B: 50, Kind: "door", Swing: "S", Hinge: "b"},
 		plan.Opening{A: 100, B: 130, Kind: "door", Swing: "N"},
@@ -180,7 +180,7 @@ func box(name string, x0, y0, x1, y1 float64) plan.Room {
 	return plan.Room{Name: name, Polygon: [][2]float64{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}}
 }
 
-func TestRoomAreas(t *testing.T) {
+func TestUnitRoomAreas(t *testing.T) {
 	want := &plan.Trace{Rooms: []plan.Room{
 		box("Office", 0, 0, 100, 100),   // traced exactly, named
 		box("Store", 100, 0, 200, 100),  // traced a little small, unnamed

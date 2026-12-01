@@ -178,7 +178,7 @@ func (e *env) plans() []catalog.Entry {
 	return out
 }
 
-func TestTraceAndReview(t *testing.T) {
+func TestUnitTraceAndReview(t *testing.T) {
 	e := newEnv(t, tracer)
 	img := filepath.Join(e.dir, "Box Plan.png")
 	boxPNG(t, img, 0)
@@ -247,7 +247,7 @@ func TestTraceAndReview(t *testing.T) {
 	}
 }
 
-func TestFailedTraceAndRetry(t *testing.T) {
+func TestUnitFailedTraceAndRetry(t *testing.T) {
 	e := newEnv(t, func(int, fakeclaude.Request) fakeclaude.Reply {
 		return fakeclaude.Reply{StopReason: "refusal", Category: "cyber"}
 	})
@@ -284,7 +284,7 @@ func TestFailedTraceAndRetry(t *testing.T) {
 	}
 }
 
-func TestWatch(t *testing.T) {
+func TestUnitWatch(t *testing.T) {
 	e := newEnv(t, tracer)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -338,7 +338,7 @@ func TestWatch(t *testing.T) {
 	}
 }
 
-func TestUsageAndConfigErrors(t *testing.T) {
+func TestUnitUsageAndConfigErrors(t *testing.T) {
 	e := newEnv(t, tracer)
 	bad := filepath.Join(e.dir, "bad.yaml")
 	if err := os.WriteFile(bad, []byte("maxUSD: 3\n"), 0o600); err != nil {
@@ -405,7 +405,7 @@ func TestUsageAndConfigErrors(t *testing.T) {
 	}
 }
 
-func TestNodeValidatorPrerequisites(t *testing.T) {
+func TestUnitNodeValidatorPrerequisites(t *testing.T) {
 	e := newEnv(t, tracer)
 	app := e.app()
 	app.Validator = nil
@@ -466,7 +466,7 @@ func servedURL(t *testing.T, log *syncBuffer, exited <-chan int) string {
 	}
 }
 
-func TestServe(t *testing.T) {
+func TestUnitServe(t *testing.T) {
 	e := newEnv(t, tracer)
 	site := filepath.Join(e.dir, "site")
 	if err := os.MkdirAll(site, 0o750); err != nil {
@@ -551,7 +551,7 @@ func TestServe(t *testing.T) {
 	}
 }
 
-func TestServeErrors(t *testing.T) {
+func TestUnitServeErrors(t *testing.T) {
 	e := newEnv(t, tracer)
 	site := filepath.Join(e.dir, "site")
 	if err := os.MkdirAll(site, 0o750); err != nil {
@@ -607,7 +607,7 @@ func TestServeErrors(t *testing.T) {
 	}
 }
 
-func TestConvertWritesTheImageAndDrawing(t *testing.T) {
+func TestUnitConvertWritesTheImageAndDrawing(t *testing.T) {
 	e := newEnv(t, nil)
 	src := filepath.Join(e.dir, "office.dxf")
 	if err := os.WriteFile(src, dxftest.Plan().Bytes(), 0o600); err != nil {
@@ -670,7 +670,7 @@ func TestConvertWritesTheImageAndDrawing(t *testing.T) {
 	}
 }
 
-func TestConvertFailures(t *testing.T) {
+func TestUnitConvertFailures(t *testing.T) {
 	e := newEnv(t, nil)
 	empty := filepath.Join(e.dir, "empty.dxf")
 	if err := os.WriteFile(empty, dxftest.New(4).Bytes(), 0o600); err != nil {
@@ -699,7 +699,7 @@ func TestConvertFailures(t *testing.T) {
 	}
 }
 
-func TestTraceConvertsADrawingFirst(t *testing.T) {
+func TestUnitTraceConvertsADrawingFirst(t *testing.T) {
 	e := newEnv(t, tracer)
 	src := filepath.Join(e.dir, "office.dxf")
 	if err := os.WriteFile(src, dxftest.Plan().Bytes(), 0o600); err != nil {

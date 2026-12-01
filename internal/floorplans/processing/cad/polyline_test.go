@@ -38,7 +38,7 @@ func samples(p *vector.Path) []Point {
 	return out
 }
 
-func TestBulgeSemicircle(t *testing.T) {
+func TestUnitBulgeSemicircle(t *testing.T) {
 	a, b := Point{X: 0, Y: 0}, Point{X: 2, Y: 0}
 	tests := []struct {
 		bulge float64
@@ -80,7 +80,7 @@ func TestBulgeSemicircle(t *testing.T) {
 	}
 }
 
-func TestBulgeQuarter(t *testing.T) {
+func TestUnitBulgeQuarter(t *testing.T) {
 	// tan(22.5°) is the bulge of a 90° arc; from (1,0) to (0,1) turning
 	// counter-clockwise that is the unit circle's first quadrant.
 	a, b := Point{X: 1, Y: 0}, Point{X: 0, Y: 1}
@@ -97,7 +97,7 @@ func TestBulgeQuarter(t *testing.T) {
 	}
 }
 
-func TestBulgeStraight(t *testing.T) {
+func TestUnitBulgeStraight(t *testing.T) {
 	a, b := Point{X: 0, Y: 0}, Point{X: 3, Y: 4}
 	for _, bulge := range []float64{0, 1e-12} {
 		p := &vector.Path{}
@@ -117,7 +117,7 @@ func TestBulgeStraight(t *testing.T) {
 	}
 }
 
-func TestAddPolyline(t *testing.T) {
+func TestUnitAddPolyline(t *testing.T) {
 	vs := []Vertex{{P: Point{X: 0, Y: 0}}, {P: Point{X: 4, Y: 0}}, {P: Point{X: 4, Y: 3}}}
 
 	open := &vector.Path{}

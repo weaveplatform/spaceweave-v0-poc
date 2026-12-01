@@ -36,7 +36,7 @@ func rooms(t *testing.T, d *dxftest.Doc) (floorgraph.Input, Options, int) {
 
 // A door drawn ajar, or one with no swing at all, is door ink in a
 // doorway; the doorway closes the rooms either side.
-func TestDoorwaysWithoutASwing(t *testing.T) {
+func TestUnitDoorwaysWithoutASwing(t *testing.T) {
 	const door = "AR_EF_25_30-M_Internal Door"
 	ajar := []dxftest.Ent{
 		// Frames each side, a leaf open 20 degrees, its 20 degree arc.
@@ -81,7 +81,7 @@ func TestDoorwaysWithoutASwing(t *testing.T) {
 
 // A partition stopping short of the wall ahead leaves a walkway unless a
 // door's ink is in it: open plan keeps its gaps.
-func TestGapToTheWallAhead(t *testing.T) {
+func TestUnitGapToTheWallAhead(t *testing.T) {
 	const wall, door = "AR_EF_25_10-X_Walls", "AR_EF_25_30-M_Internal Door"
 	build := func(ink ...dxftest.Ent) *dxftest.Doc {
 		d := dxftest.New(4).Layer(wall, 7, 0).Layer(door, 3, 0)
@@ -101,7 +101,7 @@ func TestGapToTheWallAhead(t *testing.T) {
 }
 
 // A doorway a door's swing already spans gets no second opening.
-func TestDoorwayLeftToItsDoor(t *testing.T) {
+func TestUnitDoorwayLeftToItsDoor(t *testing.T) {
 	const door = "AR_EF_25_30-M_Internal Door"
 	in, o, n := rooms(t, splitBox(900,
 		dxftest.Line(door, 4050, 1000, 4950, 1000), dxftest.Arc(door, 4050, 1000, 900, 0, 90)))
@@ -122,7 +122,7 @@ func TestDoorwayLeftToItsDoor(t *testing.T) {
 // A wall drawn as a bundle whose outer finish lines stop short of its
 // core keeps the core's length: the finish lines falling short is no
 // corner overshoot to split.
-func TestBundleWithShortFinishLines(t *testing.T) {
+func TestUnitBundleWithShortFinishLines(t *testing.T) {
 	const layer = "AR_EF_25_10-X_Walls"
 	d := dxftest.New(4).Layer(layer, 7, 0)
 	d.Add(dxftest.Line(layer, 150, 0, 5850, 0), dxftest.Line(layer, 150, 130, 5850, 130))

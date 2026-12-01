@@ -24,10 +24,10 @@ func spacesFile(t *testing.T, name string, data []byte) trace.Attachment {
 
 func same(x, y float64) (float64, float64) { return x, y }
 
-// TestSpacePlanIsReadAndPlaced is a floor package: the office's drawing
+// TestUnitSpacePlanIsReadAndPlaced is a floor package: the office's drawing
 // and its space plan. The space plan is read and placed, report.json's
 // account of it is filled in, and its names and numbers become the traced spaces.
-func TestSpacePlanIsReadAndPlaced(t *testing.T) {
+func TestUnitSpacePlanIsReadAndPlaced(t *testing.T) {
 	ctx := context.Background()
 	opts := trace.Options{Validator: validator(t)}
 	job := drawingJob(t, dxftest.Office(4).Bytes())
@@ -66,7 +66,7 @@ func TestSpacePlanIsReadAndPlaced(t *testing.T) {
 	}
 }
 
-func TestPartialSpacePlan(t *testing.T) {
+func TestUnitPartialSpacePlan(t *testing.T) {
 	job := drawingJob(t, dxftest.Office(4).Bytes())
 	job.Spaces = []trace.Attachment{
 		spacesFile(
@@ -86,7 +86,7 @@ func TestPartialSpacePlan(t *testing.T) {
 	}
 }
 
-func TestSpacePlanProblemsAreCaveats(t *testing.T) {
+func TestUnitSpacePlanProblemsAreCaveats(t *testing.T) {
 	ctx := context.Background()
 	opts := trace.Options{Validator: validator(t)}
 	job := drawingJob(t, dxftest.Office(4).Bytes())

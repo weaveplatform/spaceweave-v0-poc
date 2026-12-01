@@ -13,7 +13,7 @@ func onSegment(p, a, b Point) bool {
 	return math.Abs(cross) < eps && dot >= -eps && dot <= ab.X*ab.X+ab.Y*ab.Y+eps
 }
 
-func TestSplineDegreeOneIsControlPolygon(t *testing.T) {
+func TestUnitSplineDegreeOneIsControlPolygon(t *testing.T) {
 	ctrl := []Point{{X: 0, Y: 0}, {X: 4, Y: 0}, {X: 4, Y: 3}}
 	s := &Spline{Degree: 1, Control: ctrl}
 	pts := s.Points()
@@ -39,7 +39,7 @@ func TestSplineDegreeOneIsControlPolygon(t *testing.T) {
 	}
 }
 
-func TestSplineClampedCubicHitsEnds(t *testing.T) {
+func TestUnitSplineClampedCubicHitsEnds(t *testing.T) {
 	ctrl := []Point{{X: 0, Y: 0}, {X: 1, Y: 3}, {X: 3, Y: -2}, {X: 5, Y: 4}, {X: 7, Y: 0}}
 	for _, deg := range []int{3, 0, 9} {
 		// Degrees 0 and 9 are invalid for five points and fall back to cubic.
@@ -64,7 +64,7 @@ func TestSplineClampedCubicHitsEnds(t *testing.T) {
 	}
 }
 
-func TestSplineExplicitKnots(t *testing.T) {
+func TestUnitSplineExplicitKnots(t *testing.T) {
 	ctrl := []Point{{X: 0, Y: 0}, {X: 1, Y: 2}, {X: 2, Y: 0}}
 	// A quadratic with these knots is the Bézier curve, whose midpoint is
 	// a quarter of the way to its control point: (1, 1).
@@ -81,7 +81,7 @@ func TestSplineExplicitKnots(t *testing.T) {
 	}
 }
 
-func TestSplineWeightsPull(t *testing.T) {
+func TestUnitSplineWeightsPull(t *testing.T) {
 	ctrl := []Point{{X: 0, Y: 0}, {X: 1, Y: 1}, {X: 2, Y: 0}}
 	mid := func(w []float64) Point {
 		pts := (&Spline{Degree: 2, Control: ctrl, Weights: w}).Points()
@@ -106,7 +106,7 @@ func TestSplineWeightsPull(t *testing.T) {
 	}
 }
 
-func TestSplineFitPointsOnly(t *testing.T) {
+func TestUnitSplineFitPointsOnly(t *testing.T) {
 	fit := []Point{{X: 0, Y: 0}, {X: 1, Y: 1}, {X: 2, Y: 0}}
 	got := (&Spline{Degree: 3, Fit: fit}).Points()
 	if len(got) != len(fit) {
@@ -124,7 +124,7 @@ func TestSplineFitPointsOnly(t *testing.T) {
 	}
 }
 
-func TestClampedKnots(t *testing.T) {
+func TestUnitClampedKnots(t *testing.T) {
 	got := clamped(5, 3)
 	want := []float64{0, 0, 0, 0, 1, 2, 2, 2, 2}
 	if len(got) != len(want) {

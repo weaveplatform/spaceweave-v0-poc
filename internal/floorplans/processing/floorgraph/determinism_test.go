@@ -27,7 +27,7 @@ func marshal(t *testing.T, in Input) []byte {
 
 // The same evidence in any order, with walls drawn either way round, on any
 // number of threads, gives the same bytes.
-func TestDeterministic(t *testing.T) {
+func TestUnitDeterministic(t *testing.T) {
 	inputs := synthetic()
 	for _, name := range []string{"office", "corporate"} {
 		inputs[name] = evidence(loadTrace(t, name))
@@ -228,7 +228,7 @@ func FuzzBuild(f *testing.F) {
 
 // With the half-edge rule in faces, a bounded face has positive shoelace
 // area and the outer face negative, in image coordinates as in any other.
-func TestFaceSigns(t *testing.T) {
+func TestUnitFaceSigns(t *testing.T) {
 	g := node([]seg{
 		newSeg(P(0, 0), P(10, 0), P(1, 0), 0, 1, 1, false),
 		newSeg(P(10, 0), P(10, 10), P(0, 1), 1, 1, 1, false),

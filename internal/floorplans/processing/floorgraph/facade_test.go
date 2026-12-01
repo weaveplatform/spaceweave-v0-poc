@@ -30,7 +30,7 @@ func curtained() Input {
 	return in
 }
 
-func TestFacadeStripsFolded(t *testing.T) {
+func TestUnitFacadeStripsFolded(t *testing.T) {
 	r := mustBuild(t, curtained())
 	names := roomNames(r)
 	if len(r.Trace.Rooms) != 3 || !slices.Contains(names, "RISER") ||
@@ -49,7 +49,7 @@ func TestFacadeStripsFolded(t *testing.T) {
 	}
 }
 
-func TestOneFacadeStrip(t *testing.T) {
+func TestUnitOneFacadeStrip(t *testing.T) {
 	in := Input{
 		Walls:    append(box(0, 0, 400, 300), wall(0, 30, 400, 30)),
 		Scale:    scale50,
@@ -65,7 +65,7 @@ func TestOneFacadeStrip(t *testing.T) {
 	}
 }
 
-func TestLabelKinds(t *testing.T) {
+func TestUnitLabelKinds(t *testing.T) {
 	// A name beats a larger number; a number and text from a layer that
 	// says nothing rank alike, the larger first.
 	rooms := func() []room {
@@ -96,7 +96,7 @@ func TestLabelKinds(t *testing.T) {
 	}
 }
 
-func TestOpenPlanNames(t *testing.T) {
+func TestUnitOpenPlanNames(t *testing.T) {
 	big := func() []room {
 		return []room{{poly: []Point{P(0, 0), P(1000, 0), P(1000, 1000), P(0, 1000)}, areaM: 400}}
 	}
@@ -165,7 +165,7 @@ func TestOpenPlanNames(t *testing.T) {
 
 // Boxes on the outside of a curtain wall (planters, louvre housings) go
 // with it, though wider than a strip.
-func TestOutboardOfTheFacade(t *testing.T) {
+func TestUnitOutboardOfTheFacade(t *testing.T) {
 	in := curtained()
 	in.Walls = append(in.Walls,
 		wall(200, -40, 200, -120), wall(200, -120, 400, -120), wall(400, -120, 400, -40),

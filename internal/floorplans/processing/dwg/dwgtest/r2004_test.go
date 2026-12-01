@@ -9,7 +9,7 @@ import (
 
 // The encoders' output is checked byte for byte against hand-assembled
 // streams here; internal/floorplans/processing/dwg round-trips them through the real decoder.
-func TestCompressGolden(t *testing.T) {
+func TestUnitCompressGolden(t *testing.T) {
 	tests := []struct {
 		name string
 		in   string
@@ -54,7 +54,7 @@ func TestCompressGolden(t *testing.T) {
 	}
 }
 
-func TestMatchForms(t *testing.T) {
+func TestUnitMatchForms(t *testing.T) {
 	tests := []struct {
 		off, n, lit int
 		want        []byte
@@ -74,7 +74,7 @@ func TestMatchForms(t *testing.T) {
 	}
 }
 
-func TestR2004Structure(t *testing.T) {
+func TestUnitR2004Structure(t *testing.T) {
 	var hooks []string
 	f := R2004File{
 		Version:       "AC1018",
@@ -126,7 +126,7 @@ func TestR2004Structure(t *testing.T) {
 	}
 }
 
-func TestR2004Sorted(t *testing.T) {
+func TestUnitR2004Sorted(t *testing.T) {
 	a := R2004("AC1032", map[string][]byte{"x": []byte("1"), "y": []byte("2"), "z": nil})
 	b := R2004("AC1032", map[string][]byte{"z": nil, "y": []byte("2"), "x": []byte("1")})
 	if !bytes.Equal(a, b) {

@@ -48,7 +48,7 @@ func decode(t *testing.T, img image.Image) *Source {
 	return s
 }
 
-func TestDecodeFormats(t *testing.T) {
+func TestUnitDecodeFormats(t *testing.T) {
 	s := plan(t)
 	if w, h := s.Size(); w != 400 || h != 300 {
 		t.Fatalf("size %d×%d", w, h)
@@ -75,7 +75,7 @@ func TestDecodeFormats(t *testing.T) {
 	}
 }
 
-func TestTransparentBackgroundIsPaper(t *testing.T) {
+func TestUnitTransparentBackgroundIsPaper(t *testing.T) {
 	img := image.NewNRGBA(image.Rect(0, 0, 40, 40)) // fully transparent
 	for x := 5; x < 35; x++ {
 		img.Set(x, 20, color.Black)
@@ -86,7 +86,7 @@ func TestTransparentBackgroundIsPaper(t *testing.T) {
 	}
 }
 
-func TestLoadErrors(t *testing.T) {
+func TestUnitLoadErrors(t *testing.T) {
 	if _, err := Load(filepath.Join(t.TempDir(), "missing.png")); err == nil {
 		t.Fatal("want error for a missing file")
 	}
@@ -99,7 +99,7 @@ func TestLoadErrors(t *testing.T) {
 	}
 }
 
-func TestOtsuOnUniformImage(t *testing.T) {
+func TestUnitOtsuOnUniformImage(t *testing.T) {
 	g := image.NewGray(image.Rect(0, 0, 4, 4))
 	for i := range g.Pix {
 		g.Pix[i] = 200
@@ -109,7 +109,7 @@ func TestOtsuOnUniformImage(t *testing.T) {
 	}
 }
 
-func TestScan(t *testing.T) {
+func TestUnitScan(t *testing.T) {
 	s := plan(t)
 	if got := s.ScanCol(103, 0, 299); len(got) != 1 || got[0] != (Run{Start: 50, End: 249}) {
 		t.Fatalf("col 103: %+v", got)
@@ -139,7 +139,7 @@ func TestScan(t *testing.T) {
 	}
 }
 
-func TestDetectWalls(t *testing.T) {
+func TestUnitDetectWalls(t *testing.T) {
 	s := plan(t)
 	walls, err := s.DetectWalls(
 		s.Image.Bounds(),
@@ -187,7 +187,7 @@ func TestDetectWalls(t *testing.T) {
 	}
 }
 
-func TestCrop(t *testing.T) {
+func TestUnitCrop(t *testing.T) {
 	s := plan(t)
 
 	small, err := Crop(s.Image, image.Rect(90, 40, 140, 80), 10)
@@ -231,7 +231,7 @@ func TestCrop(t *testing.T) {
 	}
 }
 
-func TestTickHelpers(t *testing.T) {
+func TestUnitTickHelpers(t *testing.T) {
 	if tickStep(100) != 1 || tickStep(1) != 100 || tickStep(0.001) != 10000 {
 		t.Fatal("tickStep")
 	}
@@ -242,7 +242,7 @@ func TestTickHelpers(t *testing.T) {
 	}
 }
 
-func TestOverlay(t *testing.T) {
+func TestUnitOverlay(t *testing.T) {
 	s := plan(t)
 	red := color.RGBA{214, 39, 40, 255}
 	out := Overlay(s.Image, []Shape{
@@ -276,7 +276,7 @@ func TestOverlay(t *testing.T) {
 	}
 }
 
-func TestFitAndEncode(t *testing.T) {
+func TestUnitFitAndEncode(t *testing.T) {
 	s := plan(t)
 	same, k := Fit(s.Image, 1000)
 	if k != 1 || same != s.Image {
@@ -295,7 +295,7 @@ func TestFitAndEncode(t *testing.T) {
 	}
 }
 
-func TestNewSourceMatchesDecode(t *testing.T) {
+func TestUnitNewSourceMatchesDecode(t *testing.T) {
 	img := image.NewGray(image.Rect(0, 0, 40, 30))
 	for i := range img.Pix {
 		img.Pix[i] = 240

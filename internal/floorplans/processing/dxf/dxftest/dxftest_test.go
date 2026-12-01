@@ -38,7 +38,7 @@ var smallPairs = []any{
 	0, "ENDSEC", 0, "EOF",
 }
 
-func TestBytes(t *testing.T) {
+func TestUnitBytes(t *testing.T) {
 	// Spelled out rather than generated: right-aligned codes and CRLF are
 	// what AutoCAD writes, and readers that get them wrong exist.
 	want := strings.Join([]string{
@@ -94,14 +94,14 @@ func encode(t *testing.T, pairs []any) []byte {
 	return b.Bytes()
 }
 
-func TestBinary(t *testing.T) {
+func TestUnitBinary(t *testing.T) {
 	got, want := small().Binary(), encode(t, smallPairs)
 	if !bytes.Equal(got, want) {
 		t.Errorf("Binary:\n%q\nwant\n%q", got, want)
 	}
 }
 
-func TestBinaryValueKinds(t *testing.T) {
+func TestUnitBinaryValueKinds(t *testing.T) {
 	got := New(-1).Add(E("X",
 		10, 1.5, 230, -1.0,
 		62, -3, 280, 2, 370, 5,
@@ -138,7 +138,7 @@ func TestBinaryValueKinds(t *testing.T) {
 	}
 }
 
-func TestText(t *testing.T) {
+func TestUnitText(t *testing.T) {
 	cases := map[any]string{
 		12000.0: "12000",
 		1e-7:    "0.0000001",
@@ -153,7 +153,7 @@ func TestText(t *testing.T) {
 	}
 }
 
-func TestNew(t *testing.T) {
+func TestUnitNew(t *testing.T) {
 	if got := string(
 		New(-1).Bytes(),
 	); strings.Contains(got, "$INSUNITS") ||
@@ -165,7 +165,7 @@ func TestNew(t *testing.T) {
 	}
 }
 
-func TestHelpers(t *testing.T) {
+func TestUnitHelpers(t *testing.T) {
 	e := E("CIRCLE", 40, 1.0)
 	if e.Kind != "CIRCLE" || !reflect.DeepEqual(e.Pairs, []any{40, 1.0}) {
 		t.Errorf("E = %+v", e)
@@ -182,7 +182,7 @@ func TestHelpers(t *testing.T) {
 	}
 }
 
-func TestBuilderAccumulates(t *testing.T) {
+func TestUnitBuilderAccumulates(t *testing.T) {
 	d := New(6).Layer("A", 1, 0).Layer("B", 2, 0).
 		Block("X", 0, 0).Block("Y", 0, 0).
 		Add(Line("A", 0, 0, 1, 0)).Add(Line("B", 0, 0, 0, 1), E("CIRCLE"))
@@ -196,7 +196,7 @@ func TestBuilderAccumulates(t *testing.T) {
 	}
 }
 
-func TestPlanRoundTrips(t *testing.T) {
+func TestUnitPlanRoundTrips(t *testing.T) {
 	p := Plan()
 	a, err := dxf.Read(bytes.NewReader(p.Bytes()))
 	if err != nil {
@@ -243,7 +243,7 @@ func count(t *testing.T, d *Doc) (*cad.Document, map[string]int) {
 	return doc, n
 }
 
-func TestOffice(t *testing.T) {
+func TestUnitOffice(t *testing.T) {
 	doc, n := count(t, Office(4))
 	want := map[string]int{
 		"Line":      32,
@@ -279,7 +279,7 @@ func TestOffice(t *testing.T) {
 	}
 }
 
-func TestUnlayeredAndGrid(t *testing.T) {
+func TestUnitUnlayeredAndGrid(t *testing.T) {
 	doc, n := count(t, Unlayered(4))
 	if n["Line"] != 12 || n["Insert"] != 1 || n["Text"] != 2 || doc.Blocks["*U3"] == nil {
 		t.Errorf("Unlayered model %v", n)
@@ -292,7 +292,7 @@ func TestUnlayeredAndGrid(t *testing.T) {
 	}
 }
 
-func TestEntityHelpers(t *testing.T) {
+func TestUnitEntityHelpers(t *testing.T) {
 	if got := Arc(
 		"L",
 		1,
