@@ -9,6 +9,8 @@ import { initWorkspace } from './workspace.js';
 import { describeSelection } from './selection.js';
 import { openEditor } from './editor/controller.js';
 import { createApi } from './api.js';
+import { createThemePicker } from './brand/picker.js';
+import { BUILTIN_THEMES } from './brand/tokens.js';
 
 const d3 = globalThis.d3;
 
@@ -263,10 +265,18 @@ skinBlurb.textContent = SKINS.find((s) => s.id === stageWrap.dataset.skin).blurb
 // but re-render so nothing waits on the next interaction.
 document.fonts?.ready.then(invalidate);
 
-const dark = window.matchMedia('(prefers-color-scheme: dark)');
-dark.addEventListener('change', () => {
+// The page's palette changes with the system's mode (under Auto) and with
+// the theme picked; either way the model re-reads the colours it draws in.
+const repaint = () => {
   scene?.refreshPalette();
   invalidate();
+};
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', repaint);
+createThemePicker({
+  button: document.querySelector('#appearance-open'),
+  menu: document.querySelector('#appearance-menu'),
+  themes: BUILTIN_THEMES,
+  onChange: repaint,
 });
 window.addEventListener('resize', () => frameView(state));
 

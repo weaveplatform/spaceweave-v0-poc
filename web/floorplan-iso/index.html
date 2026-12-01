@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Spaceweave · Floor plans</title>
+  <!-- Before any styles: puts the remembered theme on <html> so the first
+       paint is already in it. -->
+  <script src="js/brand/boot.js"></script>
   <meta name="description" content="View and review your floor plans in 2D and 3D.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,6 +33,10 @@
     <div class="workspace-tabs" role="tablist" aria-label="Workspace">
       <button id="tab-view" type="button" role="tab" data-workspace="view" aria-selected="true" aria-controls="view-panel">View</button>
       <button id="tab-review" type="button" role="tab" data-workspace="review" aria-selected="false" aria-controls="review-panel" tabindex="-1">Review</button>
+    </div>
+    <div class="appearance">
+      <button type="button" id="appearance-open" aria-haspopup="true" aria-expanded="false" aria-controls="appearance-menu" title="Theme" aria-label="Theme">◐</button>
+      <div id="appearance-menu" class="appearance-menu" role="menu" aria-label="Theme" hidden></div>
     </div>
     <button type="button" id="import-open" class="primary">Import plan</button>
   </header>

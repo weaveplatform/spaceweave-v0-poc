@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "description": "Isometric floor plan trial: static site, no dependencies, no build step",
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "npm@10.9.9",
   "scripts": {
     "test": "node --test 'test/*.test.js'",
     "serve": "python3 tools/serve.py 8000"
