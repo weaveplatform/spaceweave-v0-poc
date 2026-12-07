@@ -76,31 +76,31 @@ func TestUnitPlanLifecycleEvents(t *testing.T) {
 	id := e.ID
 	claim := func() {
 		t.Helper()
-		if _, ok, err := s.Claim(); err != nil || !ok {
+		if _, ok, err := s.Claim(t.Context()); err != nil || !ok {
 			t.Fatalf("claim %v %v", ok, err)
 		}
 	}
 	claim()
-	_, err = s.Converted(id, "source.png", "drawing.svg", nil)
+	_, err = s.Converted(t.Context(), id, "source.png", "drawing.svg", nil)
 	must(err)
-	must(s.Transition(id, Draft, nil))
+	must(s.Transition(t.Context(), id, Draft, nil))
 	_, _, err = as.Review(id, Reject, "the doors are walls")
 	must(err)
 	claim()
-	must(s.Transition(id, Failed, func(e *Entry) { e.Error = "the tracer gave up" }))
+	must(s.Transition(t.Context(), id, Failed, func(e *Entry) { e.Error = "the tracer gave up" }))
 	_, _, err = as.Review(id, Retry, "")
 	must(err)
 	claim()
-	n, err := s.Recover()
+	n, err := s.Recover(t.Context())
 	if err != nil || n != 1 {
 		t.Fatalf("recover %d %v", n, err)
 	}
 	claim()
-	must(s.Transition(id, Draft, nil))
+	must(s.Transition(t.Context(), id, Draft, nil))
 	_, _, err = as.Review(id, Retrace, "")
 	must(err)
 	claim()
-	must(s.Transition(id, Draft, nil))
+	must(s.Transition(t.Context(), id, Draft, nil))
 	ref := image(t, "notes.png", "notes")
 	got, added, err := as.Attach(id, ref, RoleReference)
 	if err != nil || !added {
@@ -118,7 +118,7 @@ func TestUnitPlanLifecycleEvents(t *testing.T) {
 	_, err = as.Detach(id, sum)
 	must(err)
 	claim()
-	must(s.Transition(id, Draft, nil))
+	must(s.Transition(t.Context(), id, Draft, nil))
 	_, _, err = as.Review(id, Approve, "")
 	must(err)
 	if l, _ := as.List(); len(l) != 1 {

@@ -44,7 +44,7 @@ func setup(t *testing.T) (*catalog.Store, catalog.Entry) {
 
 func claim(t *testing.T, s *catalog.Store) catalog.Entry {
 	t.Helper()
-	e, ok, err := s.Claim()
+	e, ok, err := s.Claim(t.Context())
 	if err != nil || !ok {
 		t.Fatalf("claim: %v %v", ok, err)
 	}
@@ -150,7 +150,7 @@ func TestUnitRejectedPlanStartsFromItsTrace(t *testing.T) {
 	if err := w.Process(context.Background(), claim(t, store)); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Transition(
+	if err := store.Transition(t.Context(), 
 		e.ID,
 		catalog.Queued,
 		func(x *catalog.Entry) { x.Note = "Missing the kitchen" },

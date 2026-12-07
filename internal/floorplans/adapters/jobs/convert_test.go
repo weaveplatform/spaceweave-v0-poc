@@ -75,7 +75,7 @@ func TestUnitDrawingIsConvertedThenTracedWithItsScale(t *testing.T) {
 
 	// Sent back: traced again from the same image, without converting, and
 	// the job still knows the drawing's scale.
-	if err := store.Transition(
+	if err := store.Transition(t.Context(), 
 		e.ID,
 		catalog.Queued,
 		func(x *catalog.Entry) { x.Note = "missing a door" },

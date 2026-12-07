@@ -26,7 +26,7 @@ func TestUnitDeleteAnApprovedPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, to := range []Status{Tracing, Draft, Approved} {
-		if err := s.Transition(e.ID, to, nil); err != nil {
+		if err := s.Transition(t.Context(), e.ID, to, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -73,13 +73,13 @@ func TestUnitDeleteKeepsWhatIsNotThePlans(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A plan being traced is the worker's until it finishes.
-	if err := s.Transition(e.ID, Tracing, nil); err != nil {
+	if err := s.Transition(t.Context(), e.ID, Tracing, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Delete(e.ID); !errors.Is(err, api.ErrTransition) {
 		t.Fatalf("tracing: %v", err)
 	}
-	if err := s.Transition(e.ID, Failed, nil); err != nil {
+	if err := s.Transition(t.Context(), e.ID, Failed, nil); err != nil {
 		t.Fatal(err)
 	}
 	// An entry whose folder is already gone is still deleted.

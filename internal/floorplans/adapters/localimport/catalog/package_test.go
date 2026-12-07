@@ -18,12 +18,12 @@ func drawing(t *testing.T, s *Store, to ...Status) Entry {
 	}
 	for _, st := range to {
 		if st == Tracing && e.Status == Converting {
-			if e, err = s.Converted(e.ID, "source.png", "drawing.svg", nil); err != nil {
+			if e, err = s.Converted(t.Context(), e.ID, "source.png", "drawing.svg", nil); err != nil {
 				t.Fatal(err)
 			}
 			continue
 		}
-		if err := s.Transition(e.ID, st, nil); err != nil {
+		if err := s.Transition(t.Context(), e.ID, st, nil); err != nil {
 			t.Fatal(err)
 		}
 		e, _ = s.Get(e.ID)
@@ -94,7 +94,7 @@ func TestUnitAttachSpacesAndReferences(t *testing.T) {
 		string(b) != "AC1032 one" {
 		t.Fatalf("copied into the plan: %q %v", b, err)
 	}
-	if c, ok, err := s.Claim(); err != nil || !ok || c.Status != Tracing || c.ID != e.ID {
+	if c, ok, err := s.Claim(t.Context()); err != nil || !ok || c.Status != Tracing || c.ID != e.ID {
 		t.Fatalf("%+v %v %v", c, ok, err)
 	}
 
@@ -119,7 +119,7 @@ func TestUnitAttachSpacesAndReferences(t *testing.T) {
 		len(again.Files) != 2 {
 		t.Fatalf("%+v %v %v", again, added, err)
 	}
-	if err := s.Transition(e.ID, Draft, nil); err != nil {
+	if err := s.Transition(t.Context(), e.ID, Draft, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -187,7 +187,7 @@ func TestUnitAttachRefusals(t *testing.T) {
 	); err == nil {
 		t.Error("a missing file")
 	}
-	if err := s.Transition(e.ID, Approved, nil); err != nil {
+	if err := s.Transition(t.Context(), e.ID, Approved, nil); err != nil {
 		t.Fatal(err)
 	}
 	_, _, err = s.Attach(e.ID, image(t, "s.dwg", "s"), RoleSpaces)
@@ -232,13 +232,13 @@ func TestUnitDetach(t *testing.T) {
 			t.Errorf("%s %s: %v, want %v", c.id, c.sum, err, c.want)
 		}
 	}
-	if _, ok, _ := s.Claim(); !ok {
+	if _, ok, _ := s.Claim(t.Context()); !ok {
 		t.Fatal("claim")
 	}
 	if _, err := s.Detach(e.ID, f.SHA256); !errors.Is(err, ErrTransition) {
 		t.Fatalf("not while it is traced: %v", err)
 	}
-	if err := s.Transition(e.ID, Failed, func(x *Entry) { x.Error = "boom" }); err != nil {
+	if err := s.Transition(t.Context(), e.ID, Failed, func(x *Entry) { x.Error = "boom" }); err != nil {
 		t.Fatal(err)
 	}
 	got, err = s.Detach(e.ID, f.SHA256)
