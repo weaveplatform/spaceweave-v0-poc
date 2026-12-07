@@ -101,7 +101,6 @@ var identityBodies = map[string]struct {
 	"/session":            {"SignInRequest", func() any { return &transport.SignInRequest{} }},
 	"/invitations/accept": {"AcceptRequest", func() any { return &transport.AcceptRequest{} }},
 	"/me/tokens":          {"PersonalTokenRequest", func() any { return &transport.PersonalTokenRequest{} }},
-	"/policy-simulator":   {"SimulationInput", func() any { return &transport.SimulationInput{} }},
 }
 
 func validateProductJSON(w http.ResponseWriter, r *http.Request) productResponse {

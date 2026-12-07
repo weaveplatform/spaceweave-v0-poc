@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
+	idapi "github.com/weaveplatform/spaceweave/internal/identity/api"
 	transport "github.com/weaveplatform/spaceweave/internal/platform/gen/api"
 )
 
@@ -91,7 +92,7 @@ func readProductPart(got *received, part *multipart.Part, field string) productR
 }
 
 func (p productServer) UploadFloorplan(
-	_ context.Context,
+	ctx context.Context,
 	request transport.UploadFloorplanRequestObject,
 ) (transport.UploadFloorplanResponseObject, error) {
 	got, problem := p.receive(request.Body, "image")
@@ -105,6 +106,9 @@ func (p productServer) UploadFloorplan(
 	}
 	status := http.StatusOK
 	if created {
+		if err := p.server.own(ctx, e.ID); err != nil {
+			return p.failure(err), nil
+		}
 		status = http.StatusCreated
 		p.server.wake()
 	}
@@ -112,9 +116,12 @@ func (p productServer) UploadFloorplan(
 }
 
 func (p productServer) AttachFloorplanFile(
-	_ context.Context,
+	ctx context.Context,
 	request transport.AttachFloorplanFileRequestObject,
 ) (transport.AttachFloorplanFileResponseObject, error) {
+	if _, err := p.server.plan(ctx, idapi.PlansEdit, request.Id); err != nil {
+		return p.refusal(err), nil
+	}
 	got, problem := p.receive(request.Body, "file")
 	if got == nil {
 		return problem, nil
@@ -140,9 +147,12 @@ func (p productServer) AttachFloorplanFile(
 }
 
 func (p productServer) DetachFloorplanFile(
-	_ context.Context,
+	ctx context.Context,
 	request transport.DetachFloorplanFileRequestObject,
 ) (transport.DetachFloorplanFileResponseObject, error) {
+	if _, err := p.server.plan(ctx, idapi.PlansEdit, request.Id); err != nil {
+		return p.refusal(err), nil
+	}
 	e, err := p.server.Store.Detach(request.Id, request.Sha)
 	if err != nil {
 		return p.failure(err), nil
@@ -152,11 +162,14 @@ func (p productServer) DetachFloorplanFile(
 }
 
 func (p productServer) GetFloorplanArtifact(
-	_ context.Context,
+	ctx context.Context,
 	request transport.GetFloorplanArtifactRequestObject,
 ) (transport.GetFloorplanArtifactResponseObject, error) {
 	if !request.Artifact.Valid() {
 		return productProblem(http.StatusBadRequest, "The artifact kind is invalid."), nil
+	}
+	if _, err := p.server.plan(ctx, idapi.PlansView, request.Id); err != nil {
+		return p.refusal(err), nil
 	}
 	if p.server.Assets == nil {
 		return productProblem(http.StatusNotFound, "Artifact not found."), nil
@@ -197,9 +210,12 @@ func (p productServer) GetFloorplanArtifact(
 }
 
 func (p productServer) DownloadFloorplanFile(
-	_ context.Context,
+	ctx context.Context,
 	request transport.DownloadFloorplanFileRequestObject,
 ) (transport.DownloadFloorplanFileResponseObject, error) {
+	if _, err := p.server.plan(ctx, idapi.PlansView, request.Id); err != nil {
+		return p.refusal(err), nil
+	}
 	if p.server.Assets == nil {
 		return productProblem(http.StatusNotFound, "Attachment not found."), nil
 	}

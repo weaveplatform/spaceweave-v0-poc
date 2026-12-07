@@ -1,6 +1,5 @@
 # Documentation
 
-- [Access management](access/README.md): actions, SRNs, policies, boundaries, guardrails and how a request is decided.
 - [Implemented REST APIs and clients](rest-apis.md): product/operator contracts, SDK, remote CLI and local-runtime access.
 
 Design notes, decision records and operator guides for this repository live

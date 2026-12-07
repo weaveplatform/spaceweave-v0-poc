@@ -100,9 +100,9 @@ type Server struct {
 	// Identity signs people in and issues their tokens; the sign-in routes
 	// answer 404 without it.
 	Identity idapi.Service
-	// Access decides and simulates requests; the simulator and a plan's
-	// permissions answer 404 without it.
-	Access idapi.IAM
+	// Access decides each plan on the plan itself and keeps who uploaded
+	// it; without it the route's gate is the only check.
+	Access idapi.Authorizer
 	// SetupCodeFile is where the setup code was written, for the
 	// first-user page to point at.
 	SetupCodeFile string
@@ -205,6 +205,12 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		s.internal(w, err)
 		return
 	}
+	if created {
+		if err := s.own(r.Context(), e.ID); err != nil {
+			s.internal(w, err)
+			return
+		}
+	}
 	if !created {
 		s.log().Info("upload already seen", "file", name, "plan", e.ID, "status", e.Status)
 		writeJSON(w, http.StatusOK, uploadReply{Plan: e, Duplicate: true})
@@ -298,6 +304,9 @@ func (s *Server) review(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxNote))
 	if err := dec.Decode(&body); err != nil && !errors.Is(err, io.EOF) {
 		writeError(w, http.StatusBadRequest, "the body must be JSON like {\"note\": \"…\"}")
+		return
+	}
+	if _, err := s.plan(r.Context(), reviewCapability(action), id); s.legacyRefused(w, err) {
 		return
 	}
 	was, e, err := s.Store.Review(id, action, strings.TrimSpace(body.Note))

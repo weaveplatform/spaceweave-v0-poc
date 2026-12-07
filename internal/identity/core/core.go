@@ -56,7 +56,7 @@ func DefaultSettings() api.Settings {
 // BuiltInRoles are the roles every installation has. They can't be changed,
 // so an administrator can't lock everyone out by editing Administrator.
 func BuiltInRoles() []api.Role {
-	roles := []api.Role{
+	return []api.Role{
 		{
 			ID: api.RoleAdministrator, Name: "Administrator", BuiltIn: true, Version: 1,
 			Description:  "Everything, including people, roles and sign-in",
@@ -68,15 +68,16 @@ func BuiltInRoles() []api.Role {
 			Capabilities: []api.Capability{api.PlansView, api.PlansEdit, api.PlansReview, api.TokensOwn},
 		},
 		{
+			ID: api.RoleReviewer, Name: "Reviewer", BuiltIn: true, Version: 1,
+			Description:  "See floor plans and approve them or send them back",
+			Capabilities: []api.Capability{api.PlansView, api.PlansReview},
+		},
+		{
 			ID: api.RoleViewer, Name: "Viewer", BuiltIn: true, Version: 1,
 			Description:  "See approved floor plans",
 			Capabilities: []api.Capability{api.PlansView},
 		},
 	}
-	for i := range roles {
-		roles[i].SRN = kernel.IdentitySRN(kernel.ResGroup, roles[i].ID)
-	}
-	return roles
 }
 
 // Effective is every capability the roles grant, in the canonical order.
@@ -184,12 +185,15 @@ func CheckRole(in api.RoleInput, others []api.Role) []string {
 			p = append(p, fmt.Sprintf("a role is already called %q", o.Name))
 		}
 	}
-	return append(p, CheckCapabilities(in.Capabilities)...)
+	return append(p, CheckCapabilities(in.Capabilities, true)...)
 }
 
 // CheckCapabilities lists unknown or repeated capabilities.
-func CheckCapabilities(cs []api.Capability) []string {
+func CheckCapabilities(cs []api.Capability, required bool) []string {
 	var p []string
+	if required && len(cs) == 0 {
+		p = append(p, "at least one capability is required")
+	}
 	seen := map[api.Capability]bool{}
 	for _, c := range cs {
 		switch {
@@ -211,7 +215,7 @@ func CheckToken(in api.TokenInput, kind api.TokenKind) []string {
 	}
 	switch kind {
 	case api.TokenApplication:
-		p = append(p, CheckCapabilities(in.Capabilities)...) // policies can be attached instead
+		p = append(p, CheckCapabilities(in.Capabilities, true)...)
 	default:
 		if len(in.Capabilities) > 0 {
 			p = append(p, "a personal token has its owner's capabilities; it takes none of its own")

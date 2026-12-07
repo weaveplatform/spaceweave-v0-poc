@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
+	idapi "github.com/weaveplatform/spaceweave/internal/identity/api"
 )
 
 // maxField bounds a form's small text fields, such as an attachment's role.
@@ -126,6 +127,9 @@ type attachReply struct {
 // traced again from the drawing it has, which is not converted again.
 func (s *Server) attach(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	if _, err := s.plan(r.Context(), idapi.PlansEdit, id); s.legacyRefused(w, err) {
+		return
+	}
 	got := s.receive(w, r, "file")
 	if got == nil {
 		return
@@ -156,6 +160,9 @@ func (s *Server) attach(w http.ResponseWriter, r *http.Request) {
 // traces the plan again without it.
 func (s *Server) detach(w http.ResponseWriter, r *http.Request) {
 	id, sum := chi.URLParam(r, "id"), chi.URLParam(r, "sha")
+	if _, err := s.plan(r.Context(), idapi.PlansEdit, id); s.legacyRefused(w, err) {
+		return
+	}
 	e, err := s.Store.Detach(id, sum)
 	if s.storeError(w, err) {
 		return

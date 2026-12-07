@@ -1,32 +1,108 @@
-# Access management: managed and inline policies, versions, attachments, permissions boundaries, guardrails and the access advisor.
+# Access: relationships between people, groups, applications and places, read through a schema and decided by Cedar.
 paths:
-  /policies:
+  /access/schema:
     get:
-      operationId: listPolicies
-      parameters:
-        - in: query
-          name: type
-          required: false
-          schema:
-            type: string
-            enum:
-              - spaceweave-managed
-              - customer-managed
-        - in: query
-          name: kind
-          required: false
-          schema:
-            type: string
-            enum:
-              - identity
-              - guardrail
-      description: "Managed policies: those Spaceweave manages, which cannot change, and customer-managed ones. Needs identity:ListPolicies."
+      operationId: getAccessSchema
+      description: "The object types, relations and the Cedar policies relationships are read through. Needs identity.manage."
       responses:
         "200":
           content:
             application/json:
               schema:
-                "$ref": "#/components/schemas/PolicyList"
+                "$ref": "#/components/schemas/AccessSchema"
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+  /access/relationships:
+    get:
+      operationId: listRelationships
+      description: "Relationships, filtered by object, relation or subject. Needs identity.manage."
+      parameters:
+        - in: query
+          name: object
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+          description: "An object, type:id."
+        - in: query
+          name: relation
+          required: false
+          schema:
+            type: string
+            maxLength: 64
+          description: "A relation id."
+        - in: query
+          name: subject
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+          description: "A subject: user:id, application:id or group:id#member."
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RelationshipList"
           description: Success
         "400":
           content:
@@ -89,20 +165,20 @@ paths:
                 "$ref": "#/components/schemas/Problem"
           description: Temporarily unavailable
     post:
-      operationId: createPolicy
+      operationId: grantRelationship
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              "$ref": "#/components/schemas/PolicyInput"
-      description: "Creates a customer-managed policy at version v1. A document validation finds errors in is refused (422). Needs identity:CreatePolicy."
+              "$ref": "#/components/schemas/RelationshipInput"
+      description: "Adds a relationship. Nobody may grant themselves anything, directly or through a group. Needs identity.manage."
       responses:
         "201":
           content:
             application/json:
               schema:
-                "$ref": "#/components/schemas/ManagedPolicy"
+                "$ref": "#/components/schemas/Relationship"
           description: Created
         "400":
           content:
@@ -164,1300 +240,31 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Temporarily unavailable
-  "/policies/{policyId}":
-    get:
-      operationId: getPolicy
-      parameters:
-        - in: path
-          name: policyId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-      description: "A managed policy and its default version. Needs identity:GetPolicy."
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/ManagedPolicy"
-          description: Success
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
     delete:
-      operationId: deletePolicy
+      operationId: revokeRelationship
       parameters:
-        - in: path
-          name: policyId
+        - in: query
+          name: object
           required: true
           schema:
             type: string
-            minLength: 1
-            maxLength: 128
-      description: "Deletes a customer-managed policy, refusing (409) while anything has it attached. Needs identity:DeletePolicy."
-      responses:
-        "204":
-          description: Deleted
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
-  "/policies/{policyId}/versions":
-    get:
-      operationId: listPolicyVersions
-      parameters:
-        - in: path
-          name: policyId
+            maxLength: 200
+          description: "The object, type:id."
+        - in: query
+          name: relation
           required: true
           schema:
             type: string
-            minLength: 1
-            maxLength: 128
-      description: "A policy's versions, newest first. Needs identity:GetPolicyVersion."
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/PolicyVersionList"
-          description: Success
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
-    post:
-      operationId: createPolicyVersion
-      parameters:
-        - in: path
-          name: policyId
+            maxLength: 64
+          description: "The relation id."
+        - in: query
+          name: subject
           required: true
           schema:
             type: string
-            minLength: 1
-            maxLength: 128
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              "$ref": "#/components/schemas/PolicyVersionInput"
-      description: "Adds a version, the default if asked. A policy keeps at most five; a sixth is refused (409) until one is deleted. Needs identity:CreatePolicyVersion."
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/PolicyVersion"
-          description: Created
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
-  "/policies/{policyId}/versions/{versionId}":
-    get:
-      operationId: getPolicyVersion
-      parameters:
-        - in: path
-          name: policyId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-        - in: path
-          name: versionId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 16
-      description: "One version. Needs identity:GetPolicyVersion."
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/PolicyVersion"
-          description: Success
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
-    delete:
-      operationId: deletePolicyVersion
-      parameters:
-        - in: path
-          name: policyId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-        - in: path
-          name: versionId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 16
-      description: "Deletes a version other than the default (409). Needs identity:DeletePolicyVersion."
-      responses:
-        "204":
-          description: Deleted
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
-  "/policies/{policyId}/default-version":
-    put:
-      operationId: setDefaultPolicyVersion
-      parameters:
-        - in: path
-          name: policyId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              "$ref": "#/components/schemas/DefaultVersionInput"
-      description: "Makes a version the one in force: also how a change is rolled back. Needs identity:SetDefaultPolicyVersion."
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/ManagedPolicy"
-          description: Success
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
-  "/policies/{policyId}/entities":
-    get:
-      operationId: listEntitiesForPolicy
-      parameters:
-        - in: path
-          name: policyId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-      description: "The people, groups and tokens a policy is attached to, as permissions or a boundary, and the places it guards. Needs identity:ListEntitiesForPolicy."
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/PolicyEntityList"
-          description: Success
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
-  /policy-validation:
-    post:
-      operationId: validatePolicy
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              "$ref": "#/components/schemas/ValidationInput"
-      description: "Checks a policy document: errors (unknown actions, malformed SRNs, unknown condition keys) and security warnings (broad wildcards). Needs identity:ValidatePolicy."
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/ValidationResult"
-          description: Success
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
-  "/principals/{principalType}/{principalId}/permissions":
-    get:
-      operationId: getPrincipalPermissions
-      parameters:
-        - in: path
-          name: principalType
-          required: true
-          schema:
-            type: string
-            enum:
-              - user
-              - group
-              - token
-        - in: path
-          name: principalId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-      description: "A person's, group's or token's permissions: attached managed policies (theirs and their groups'), inline policies and the permissions boundary. Needs identity:ListPrincipalPolicies."
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/Permissions"
-          description: Success
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
-  "/principals/{principalType}/{principalId}/attached-policies/{policyId}":
-    put:
-      operationId: attachPrincipalPolicy
-      parameters:
-        - in: path
-          name: principalType
-          required: true
-          schema:
-            type: string
-            enum:
-              - user
-              - group
-              - token
-        - in: path
-          name: principalId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-        - in: path
-          name: policyId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-      description: "Attaches a managed identity policy. Needs identity:AttachPrincipalPolicy."
-      responses:
-        "204":
-          description: Attached
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
-    delete:
-      operationId: detachPrincipalPolicy
-      parameters:
-        - in: path
-          name: principalType
-          required: true
-          schema:
-            type: string
-            enum:
-              - user
-              - group
-              - token
-        - in: path
-          name: principalId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-        - in: path
-          name: policyId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-      description: "Detaches one; a built-in group's own policies cannot be (409). Needs identity:DetachPrincipalPolicy."
-      responses:
-        "204":
-          description: Detached
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
-  "/principals/{principalType}/{principalId}/inline-policies/{policyName}":
-    put:
-      operationId: putPrincipalPolicy
-      parameters:
-        - in: path
-          name: principalType
-          required: true
-          schema:
-            type: string
-            enum:
-              - user
-              - group
-              - token
-        - in: path
-          name: principalId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-        - in: path
-          name: policyName
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              "$ref": "#/components/schemas/InlinePolicyInput"
-      description: "Adds or replaces an inline policy. Needs identity:PutPrincipalPolicy."
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/InlinePolicy"
-          description: Saved
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
-    delete:
-      operationId: deletePrincipalPolicy
-      parameters:
-        - in: path
-          name: principalType
-          required: true
-          schema:
-            type: string
-            enum:
-              - user
-              - group
-              - token
-        - in: path
-          name: principalId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-        - in: path
-          name: policyName
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-      description: "Deletes an inline policy. Needs identity:DeletePrincipalPolicy."
-      responses:
-        "204":
-          description: Deleted
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
-  "/principals/{principalType}/{principalId}/permissions-boundary":
-    put:
-      operationId: putPermissionsBoundary
-      parameters:
-        - in: path
-          name: principalType
-          required: true
-          schema:
-            type: string
-            enum:
-              - user
-              - group
-              - token
-        - in: path
-          name: principalId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              "$ref": "#/components/schemas/BoundaryInput"
-      description: "Sets a person's or token's permissions boundary, the most their identity policies can grant; groups have none (422). Needs identity:PutPermissionsBoundary."
-      responses:
-        "204":
-          description: Set
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
-    delete:
-      operationId: deletePermissionsBoundary
-      parameters:
-        - in: path
-          name: principalType
-          required: true
-          schema:
-            type: string
-            enum:
-              - user
-              - group
-              - token
-        - in: path
-          name: principalId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-      description: "Removes it. Needs identity:DeletePermissionsBoundary."
+            maxLength: 200
+          description: "The subject."
+      description: "Removes a relationship; 409 if nobody would be left able to manage people. Needs identity.manage."
       responses:
         "204":
           description: Removed
@@ -1521,181 +328,23 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Temporarily unavailable
-  "/principals/{principalType}/{principalId}/last-accessed":
-    get:
-      operationId: getLastAccessed
-      parameters:
-        - in: path
-          name: principalType
-          required: true
-          schema:
-            type: string
-            enum:
-              - user
-              - group
-              - token
-        - in: path
-          name: principalId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
-      description: "When the person or token last had each action allowed: the access advisor. Needs identity:GetServiceLastAccessedDetails."
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/LastAccessedList"
-          description: Success
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
-  /guardrails:
-    get:
-      operationId: listGuardrails
-      description: "Guardrail policies attached to the organisation or a site: the limits of what anyone may do there. They give no access on their own. Needs identity:ListGuardrails."
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/GuardrailList"
-          description: Success
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
+  /access/check:
     post:
-      operationId: attachGuardrail
+      operationId: checkAccess
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              "$ref": "#/components/schemas/GuardrailInput"
-      description: "Attaches a guardrail policy to the organisation's or a site's SRN. Needs identity:AttachGuardrail on it."
+              "$ref": "#/components/schemas/AccessQuestion"
+      description: "Whether a subject may do something to an object, and the relationships that say so. Needs identity.manage."
       responses:
-        "201":
+        "200":
           content:
             application/json:
               schema:
-                "$ref": "#/components/schemas/Guardrail"
-          description: Attached
+                "$ref": "#/components/schemas/AccessDecision"
+          description: Success
         "400":
           content:
             application/problem+json:
@@ -1756,28 +405,132 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Temporarily unavailable
-  "/guardrails/{policyId}":
-    delete:
-      operationId: detachGuardrail
+  /access/objects:
+    get:
+      operationId: listAccessibleObjects
+      description: "Every object a subject may do something to, with why. Needs identity.manage."
       parameters:
-        - in: path
-          name: policyId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 128
         - in: query
-          name: target
+          name: subject
           required: true
           schema:
             type: string
-            minLength: 1
-            maxLength: 2048
-      description: "Detaches a guardrail from a target. Needs identity:DetachGuardrail on it."
+            maxLength: 200
+          description: "The subject."
+        - in: query
+          name: capability
+          required: true
+          schema:
+            type: string
+            enum:
+              - plans.view
+              - plans.edit
+              - plans.review
+              - places.manage
+              - branding.manage
+              - identity.manage
+              - system.view
+              - tokens.own
       responses:
-        "204":
-          description: Detached
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ReachList"
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+  /access/subjects:
+    get:
+      operationId: listAccessSubjects
+      description: "Everyone who may do something to an object, with why. Needs identity.manage."
+      parameters:
+        - in: query
+          name: object
+          required: true
+          schema:
+            type: string
+            maxLength: 200
+          description: "The object."
+        - in: query
+          name: capability
+          required: true
+          schema:
+            type: string
+            enum:
+              - plans.view
+              - plans.edit
+              - plans.review
+              - places.manage
+              - branding.manage
+              - identity.manage
+              - system.view
+              - tokens.own
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ReachList"
+          description: Success
         "400":
           content:
             application/problem+json:
@@ -1840,451 +593,203 @@ paths:
           description: Temporarily unavailable
 components:
   schemas:
-    ManagedPolicy:
+    Relationship:
       type: object
       additionalProperties: false
-      description: "A policy that can be attached. Its id is its name."
       required:
-        - id
-        - srn
-        - name
-        - description
-        - type
-        - kind
-        - defaultVersion
-        - document
-        - attachmentCount
+        - object
+        - relation
+        - subject
+        - origin
       properties:
-        id:
+        object:
           type: string
-          maxLength: 128
-        srn:
+        relation:
           type: string
-          maxLength: 2048
-        name:
+        subject:
           type: string
-          maxLength: 128
-        description:
-          type: string
-          maxLength: 1000
-        type:
-          type: string
-          enum:
-            - spaceweave-managed
-            - customer-managed
-        kind:
-          type: string
-          enum:
-            - identity
-            - boundary
-            - guardrail
-        defaultVersion:
-          type: string
-          maxLength: 16
-        document:
-          type: string
-          maxLength: 10240
-          description: "The default version's JSON document."
-        attachmentCount:
-          type: integer
-        createdAt:
+        validUntil:
           type: string
           format: date-time
-        updatedAt:
-          type: string
-          format: date-time
-    PolicyList:
-      type: object
-      additionalProperties: false
-      description: "Managed policies."
-      required:
-        - policies
-      properties:
-        policies:
-          type: array
-          items:
-            "$ref": "#/components/schemas/ManagedPolicy"
-    PolicyInput:
-      type: object
-      additionalProperties: false
-      description: "A new customer-managed policy."
-      required:
-        - name
-        - document
-      properties:
-        name:
-          type: string
-          maxLength: 128
-          minLength: 1
-        description:
-          type: string
-          maxLength: 1000
-        kind:
+        origin:
           type: string
           enum:
-            - identity
-            - guardrail
-        document:
-          type: string
-          maxLength: 10240
-          minLength: 1
-    PolicyVersion:
-      type: object
-      additionalProperties: false
-      description: "One version of a policy document."
-      required:
-        - version
-        - isDefault
-        - document
-      properties:
-        version:
-          type: string
-          maxLength: 16
-        isDefault:
-          type: boolean
-        document:
-          type: string
-          maxLength: 10240
-        createdAt:
-          type: string
-          format: date-time
+            - direct
+            - idp
+            - system
+            - settings
         createdBy:
           type: string
-          maxLength: 256
-    PolicyVersionList:
+        createdAt:
+          type: string
+          format: date-time
+    RelationshipInput:
       type: object
       additionalProperties: false
-      description: "Versions, newest first."
       required:
-        - versions
+        - object
+        - relation
+        - subject
       properties:
-        versions:
+        object:
+          type: string
+          minLength: 3
+          maxLength: 200
+        relation:
+          type: string
+          minLength: 1
+          maxLength: 64
+        subject:
+          type: string
+          minLength: 3
+          maxLength: 200
+        validUntil:
+          type: string
+          format: date-time
+    RelationshipList:
+      type: object
+      additionalProperties: false
+      required:
+        - relationships
+      properties:
+        relationships:
           type: array
           items:
-            "$ref": "#/components/schemas/PolicyVersion"
-    PolicyVersionInput:
+            "$ref": "#/components/schemas/Relationship"
+    AccessQuestion:
       type: object
       additionalProperties: false
-      description: "A new version."
       required:
-        - document
+        - subject
+        - capability
+        - object
       properties:
-        document:
+        subject:
           type: string
-          maxLength: 10240
-          minLength: 1
-        setAsDefault:
-          type: boolean
-    DefaultVersionInput:
+          minLength: 3
+          maxLength: 200
+        capability:
+          type: string
+          enum:
+            - plans.view
+            - plans.edit
+            - plans.review
+            - places.manage
+            - branding.manage
+            - identity.manage
+            - system.view
+            - tokens.own
+        object:
+          type: string
+          minLength: 3
+          maxLength: 200
+    AccessDecision:
       type: object
       additionalProperties: false
-      description: "The version to put in force."
+      required:
+        - allowed
+        - path
+      properties:
+        allowed:
+          type: boolean
+        path:
+          type: array
+          items:
+            type: string
+        policy:
+          type: string
+    Reach:
+      type: object
+      additionalProperties: false
+      required:
+        - path
+      properties:
+        object:
+          type: string
+        subject:
+          type: string
+        path:
+          type: array
+          items:
+            type: string
+    ReachList:
+      type: object
+      additionalProperties: false
+      required:
+        - reach
+      properties:
+        reach:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Reach"
+    AccessType:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - parents
+        - permissions
+      properties:
+        name:
+          type: string
+        parents:
+          type: array
+          items:
+            type: string
+        permissions:
+          type: array
+          items:
+            type: string
+    AccessRelation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - description
+        - builtIn
+        - grants
+        - "on"
+        - subjects
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        builtIn:
+          type: boolean
+        grants:
+          type: array
+          items:
+            type: string
+        "on":
+          type: array
+          items:
+            type: string
+        subjects:
+          type: array
+          items:
+            type: string
+    AccessSchema:
+      type: object
+      additionalProperties: false
       required:
         - version
+        - types
+        - relations
+        - cedar
       properties:
         version:
-          type: string
-          maxLength: 16
-          minLength: 2
-    PrincipalRef:
-      type: object
-      additionalProperties: false
-      description: "A person (user), group or application token (token)."
-      required:
-        - type
-        - id
-      properties:
-        type:
-          type: string
-          enum:
-            - user
-            - group
-            - token
-        id:
-          type: string
-          maxLength: 128
-    PolicyEntity:
-      type: object
-      additionalProperties: false
-      description: "Something a policy is attached to."
-      required:
-        - name
-        - as
-      properties:
-        principal:
-          "$ref": "#/components/schemas/PrincipalRef"
-        target:
-          type: string
-          maxLength: 2048
-        name:
-          type: string
-          maxLength: 256
-        as:
-          type: string
-          enum:
-            - permissions
-            - boundary
-            - guardrail
-    PolicyEntityList:
-      type: object
-      additionalProperties: false
-      description: "What a policy is attached to."
-      required:
-        - entities
-      properties:
-        entities:
-          type: array
-          items:
-            "$ref": "#/components/schemas/PolicyEntity"
-    ValidationInput:
-      type: object
-      additionalProperties: false
-      description: "A document to check."
-      required:
-        - document
-      properties:
-        document:
-          type: string
-          maxLength: 20000
-        kind:
-          type: string
-          enum:
-            - identity
-            - boundary
-            - guardrail
-    ValidationFinding:
-      type: object
-      additionalProperties: false
-      description: "One thing validation found."
-      required:
-        - severity
-        - code
-        - message
-        - statement
-      properties:
-        severity:
-          type: string
-          enum:
-            - ERROR
-            - SECURITY_WARNING
-            - SUGGESTION
-        code:
-          type: string
-          maxLength: 64
-        message:
-          type: string
-          maxLength: 1024
-        statement:
           type: integer
-          description: "1-based; 0 for the document as a whole."
-        sid:
-          type: string
-          maxLength: 128
-    ValidationResult:
-      type: object
-      additionalProperties: false
-      description: "Findings; any ERROR refuses the document."
-      required:
-        - findings
-      properties:
-        findings:
+        types:
           type: array
           items:
-            "$ref": "#/components/schemas/ValidationFinding"
-    AttachedPolicy:
-      type: object
-      additionalProperties: false
-      description: "A managed policy as a principal holds it."
-      required:
-        - id
-        - srn
-        - name
-        - type
-        - via
-      properties:
-        id:
-          type: string
-          maxLength: 128
-        srn:
-          type: string
-          maxLength: 2048
-        name:
-          type: string
-          maxLength: 128
-        type:
-          type: string
-          enum:
-            - spaceweave-managed
-            - customer-managed
-        via:
-          type: string
-          maxLength: 256
-          description: "direct, or group:<id> when it comes from a group."
-        fixed:
-          type: boolean
-    InlinePolicy:
-      type: object
-      additionalProperties: false
-      description: "A policy embedded in one principal."
-      required:
-        - name
-        - document
-        - via
-      properties:
-        name:
-          type: string
-          maxLength: 128
-        document:
-          type: string
-          maxLength: 10240
-        updatedAt:
-          type: string
-          format: date-time
-        via:
-          type: string
-          maxLength: 256
-    InlinePolicyInput:
-      type: object
-      additionalProperties: false
-      description: "An inline policy document."
-      required:
-        - document
-      properties:
-        document:
-          type: string
-          maxLength: 10240
-          minLength: 1
-    BoundaryInput:
-      type: object
-      additionalProperties: false
-      description: "The managed policy to use as the boundary."
-      required:
-        - policyId
-      properties:
-        policyId:
-          type: string
-          maxLength: 128
-          minLength: 1
-    Permissions:
-      type: object
-      additionalProperties: false
-      description: "Everything that decides what a principal may do."
-      required:
-        - principal
-        - srn
-        - name
-        - groups
-        - attached
-        - inline
-        - actions
-      properties:
-        principal:
-          "$ref": "#/components/schemas/PrincipalRef"
-        srn:
-          type: string
-          maxLength: 2048
-        name:
-          type: string
-          maxLength: 256
-        groups:
+            "$ref": "#/components/schemas/AccessType"
+        relations:
           type: array
           items:
-            type: string
-            maxLength: 128
-        attached:
-          type: array
-          items:
-            "$ref": "#/components/schemas/AttachedPolicy"
-        inline:
-          type: array
-          items:
-            "$ref": "#/components/schemas/InlinePolicy"
-        boundary:
-          "$ref": "#/components/schemas/AttachedPolicy"
-        actions:
-          type: array
-          items:
-            type: string
-            maxLength: 128
-          description: "Actions some identity policy allows somewhere."
-    LastAccess:
-      type: object
-      additionalProperties: false
-      description: "When an action was last allowed."
-      required:
-        - service
-        - action
-        - at
-      properties:
-        service:
+            "$ref": "#/components/schemas/AccessRelation"
+        cedar:
           type: string
-          maxLength: 64
-        action:
-          type: string
-          maxLength: 128
-        at:
-          type: string
-          format: date-time
-    LastAccessedList:
-      type: object
-      additionalProperties: false
-      description: "Newest first."
-      required:
-        - accessed
-      properties:
-        accessed:
-          type: array
-          items:
-            "$ref": "#/components/schemas/LastAccess"
-    Guardrail:
-      type: object
-      additionalProperties: false
-      description: "A guardrail policy attached to a place."
-      required:
-        - policyId
-        - policySrn
-        - target
-        - targetName
-      properties:
-        policyId:
-          type: string
-          maxLength: 128
-        policySrn:
-          type: string
-          maxLength: 2048
-        target:
-          type: string
-          maxLength: 2048
-        targetName:
-          type: string
-          maxLength: 512
-        attachedAt:
-          type: string
-          format: date-time
-    GuardrailList:
-      type: object
-      additionalProperties: false
-      description: "Every guardrail attachment."
-      required:
-        - guardrails
-      properties:
-        guardrails:
-          type: array
-          items:
-            "$ref": "#/components/schemas/Guardrail"
-    GuardrailInput:
-      type: object
-      additionalProperties: false
-      description: "A guardrail policy and where to attach it."
-      required:
-        - policyId
-        - target
-      properties:
-        policyId:
-          type: string
-          maxLength: 128
-          minLength: 1
-        target:
-          type: string
-          maxLength: 2048
-          minLength: 1

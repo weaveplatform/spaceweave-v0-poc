@@ -58,15 +58,12 @@ func meOf(pr idapi.Principal, roles []string) transport.Me {
 	for i, c := range pr.Capabilities {
 		caps[i] = transport.MeCapabilities(c)
 	}
-	actions := make([]string, len(pr.Actions))
-	for i, a := range pr.Actions {
-		actions[i] = string(a)
+	somewhere := make([]transport.MeSomewhere, len(pr.Somewhere))
+	for i, c := range pr.Somewhere {
+		somewhere[i] = transport.MeSomewhere(c)
 	}
-	groups := append([]string{}, pr.Groups...)
-	srn := string(pr.SRN())
 	me := transport.Me{
-		Id: pr.ID, Kind: transport.MeKind(pr.Kind), Name: pr.Name, Capabilities: caps, Roles: roles,
-		Actions: &actions, Groups: &groups, Srn: &srn,
+		Id: pr.ID, Kind: transport.MeKind(pr.Kind), Name: pr.Name, Capabilities: caps, Roles: roles, Somewhere: &somewhere,
 	}
 	if pr.Email != "" {
 		me.Email = &pr.Email
@@ -209,6 +206,19 @@ func (p productServer) GetMe(ctx context.Context, _ transport.GetMeRequestObject
 		return p.identityFailure(err), nil
 	}
 	return productJSON(http.StatusOK, meOf(pr, roles)), nil
+}
+
+// GetMyAccess is what the principal may do to each place and plan it
+// reaches, so the pages hide what would be refused.
+func (p productServer) GetMyAccess(ctx context.Context, _ transport.GetMyAccessRequestObject) (transport.GetMyAccessResponseObject, error) {
+	if p.server.Access == nil {
+		return productProblem(http.StatusNotFound, "Resource not found."), nil
+	}
+	objects, err := p.server.Access.MyAccess(ctx)
+	if err != nil {
+		return p.identityFailure(err), nil
+	}
+	return productJSON(http.StatusOK, map[string]any{"objects": objects}), nil
 }
 
 func tokenOf(t idapi.Token) transport.Token {

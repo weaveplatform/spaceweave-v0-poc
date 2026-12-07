@@ -42,7 +42,7 @@
       <button type="button" id="appearance-open" aria-haspopup="true" aria-expanded="false" aria-controls="appearance-menu" title="Theme" aria-label="Theme">◐</button>
       <div id="appearance-menu" class="appearance-menu" role="menu" aria-label="Theme" hidden></div>
     </div>
-    <button type="button" id="import-open" class="primary" data-needs="floorplans:UploadFloorPlan">Import plan</button>
+    <button type="button" id="import-open" class="primary" data-needs="plans.edit">Import plan</button>
     <!-- Who is signed in; filled by js/account.js, and left hidden on a static
          preview, which has no one to sign in as. -->
     <div class="account" id="account" hidden>
@@ -142,15 +142,15 @@
       </section>
 
       <section id="review-panel" role="tabpanel" aria-labelledby="tab-review" hidden>
-        <h2>Floor review</h2><p id="plan-blurb"></p><p class="hint plan-srn" id="plan-srn" hidden></p>
+        <h2>Floor review</h2><p id="plan-blurb"></p>
         <div class="review" id="review" hidden>
-          <div class="actions"><button type="button" id="approve" class="primary" data-needs="floorplans:ApproveFloorPlan">Approve floor</button><button type="button" id="retrace" data-needs="floorplans:RetraceFloorPlan">Retrace</button><button type="button" id="send-back" hidden data-needs="floorplans:RejectFloorPlan">Request changes…</button><button type="button" id="edit-layout" data-needs="floorplans:UpdateFloorPlan">Edit layout</button></div>
+          <div class="actions"><button type="button" id="approve" class="primary" data-needs="plans.review">Approve floor</button><button type="button" id="retrace" data-needs="plans.edit">Retrace</button><button type="button" id="send-back" hidden data-needs="plans.review">Request changes…</button><button type="button" id="edit-layout" data-needs="plans.edit">Edit layout</button></div>
           <p id="review-guidance" class="hint"></p>
           <form id="reject-form" class="reject-form" hidden>
             <label for="reject-note">Changes for the next pass</label><textarea id="reject-note" rows="3" required placeholder="Describe the corrections needed."></textarea>
             <div class="actions"><button type="submit" class="primary">Request changes</button><button type="button" id="reject-cancel">Cancel</button></div>
           </form>
-          <div class="actions"><button type="button" id="delete-plan" class="danger" data-needs="floorplans:DeleteFloorPlan">Delete floor…</button></div>
+          <div class="actions"><button type="button" id="delete-plan" class="danger" data-needs="plans.edit">Delete floor…</button></div>
           <form id="delete-form" class="reject-form" hidden>
             <p id="delete-warning">This removes the floor, its drawing, trace and any layout edits. It can't be undone.</p>
             <div class="actions"><button type="submit" class="danger">Delete floor</button><button type="button" id="delete-cancel">Cancel</button></div>

@@ -18,30 +18,6 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-// Defines values for ActionDefinitionAccessLevel.
-const (
-	List                  ActionDefinitionAccessLevel = "List"
-	PermissionsManagement ActionDefinitionAccessLevel = "Permissions management"
-	Read                  ActionDefinitionAccessLevel = "Read"
-	Write                 ActionDefinitionAccessLevel = "Write"
-)
-
-// Valid indicates whether the value is a known member of the ActionDefinitionAccessLevel enum.
-func (e ActionDefinitionAccessLevel) Valid() bool {
-	switch e {
-	case List:
-		return true
-	case PermissionsManagement:
-		return true
-	case Read:
-		return true
-	case Write:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for BrandThemeMode.
 const (
 	Dark  BrandThemeMode = "dark"
@@ -75,66 +51,6 @@ func (e BrandingSource) Valid() bool {
 	case Config:
 		return true
 	case Edited:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for DecisionOutcome.
-const (
-	Allowed      DecisionOutcome = "allowed"
-	ExplicitDeny DecisionOutcome = "explicitDeny"
-	ImplicitDeny DecisionOutcome = "implicitDeny"
-)
-
-// Valid indicates whether the value is a known member of the DecisionOutcome enum.
-func (e DecisionOutcome) Valid() bool {
-	switch e {
-	case Allowed:
-		return true
-	case ExplicitDeny:
-		return true
-	case ImplicitDeny:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for DecisionReasonEffect.
-const (
-	Allow DecisionReasonEffect = "Allow"
-	Deny  DecisionReasonEffect = "Deny"
-)
-
-// Valid indicates whether the value is a known member of the DecisionReasonEffect enum.
-func (e DecisionReasonEffect) Valid() bool {
-	switch e {
-	case Allow:
-		return true
-	case Deny:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for DecisionReasonKind.
-const (
-	Boundary  DecisionReasonKind = "boundary"
-	Guardrail DecisionReasonKind = "guardrail"
-	Identity  DecisionReasonKind = "identity"
-)
-
-// Valid indicates whether the value is a known member of the DecisionReasonKind enum.
-func (e DecisionReasonKind) Valid() bool {
-	switch e {
-	case Boundary:
-		return true
-	case Guardrail:
-		return true
-	case Identity:
 		return true
 	default:
 		return false
@@ -216,42 +132,36 @@ func (e MeKind) Valid() bool {
 	}
 }
 
-// Defines values for PrincipalRefType.
+// Defines values for MeSomewhere.
 const (
-	PrincipalRefTypeGroup PrincipalRefType = "group"
-	PrincipalRefTypeToken PrincipalRefType = "token"
-	PrincipalRefTypeUser  PrincipalRefType = "user"
+	MeSomewhereBrandingManage MeSomewhere = "branding.manage"
+	MeSomewhereIdentityManage MeSomewhere = "identity.manage"
+	MeSomewherePlacesManage   MeSomewhere = "places.manage"
+	MeSomewherePlansEdit      MeSomewhere = "plans.edit"
+	MeSomewherePlansReview    MeSomewhere = "plans.review"
+	MeSomewherePlansView      MeSomewhere = "plans.view"
+	MeSomewhereSystemView     MeSomewhere = "system.view"
+	MeSomewhereTokensOwn      MeSomewhere = "tokens.own"
 )
 
-// Valid indicates whether the value is a known member of the PrincipalRefType enum.
-func (e PrincipalRefType) Valid() bool {
+// Valid indicates whether the value is a known member of the MeSomewhere enum.
+func (e MeSomewhere) Valid() bool {
 	switch e {
-	case PrincipalRefTypeGroup:
+	case MeSomewhereBrandingManage:
 		return true
-	case PrincipalRefTypeToken:
+	case MeSomewhereIdentityManage:
 		return true
-	case PrincipalRefTypeUser:
+	case MeSomewherePlacesManage:
 		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for SimulationInputAuthMethod.
-const (
-	SimulationInputAuthMethodAnonymous SimulationInputAuthMethod = "anonymous"
-	SimulationInputAuthMethodSession   SimulationInputAuthMethod = "session"
-	SimulationInputAuthMethodToken     SimulationInputAuthMethod = "token"
-)
-
-// Valid indicates whether the value is a known member of the SimulationInputAuthMethod enum.
-func (e SimulationInputAuthMethod) Valid() bool {
-	switch e {
-	case SimulationInputAuthMethodAnonymous:
+	case MeSomewherePlansEdit:
 		return true
-	case SimulationInputAuthMethodSession:
+	case MeSomewherePlansReview:
 		return true
-	case SimulationInputAuthMethodToken:
+	case MeSomewherePlansView:
+		return true
+	case MeSomewhereSystemView:
+		return true
+	case MeSomewhereTokensOwn:
 		return true
 	default:
 		return false
@@ -663,21 +573,6 @@ func (e RevokeMyTokenParamsXSpaceweave) Valid() bool {
 	}
 }
 
-// Defines values for SimulatePolicyParamsXSpaceweave.
-const (
-	SimulatePolicyParamsXSpaceweaveN1 SimulatePolicyParamsXSpaceweave = "1"
-)
-
-// Valid indicates whether the value is a known member of the SimulatePolicyParamsXSpaceweave enum.
-func (e SimulatePolicyParamsXSpaceweave) Valid() bool {
-	switch e {
-	case SimulatePolicyParamsXSpaceweaveN1:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for SignOutParamsXSpaceweave.
 const (
 	SignOutParamsXSpaceweaveN1 SignOutParamsXSpaceweave = "1"
@@ -732,29 +627,6 @@ type AcceptRequest struct {
 	// Password At least 12 characters; not the email address.
 	Password string `json:"password"`
 }
-
-// ActionCatalogue Every action a policy can name, with its access level and the resource types it applies to.
-type ActionCatalogue struct {
-	Actions            []ActionDefinition  `json:"actions"`
-	ConditionKeys      []ConditionKey      `json:"conditionKeys"`
-	ConditionOperators []ConditionOperator `json:"conditionOperators"`
-
-	// PolicyVersion The Version every policy document names.
-	PolicyVersion string         `json:"policyVersion"`
-	ResourceTypes []ResourceType `json:"resourceTypes"`
-	Services      []string       `json:"services"`
-}
-
-// ActionDefinition One action.
-type ActionDefinition struct {
-	AccessLevel   ActionDefinitionAccessLevel `json:"accessLevel"`
-	Action        string                      `json:"action"`
-	Description   string                      `json:"description"`
-	ResourceTypes []string                    `json:"resourceTypes"`
-}
-
-// ActionDefinitionAccessLevel defines model for ActionDefinition.AccessLevel.
-type ActionDefinitionAccessLevel string
 
 // BrandInput Everything about a brand but its logos, which are uploaded on their own.
 type BrandInput struct {
@@ -854,53 +726,9 @@ type Building struct {
 	Name   string `json:"name"`
 	SiteId string `json:"siteId"`
 
-	// Srn Its Spaceweave resource name, as policies name it.
-	Srn *string `json:"srn,omitempty"`
-
 	// Version Goes up by one with every change; pass it as basedOn to change or delete the record.
 	Version int `json:"version"`
 }
-
-// ConditionKey A condition key every request carries.
-type ConditionKey struct {
-	Description string `json:"description"`
-	Name        string `json:"name"`
-	Type        string `json:"type"`
-}
-
-// ConditionOperator A condition operator and the key types it reads.
-type ConditionOperator struct {
-	KeyTypes []string `json:"keyTypes"`
-	Name     string   `json:"name"`
-}
-
-// Decision How a request is decided, and the statements that decided it.
-type Decision struct {
-	Outcome DecisionOutcome  `json:"outcome"`
-	Reasons []DecisionReason `json:"reasons"`
-}
-
-// DecisionOutcome defines model for Decision.Outcome.
-type DecisionOutcome string
-
-// DecisionReason A statement that decided a request: which policy, which version, which Sid.
-type DecisionReason struct {
-	// Ceiling A permissions boundary or guardrail that did not allow the request: an implicit deny.
-	Ceiling   *bool                `json:"ceiling,omitempty"`
-	Effect    DecisionReasonEffect `json:"effect"`
-	Kind      DecisionReasonKind   `json:"kind"`
-	Policy    string               `json:"policy"`
-	PolicySrn string               `json:"policySrn"`
-	Sid       string               `json:"sid"`
-	Version   *string              `json:"version,omitempty"`
-	Via       *string              `json:"via,omitempty"`
-}
-
-// DecisionReasonEffect defines model for DecisionReason.Effect.
-type DecisionReasonEffect string
-
-// DecisionReasonKind defines model for DecisionReason.Kind.
-type DecisionReasonKind string
 
 // EditRequest defines model for EditRequest.
 type EditRequest struct {
@@ -934,9 +762,6 @@ type Floor struct {
 	Ordinal int            `json:"ordinal"`
 	Plans   []FloorPlanRef `json:"plans"`
 
-	// Srn Its Spaceweave resource name, as policies name it.
-	Srn *string `json:"srn,omitempty"`
-
 	// Version Goes up by one with every change; pass it as basedOn to change or delete the record.
 	Version int `json:"version"`
 }
@@ -959,38 +784,29 @@ type Floorplan struct {
 	EditDraft *time.Time `json:"editDraft,omitempty"`
 
 	// EditedAt When an edited layout was last published as the model; absent while the model is as traced.
-	EditedAt *time.Time `json:"editedAt,omitempty"`
-	Error    *string    `json:"error,omitempty"`
-	Files    *[]File    `json:"files,omitempty"`
-	Format   string     `json:"format"`
-	Id       string     `json:"id"`
-	Note     *string    `json:"note,omitempty"`
-	Original string     `json:"original"`
-	Progress *Progress  `json:"progress,omitempty"`
-	Scale    *Scale     `json:"scale,omitempty"`
-	Sha256   string     `json:"sha256"`
-	Source   string     `json:"source"`
-
-	// Srn Its Spaceweave resource name, as policies name it.
-	Srn       *string   `json:"srn,omitempty"`
-	Status    Status    `json:"status"`
-	Summary   *string   `json:"summary,omitempty"`
-	Title     string    `json:"title"`
-	Tracer    *string   `json:"tracer,omitempty"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	Upload    string    `json:"upload"`
+	EditedAt  *time.Time `json:"editedAt,omitempty"`
+	Error     *string    `json:"error,omitempty"`
+	Files     *[]File    `json:"files,omitempty"`
+	Format    string     `json:"format"`
+	Id        string     `json:"id"`
+	Note      *string    `json:"note,omitempty"`
+	Original  string     `json:"original"`
+	Progress  *Progress  `json:"progress,omitempty"`
+	Scale     *Scale     `json:"scale,omitempty"`
+	Sha256    string     `json:"sha256"`
+	Source    string     `json:"source"`
+	Status    Status     `json:"status"`
+	Summary   *string    `json:"summary,omitempty"`
+	Title     string     `json:"title"`
+	Tracer    *string    `json:"tracer,omitempty"`
+	UpdatedAt time.Time  `json:"updatedAt"`
+	Upload    string     `json:"upload"`
 }
 
 // FloorplanPage defines model for FloorplanPage.
 type FloorplanPage struct {
 	NextCursor *string     `json:"nextCursor,omitempty"`
 	Plans      []Floorplan `json:"plans"`
-}
-
-// FloorplanPermissions What the caller may do to a floor plan.
-type FloorplanPermissions struct {
-	Actions []string `json:"actions"`
-	Srn     string   `json:"srn"`
 }
 
 // Format defines model for Format.
@@ -1069,20 +885,15 @@ type LayerRule struct {
 
 // Me Who is signed in, and what they may do.
 type Me struct {
-	// Actions Actions some identity policy of theirs allows somewhere: what a page may offer, not a decision.
-	Actions      *[]string        `json:"actions,omitempty"`
 	Capabilities []MeCapabilities `json:"capabilities"`
 	Email        *string          `json:"email,omitempty"`
+	Id           string           `json:"id"`
+	Kind         MeKind           `json:"kind"`
+	Name         string           `json:"name"`
+	Roles        []string         `json:"roles"`
 
-	// Groups The groups they are in.
-	Groups *[]string `json:"groups,omitempty"`
-	Id     string    `json:"id"`
-	Kind   MeKind    `json:"kind"`
-	Name   string    `json:"name"`
-	Roles  []string  `json:"roles"`
-
-	// Srn Its Spaceweave resource name, as policies name it.
-	Srn *string `json:"srn,omitempty"`
+	// Somewhere Capabilities held on at least one place or plan, which include capabilities.
+	Somewhere *[]MeSomewhere `json:"somewhere,omitempty"`
 }
 
 // MeCapabilities defines model for Me.Capabilities.
@@ -1090,6 +901,14 @@ type MeCapabilities string
 
 // MeKind defines model for Me.Kind.
 type MeKind string
+
+// MeSomewhere defines model for Me.Somewhere.
+type MeSomewhere string
+
+// MyAccess defines model for MyAccess.
+type MyAccess struct {
+	Objects map[string][]string `json:"objects"`
+}
 
 // Organisation The organisation: it owns the sites and the brand.
 type Organisation struct {
@@ -1100,9 +919,6 @@ type Organisation struct {
 
 	// Region Where its data is kept, e.g. eu-west.
 	Region *string `json:"region,omitempty"`
-
-	// Srn Its Spaceweave resource name, as policies name it.
-	Srn *string `json:"srn,omitempty"`
 
 	// Version Goes up by one with every change; pass it as basedOn to change or delete the record.
 	Version int `json:"version"`
@@ -1121,15 +937,6 @@ type Places struct {
 	Organisation Organisation `json:"organisation"`
 	Sites        []Site       `json:"sites"`
 }
-
-// PrincipalRef A person (user), group or application token (token).
-type PrincipalRef struct {
-	Id   string           `json:"id"`
-	Type PrincipalRefType `json:"type"`
-}
-
-// PrincipalRefType defines model for PrincipalRef.Type.
-type PrincipalRefType string
 
 // Problem defines model for Problem.
 type Problem struct {
@@ -1165,13 +972,6 @@ type Progress struct {
 	CostUsd float32 `json:"costUsd"`
 	Submits int     `json:"submits"`
 	Turn    int     `json:"turn"`
-}
-
-// ResourceType A kind of resource and the SRN its resources have.
-type ResourceType struct {
-	Service   string `json:"service"`
-	SrnFormat string `json:"srnFormat"`
-	Type      string `json:"type"`
 }
 
 // ReviewReply defines model for ReviewReply.
@@ -1245,42 +1045,6 @@ type SignInRequest struct {
 	Password string `json:"password"`
 }
 
-// Simulation Each action on each resource, and the Cedar each action compiled to.
-type Simulation struct {
-	Cedar   map[string]string  `json:"cedar"`
-	Results []SimulationResult `json:"results"`
-}
-
-// SimulationInput Requests to decide as the principal would make them, without making them.
-type SimulationInput struct {
-	// Actions Actions; wildcards such as floorplans:* are expanded.
-	Actions []string `json:"actions"`
-
-	// AuthMethod The value of sw:AuthMethod.
-	AuthMethod *SimulationInputAuthMethod `json:"authMethod,omitempty"`
-
-	// CurrentTime The value of sw:CurrentTime; now when absent.
-	CurrentTime *time.Time `json:"currentTime,omitempty"`
-
-	// Principal A person (user), group or application token (token).
-	Principal PrincipalRef `json:"principal"`
-
-	// Resources SRNs; none means *.
-	Resources *[]string `json:"resources,omitempty"`
-}
-
-// SimulationInputAuthMethod The value of sw:AuthMethod.
-type SimulationInputAuthMethod string
-
-// SimulationResult One action on one resource.
-type SimulationResult struct {
-	Action string `json:"action"`
-
-	// Decision How a request is decided, and the statements that decided it.
-	Decision Decision `json:"decision"`
-	Resource string   `json:"resource"`
-}
-
 // Site A site (venue) and, in a tree, its buildings by name.
 type Site struct {
 	Address   *string     `json:"address,omitempty"`
@@ -1292,9 +1056,6 @@ type Site struct {
 	// Name One line, no leading or trailing spaces; unique among its siblings, ignoring case.
 	Name           string `json:"name"`
 	OrganisationId string `json:"organisationId"`
-
-	// Srn Its Spaceweave resource name, as policies name it.
-	Srn *string `json:"srn,omitempty"`
 
 	// Timezone IANA timezone, e.g. Europe/London.
 	Timezone string `json:"timezone"`
@@ -1332,9 +1093,6 @@ type Token struct {
 	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
 	Name       string     `json:"name"`
 	OwnerId    *string    `json:"ownerId,omitempty"`
-
-	// Srn Its Spaceweave resource name, as policies name it.
-	Srn *string `json:"srn,omitempty"`
 }
 
 // TokenCapabilities defines model for Token.Capabilities.
@@ -1515,15 +1273,6 @@ type RevokeMyTokenParams struct {
 // RevokeMyTokenParamsXSpaceweave defines parameters for RevokeMyToken.
 type RevokeMyTokenParamsXSpaceweave string
 
-// SimulatePolicyParams defines parameters for SimulatePolicy.
-type SimulatePolicyParams struct {
-	// XSpaceweave Must be 1 on every write. A signed-in browser's write is refused without it, which stops other sites' pages making changes with its cookie. It is not a credential.
-	XSpaceweave SimulatePolicyParamsXSpaceweave `json:"X-Spaceweave"`
-}
-
-// SimulatePolicyParamsXSpaceweave defines parameters for SimulatePolicy.
-type SimulatePolicyParamsXSpaceweave string
-
 // SignOutParams defines parameters for SignOut.
 type SignOutParams struct {
 	// XSpaceweave Must be 1 on every write. A signed-in browser's write is refused without it, which stops other sites' pages making changes with its cookie. It is not a credential.
@@ -1583,9 +1332,6 @@ type PutLayerProfileJSONRequestBody = LayerProfile
 
 // CreateMyTokenJSONRequestBody defines body for CreateMyToken for application/json ContentType.
 type CreateMyTokenJSONRequestBody = PersonalTokenRequest
-
-// SimulatePolicyJSONRequestBody defines body for SimulatePolicy for application/json ContentType.
-type SimulatePolicyJSONRequestBody = SimulationInput
 
 // SignInJSONRequestBody defines body for SignIn for application/json ContentType.
 type SignInJSONRequestBody = SignInRequest
@@ -1666,11 +1412,6 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 
 // The interface specification for the client above.
 type ClientInterface interface {
-
-	// ListActions performs a GET /actions (the `ListActions` operationId) request.
-	//
-	// Every action, its access level and resource types; the resource types and their SRN formats; and the condition keys and operators. Needs a signed-in caller.
-	ListActions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetBranding performs a GET /branding (the `GetBranding` operationId) request.
 	//
@@ -1761,11 +1502,6 @@ type ClientInterface interface {
 	// DownloadFloorplanFile performs a GET /floorplans/{id}/files/{sha} (the `DownloadFloorplanFile` operationId) request.
 	DownloadFloorplanFile(ctx context.Context, id string, sha string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetFloorplanPermissions performs a GET /floorplans/{id}/permissions (the `GetFloorplanPermissions` operationId) request.
-	//
-	// The floor plan's SRN and which of its actions the caller may take on it now, so a page shows only the buttons that will work. Needs floorplans:GetFloorPlan on it.
-	GetFloorplanPermissions(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
-
 	// GetFloorplanProcessing performs a GET /floorplans/{id}/processing (the `GetFloorplanProcessing` operationId) request.
 	//
 	// Current processing attempt of this floorplan. Retracing advances attempt and changes this view; this is not a permanent operation-history reference. Draft/approved means tracing finished; failed means processing failed.
@@ -1826,6 +1562,11 @@ type ClientInterface interface {
 	// The signed-in person or application and what they may do.
 	GetMe(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetMyAccess performs a GET /me/access (the `GetMyAccess` operationId) request.
+	//
+	// What the signed-in person or application, or someone not signed in, may do to each place and plan their relationships reach, so pages show only the controls that will work. An object not listed is reached as the organisation is.
+	GetMyAccess(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListMyTokens performs a GET /me/tokens (the `ListMyTokens` operationId) request.
 	//
 	// Your personal tokens, for tools such as spaceweavectl. Needs tokens.own.
@@ -1852,18 +1593,6 @@ type ClientInterface interface {
 	//
 	// Where floor plans are: the organisation, its sites, their buildings and floors. A floor's current is set only when that plan is approved; plans lists only that one.
 	GetPlaces(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// SimulatePolicyWithBody performs a POST /policy-simulator (the `SimulatePolicy` operationId) request,
-	// with any type of body and a specified content type.
-	//
-	// Decides each action on each resource as a person, group or application token would be, and says why: allowed, an explicit deny, or an implicit deny, with the statements that decided it. Needs identity:SimulatePrincipalPolicy on the principal.
-	SimulatePolicyWithBody(ctx context.Context, params *SimulatePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// SimulatePolicy performs a POST /policy-simulator (the `SimulatePolicy` operationId) request.
-	// Takes a body of the `application/json` content type.
-	//
-	// Decides each action on each resource as a person, group or application token would be, and says why: allowed, an explicit deny, or an implicit deny, with the statements that decided it. Needs identity:SimulatePrincipalPolicy on the principal.
-	SimulatePolicy(ctx context.Context, params *SimulatePolicyParams, body SimulatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SignOut performs a DELETE /session (the `SignOut` operationId) request.
 	//
@@ -1903,21 +1632,6 @@ type ClientInterface interface {
 	//
 	// The ways the sign-in page offers: a password, and each enabled single sign-on provider. Needs no credentials.
 	GetSignInOptions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
-}
-
-// ListActions performs a GET /actions (the `ListActions` operationId) request.
-//
-// Every action, its access level and resource types; the resource types and their SRN formats; and the condition keys and operators. Needs a signed-in caller.
-func (c *Client) ListActions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListActionsRequest(c.Server)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
 }
 
 // GetBranding performs a GET /branding (the `GetBranding` operationId) request.
@@ -2199,21 +1913,6 @@ func (c *Client) DownloadFloorplanFile(ctx context.Context, id string, sha strin
 	return c.Client.Do(req)
 }
 
-// GetFloorplanPermissions performs a GET /floorplans/{id}/permissions (the `GetFloorplanPermissions` operationId) request.
-//
-// The floor plan's SRN and which of its actions the caller may take on it now, so a page shows only the buttons that will work. Needs floorplans:GetFloorPlan on it.
-func (c *Client) GetFloorplanPermissions(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetFloorplanPermissionsRequest(c.Server, id)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
 // GetFloorplanProcessing performs a GET /floorplans/{id}/processing (the `GetFloorplanProcessing` operationId) request.
 //
 // Current processing attempt of this floorplan. Retracing advances attempt and changes this view; this is not a permanent operation-history reference. Draft/approved means tracing finished; failed means processing failed.
@@ -2414,6 +2113,21 @@ func (c *Client) GetMe(ctx context.Context, reqEditors ...RequestEditorFn) (*htt
 	return c.Client.Do(req)
 }
 
+// GetMyAccess performs a GET /me/access (the `GetMyAccess` operationId) request.
+//
+// What the signed-in person or application, or someone not signed in, may do to each place and plan their relationships reach, so pages show only the controls that will work. An object not listed is reached as the organisation is.
+func (c *Client) GetMyAccess(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMyAccessRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListMyTokens performs a GET /me/tokens (the `ListMyTokens` operationId) request.
 //
 // Your personal tokens, for tools such as spaceweavectl. Needs tokens.own.
@@ -2481,38 +2195,6 @@ func (c *Client) RevokeMyToken(ctx context.Context, tokenId string, params *Revo
 // Where floor plans are: the organisation, its sites, their buildings and floors. A floor's current is set only when that plan is approved; plans lists only that one.
 func (c *Client) GetPlaces(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPlacesRequest(c.Server)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// SimulatePolicyWithBody performs a POST /policy-simulator (the `SimulatePolicy` operationId) request,
-// with any type of body and a specified content type.
-//
-// Decides each action on each resource as a person, group or application token would be, and says why: allowed, an explicit deny, or an implicit deny, with the statements that decided it. Needs identity:SimulatePrincipalPolicy on the principal.
-func (c *Client) SimulatePolicyWithBody(ctx context.Context, params *SimulatePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSimulatePolicyRequestWithBody(c.Server, params, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// SimulatePolicy performs a POST /policy-simulator (the `SimulatePolicy` operationId) request.
-// Takes a body of the `application/json` content type.
-//
-// Decides each action on each resource as a person, group or application token would be, and says why: allowed, an explicit deny, or an implicit deny, with the statements that decided it. Needs identity:SimulatePrincipalPolicy on the principal.
-func (c *Client) SimulatePolicy(ctx context.Context, params *SimulatePolicyParams, body SimulatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewSimulatePolicyRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2630,33 +2312,6 @@ func (c *Client) GetSignInOptions(ctx context.Context, reqEditors ...RequestEdit
 		return nil, err
 	}
 	return c.Client.Do(req)
-}
-
-// NewListActionsRequest constructs an http.Request for the ListActions method
-func NewListActionsRequest(server string) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/actions")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
 }
 
 // NewGetBrandingRequest constructs an http.Request for the GetBranding method
@@ -3375,40 +3030,6 @@ func NewDownloadFloorplanFileRequest(server string, id string, sha string) (*htt
 	return req, nil
 }
 
-// NewGetFloorplanPermissionsRequest constructs an http.Request for the GetFloorplanPermissions method
-func NewGetFloorplanPermissionsRequest(server string, id string) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/floorplans/%s/permissions", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return req, nil
-}
-
 // NewGetFloorplanProcessingRequest constructs an http.Request for the GetFloorplanProcessing method
 func NewGetFloorplanProcessingRequest(server string, id string) (*http.Request, error) {
 	var err error
@@ -3824,6 +3445,33 @@ func NewGetMeRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetMyAccessRequest constructs an http.Request for the GetMyAccess method
+func NewGetMyAccessRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/me/access")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListMyTokensRequest constructs an http.Request for the ListMyTokens method
 func NewListMyTokensRequest(server string) (*http.Request, error) {
 	var err error
@@ -3973,59 +3621,6 @@ func NewGetPlacesRequest(server string) (*http.Request, error) {
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
-	}
-
-	return req, nil
-}
-
-// NewSimulatePolicyRequest calls the generic SimulatePolicy builder with application/json body
-func NewSimulatePolicyRequest(server string, params *SimulatePolicyParams, body SimulatePolicyJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewSimulatePolicyRequestWithBody(server, params, "application/json", bodyReader)
-}
-
-// NewSimulatePolicyRequestWithBody constructs an http.Request for the SimulatePolicy method, with any body, and a specified content type
-func NewSimulatePolicyRequestWithBody(server string, params *SimulatePolicyParams, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/policy-simulator")
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	if params != nil {
-
-		var headerParam0 string
-
-		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Spaceweave", params.XSpaceweave, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-		if err != nil {
-			return nil, err
-		}
-
-		req.Header.Set("X-Spaceweave", headerParam0)
-
 	}
 
 	return req, nil
@@ -4275,13 +3870,6 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
-	// ListActionsWithResponse performs a GET /actions (the `ListActions` operationId) request.
-	//
-	// Every action, its access level and resource types; the resource types and their SRN formats; and the condition keys and operators. Needs a signed-in caller.
-	//
-	// Returns a wrapper object for the known response body format(s).
-	ListActionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListActionsResponse, error)
-
 	// GetBrandingWithResponse performs a GET /branding (the `GetBranding` operationId) request.
 	//
 	// The brand the page shows, with links to its logos.
@@ -4403,13 +3991,6 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	DownloadFloorplanFileWithResponse(ctx context.Context, id string, sha string, reqEditors ...RequestEditorFn) (*DownloadFloorplanFileResponse, error)
 
-	// GetFloorplanPermissionsWithResponse performs a GET /floorplans/{id}/permissions (the `GetFloorplanPermissions` operationId) request.
-	//
-	// The floor plan's SRN and which of its actions the caller may take on it now, so a page shows only the buttons that will work. Needs floorplans:GetFloorPlan on it.
-	//
-	// Returns a wrapper object for the known response body format(s).
-	GetFloorplanPermissionsWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetFloorplanPermissionsResponse, error)
-
 	// GetFloorplanProcessingWithResponse performs a GET /floorplans/{id}/processing (the `GetFloorplanProcessing` operationId) request.
 	//
 	// Current processing attempt of this floorplan. Retracing advances attempt and changes this view; this is not a permanent operation-history reference. Draft/approved means tracing finished; failed means processing failed.
@@ -4488,6 +4069,13 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	GetMeWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMeResponse, error)
 
+	// GetMyAccessWithResponse performs a GET /me/access (the `GetMyAccess` operationId) request.
+	//
+	// What the signed-in person or application, or someone not signed in, may do to each place and plan their relationships reach, so pages show only the controls that will work. An object not listed is reached as the organisation is.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetMyAccessWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMyAccessResponse, error)
+
 	// ListMyTokensWithResponse performs a GET /me/tokens (the `ListMyTokens` operationId) request.
 	//
 	// Your personal tokens, for tools such as spaceweavectl. Needs tokens.own.
@@ -4522,20 +4110,6 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	GetPlacesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPlacesResponse, error)
-
-	// SimulatePolicyWithBodyWithResponse performs a POST /policy-simulator (the `SimulatePolicy` operationId) request,
-	// with any type of body and a specified content type.
-	//
-	// Decides each action on each resource as a person, group or application token would be, and says why: allowed, an explicit deny, or an implicit deny, with the statements that decided it. Needs identity:SimulatePrincipalPolicy on the principal.
-	//
-	// Returns a wrapper object for the known response body format(s).
-	SimulatePolicyWithBodyWithResponse(ctx context.Context, params *SimulatePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SimulatePolicyResponse, error)
-
-	// SimulatePolicyWithResponse performs a POST /policy-simulator (the `SimulatePolicy` operationId) request.
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Decides each action on each resource as a person, group or application token would be, and says why: allowed, an explicit deny, or an implicit deny, with the statements that decided it. Needs identity:SimulatePrincipalPolicy on the principal.
-	SimulatePolicyWithResponse(ctx context.Context, params *SimulatePolicyParams, body SimulatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SimulatePolicyResponse, error)
 
 	// SignOutWithResponse performs a DELETE /session (the `SignOut` operationId) request.
 	//
@@ -4585,117 +4159,6 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	GetSignInOptionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSignInOptionsResponse, error)
-}
-
-type ListActionsResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *ActionCatalogue
-	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *Problem
-	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
-	ApplicationproblemJSON401 *Problem
-	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *Problem
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Problem
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Problem
-	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
-	ApplicationproblemJSON413 *Problem
-	// ApplicationproblemJSON415 the response for an HTTP 415 `application/problem+json` response
-	ApplicationproblemJSON415 *Problem
-	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
-	ApplicationproblemJSON422 *Problem
-	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
-	ApplicationproblemJSON500 *Problem
-	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Problem
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r ListActionsResponse) GetJSON200() *ActionCatalogue {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r ListActionsResponse) GetApplicationproblemJSON400() *Problem {
-	return r.ApplicationproblemJSON400
-}
-
-// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r ListActionsResponse) GetApplicationproblemJSON401() *Problem {
-	return r.ApplicationproblemJSON401
-}
-
-// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r ListActionsResponse) GetApplicationproblemJSON403() *Problem {
-	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r ListActionsResponse) GetApplicationproblemJSON404() *Problem {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r ListActionsResponse) GetApplicationproblemJSON409() *Problem {
-	return r.ApplicationproblemJSON409
-}
-
-// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
-func (r ListActionsResponse) GetApplicationproblemJSON413() *Problem {
-	return r.ApplicationproblemJSON413
-}
-
-// GetApplicationproblemJSON415 returns the response for an HTTP 415 `application/problem+json` response
-func (r ListActionsResponse) GetApplicationproblemJSON415() *Problem {
-	return r.ApplicationproblemJSON415
-}
-
-// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
-func (r ListActionsResponse) GetApplicationproblemJSON422() *Problem {
-	return r.ApplicationproblemJSON422
-}
-
-// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r ListActionsResponse) GetApplicationproblemJSON500() *Problem {
-	return r.ApplicationproblemJSON500
-}
-
-// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r ListActionsResponse) GetApplicationproblemJSON503() *Problem {
-	return r.ApplicationproblemJSON503
-}
-
-// GetBody returns the raw response body bytes
-func (r ListActionsResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r ListActionsResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r ListActionsResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r ListActionsResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
 }
 
 type GetBrandingResponse struct {
@@ -6454,117 +5917,6 @@ func (r DownloadFloorplanFileResponse) ContentType() string {
 	return ""
 }
 
-type GetFloorplanPermissionsResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *FloorplanPermissions
-	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *Problem
-	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
-	ApplicationproblemJSON401 *Problem
-	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *Problem
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Problem
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Problem
-	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
-	ApplicationproblemJSON413 *Problem
-	// ApplicationproblemJSON415 the response for an HTTP 415 `application/problem+json` response
-	ApplicationproblemJSON415 *Problem
-	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
-	ApplicationproblemJSON422 *Problem
-	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
-	ApplicationproblemJSON500 *Problem
-	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Problem
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetFloorplanPermissionsResponse) GetJSON200() *FloorplanPermissions {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON400() *Problem {
-	return r.ApplicationproblemJSON400
-}
-
-// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON401() *Problem {
-	return r.ApplicationproblemJSON401
-}
-
-// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON403() *Problem {
-	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON404() *Problem {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON409() *Problem {
-	return r.ApplicationproblemJSON409
-}
-
-// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
-func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON413() *Problem {
-	return r.ApplicationproblemJSON413
-}
-
-// GetApplicationproblemJSON415 returns the response for an HTTP 415 `application/problem+json` response
-func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON415() *Problem {
-	return r.ApplicationproblemJSON415
-}
-
-// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
-func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON422() *Problem {
-	return r.ApplicationproblemJSON422
-}
-
-// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON500() *Problem {
-	return r.ApplicationproblemJSON500
-}
-
-// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON503() *Problem {
-	return r.ApplicationproblemJSON503
-}
-
-// GetBody returns the raw response body bytes
-func (r GetFloorplanPermissionsResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r GetFloorplanPermissionsResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r GetFloorplanPermissionsResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r GetFloorplanPermissionsResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
 type GetFloorplanProcessingResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -7571,6 +6923,117 @@ func (r GetMeResponse) ContentType() string {
 	return ""
 }
 
+type GetMyAccessResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MyAccess
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *Problem
+	// ApplicationproblemJSON415 the response for an HTTP 415 `application/problem+json` response
+	ApplicationproblemJSON415 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetMyAccessResponse) GetJSON200() *MyAccess {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetMyAccessResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetMyAccessResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetMyAccessResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetMyAccessResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r GetMyAccessResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r GetMyAccessResponse) GetApplicationproblemJSON413() *Problem {
+	return r.ApplicationproblemJSON413
+}
+
+// GetApplicationproblemJSON415 returns the response for an HTTP 415 `application/problem+json` response
+func (r GetMyAccessResponse) GetApplicationproblemJSON415() *Problem {
+	return r.ApplicationproblemJSON415
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GetMyAccessResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetMyAccessResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetMyAccessResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetMyAccessResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMyAccessResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMyAccessResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMyAccessResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListMyTokensResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -8002,117 +7465,6 @@ func (r GetPlacesResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetPlacesResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type SimulatePolicyResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *Simulation
-	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
-	ApplicationproblemJSON400 *Problem
-	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
-	ApplicationproblemJSON401 *Problem
-	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *Problem
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Problem
-	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
-	ApplicationproblemJSON409 *Problem
-	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
-	ApplicationproblemJSON413 *Problem
-	// ApplicationproblemJSON415 the response for an HTTP 415 `application/problem+json` response
-	ApplicationproblemJSON415 *Problem
-	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
-	ApplicationproblemJSON422 *Problem
-	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
-	ApplicationproblemJSON500 *Problem
-	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Problem
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r SimulatePolicyResponse) GetJSON200() *Simulation {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
-func (r SimulatePolicyResponse) GetApplicationproblemJSON400() *Problem {
-	return r.ApplicationproblemJSON400
-}
-
-// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
-func (r SimulatePolicyResponse) GetApplicationproblemJSON401() *Problem {
-	return r.ApplicationproblemJSON401
-}
-
-// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r SimulatePolicyResponse) GetApplicationproblemJSON403() *Problem {
-	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r SimulatePolicyResponse) GetApplicationproblemJSON404() *Problem {
-	return r.ApplicationproblemJSON404
-}
-
-// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
-func (r SimulatePolicyResponse) GetApplicationproblemJSON409() *Problem {
-	return r.ApplicationproblemJSON409
-}
-
-// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
-func (r SimulatePolicyResponse) GetApplicationproblemJSON413() *Problem {
-	return r.ApplicationproblemJSON413
-}
-
-// GetApplicationproblemJSON415 returns the response for an HTTP 415 `application/problem+json` response
-func (r SimulatePolicyResponse) GetApplicationproblemJSON415() *Problem {
-	return r.ApplicationproblemJSON415
-}
-
-// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
-func (r SimulatePolicyResponse) GetApplicationproblemJSON422() *Problem {
-	return r.ApplicationproblemJSON422
-}
-
-// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
-func (r SimulatePolicyResponse) GetApplicationproblemJSON500() *Problem {
-	return r.ApplicationproblemJSON500
-}
-
-// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r SimulatePolicyResponse) GetApplicationproblemJSON503() *Problem {
-	return r.ApplicationproblemJSON503
-}
-
-// GetBody returns the raw response body bytes
-func (r SimulatePolicyResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r SimulatePolicyResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r SimulatePolicyResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r SimulatePolicyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -8695,19 +8047,6 @@ func (r GetSignInOptionsResponse) ContentType() string {
 	return ""
 }
 
-// ListActionsWithResponse performs a GET /actions (the `ListActions` operationId) request.
-//
-// Every action, its access level and resource types; the resource types and their SRN formats; and the condition keys and operators. Needs a signed-in caller.
-//
-// Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) ListActionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListActionsResponse, error) {
-	rsp, err := c.ListActions(ctx, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseListActionsResponse(rsp)
-}
-
 // GetBrandingWithResponse performs a GET /branding (the `GetBranding` operationId) request.
 //
 // The brand the page shows, with links to its logos.
@@ -8943,19 +8282,6 @@ func (c *ClientWithResponses) DownloadFloorplanFileWithResponse(ctx context.Cont
 	return ParseDownloadFloorplanFileResponse(rsp)
 }
 
-// GetFloorplanPermissionsWithResponse performs a GET /floorplans/{id}/permissions (the `GetFloorplanPermissions` operationId) request.
-//
-// The floor plan's SRN and which of its actions the caller may take on it now, so a page shows only the buttons that will work. Needs floorplans:GetFloorPlan on it.
-//
-// Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) GetFloorplanPermissionsWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetFloorplanPermissionsResponse, error) {
-	rsp, err := c.GetFloorplanPermissions(ctx, id, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseGetFloorplanPermissionsResponse(rsp)
-}
-
 // GetFloorplanProcessingWithResponse performs a GET /floorplans/{id}/processing (the `GetFloorplanProcessing` operationId) request.
 //
 // Current processing attempt of this floorplan. Retracing advances attempt and changes this view; this is not a permanent operation-history reference. Draft/approved means tracing finished; failed means processing failed.
@@ -9118,6 +8444,19 @@ func (c *ClientWithResponses) GetMeWithResponse(ctx context.Context, reqEditors 
 	return ParseGetMeResponse(rsp)
 }
 
+// GetMyAccessWithResponse performs a GET /me/access (the `GetMyAccess` operationId) request.
+//
+// What the signed-in person or application, or someone not signed in, may do to each place and plan their relationships reach, so pages show only the controls that will work. An object not listed is reached as the organisation is.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetMyAccessWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMyAccessResponse, error) {
+	rsp, err := c.GetMyAccess(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMyAccessResponse(rsp)
+}
+
 // ListMyTokensWithResponse performs a GET /me/tokens (the `ListMyTokens` operationId) request.
 //
 // Your personal tokens, for tools such as spaceweavectl. Needs tokens.own.
@@ -9181,32 +8520,6 @@ func (c *ClientWithResponses) GetPlacesWithResponse(ctx context.Context, reqEdit
 		return nil, err
 	}
 	return ParseGetPlacesResponse(rsp)
-}
-
-// SimulatePolicyWithBodyWithResponse performs a POST /policy-simulator (the `SimulatePolicy` operationId) request,
-// with any type of body and a specified content type.
-//
-// Decides each action on each resource as a person, group or application token would be, and says why: allowed, an explicit deny, or an implicit deny, with the statements that decided it. Needs identity:SimulatePrincipalPolicy on the principal.
-//
-// Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) SimulatePolicyWithBodyWithResponse(ctx context.Context, params *SimulatePolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SimulatePolicyResponse, error) {
-	rsp, err := c.SimulatePolicyWithBody(ctx, params, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSimulatePolicyResponse(rsp)
-}
-
-// SimulatePolicyWithResponse performs a POST /policy-simulator (the `SimulatePolicy` operationId) request.
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Decides each action on each resource as a person, group or application token would be, and says why: allowed, an explicit deny, or an implicit deny, with the statements that decided it. Needs identity:SimulatePrincipalPolicy on the principal.
-func (c *ClientWithResponses) SimulatePolicyWithResponse(ctx context.Context, params *SimulatePolicyParams, body SimulatePolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SimulatePolicyResponse, error) {
-	rsp, err := c.SimulatePolicy(ctx, params, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseSimulatePolicyResponse(rsp)
 }
 
 // SignOutWithResponse performs a DELETE /session (the `SignOut` operationId) request.
@@ -9298,102 +8611,6 @@ func (c *ClientWithResponses) GetSignInOptionsWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseGetSignInOptionsResponse(rsp)
-}
-
-// ParseListActionsResponse parses an HTTP response from a ListActionsWithResponse call
-func ParseListActionsResponse(rsp *http.Response) (*ListActionsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &ListActionsResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest ActionCatalogue
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON400 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON401 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON409 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON413 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON415 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON422 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON500 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON503 = &dest
-
-	}
-
-	return response, nil
 }
 
 // ParseGetBrandingResponse parses an HTTP response from a GetBrandingWithResponse call
@@ -10957,102 +10174,6 @@ func ParseDownloadFloorplanFileResponse(rsp *http.Response) (*DownloadFloorplanF
 	return response, nil
 }
 
-// ParseGetFloorplanPermissionsResponse parses an HTTP response from a GetFloorplanPermissionsWithResponse call
-func ParseGetFloorplanPermissionsResponse(rsp *http.Response) (*GetFloorplanPermissionsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &GetFloorplanPermissionsResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest FloorplanPermissions
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON400 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON401 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON409 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON413 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON415 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON422 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON500 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON503 = &dest
-
-	}
-
-	return response, nil
-}
-
 // ParseGetFloorplanProcessingResponse parses an HTTP response from a GetFloorplanProcessingWithResponse call
 func ParseGetFloorplanProcessingResponse(rsp *http.Response) (*GetFloorplanProcessingResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -11930,6 +11051,102 @@ func ParseGetMeResponse(rsp *http.Response) (*GetMeResponse, error) {
 	return response, nil
 }
 
+// ParseGetMyAccessResponse parses an HTTP response from a GetMyAccessWithResponse call
+func ParseGetMyAccessResponse(rsp *http.Response) (*GetMyAccessResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMyAccessResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MyAccess
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON415 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListMyTokensResponse parses an HTTP response from a ListMyTokensWithResponse call
 func ParseListMyTokensResponse(rsp *http.Response) (*ListMyTokensResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -12230,102 +11447,6 @@ func ParseGetPlacesResponse(rsp *http.Response) (*GetPlacesResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Places
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON400 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON401 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON403 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON409 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON413 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON415 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON422 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON500 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON503 = &dest
-
-	}
-
-	return response, nil
-}
-
-// ParseSimulatePolicyResponse parses an HTTP response from a SimulatePolicyWithResponse call
-func ParseSimulatePolicyResponse(rsp *http.Response) (*SimulatePolicyResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &SimulatePolicyResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest Simulation
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

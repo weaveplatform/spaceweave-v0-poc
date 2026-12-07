@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	plans "github.com/weaveplatform/spaceweave/internal/floorplans/api"
+	idapi "github.com/weaveplatform/spaceweave/internal/identity/api"
 	operator "github.com/weaveplatform/spaceweave/internal/platform/gen/operator"
 	"github.com/weaveplatform/spaceweave/internal/platform/httpkit"
 	wp "github.com/weaveplatform/spaceweave/internal/workplace/api"
@@ -34,8 +35,8 @@ func (s *Server) GetOperatorPlaces(
 	if err != nil {
 		return nil, placeFailure(err)
 	}
-	if p, err = p.Visible(ctx, nil); err != nil {
-		return nil, placeFailure(err)
+	if p, err = s.manageable(ctx, p); err != nil {
+		return nil, err
 	}
 	out, err := as[operator.Places](p.Tree())
 	return operator.GetOperatorPlaces200JSONResponse(out), err
@@ -47,7 +48,14 @@ func (s *Server) UpdateOrganisation(
 	req operator.UpdateOrganisationRequestObject,
 ) (operator.UpdateOrganisationResponseObject, error) {
 	out, err := place[operator.Organisation](ctx, s, func(in wp.OrganisationInput) (any, error) {
-		return s.Workplace.UpdateOrganisation(ctx, req.Params.BasedOn, in)
+		if err := s.can(ctx, idapi.PlacesManage, idapi.OrganisationObject); err != nil {
+			return nil, err
+		}
+		v, err := s.Workplace.UpdateOrganisation(ctx, req.Params.BasedOn, in)
+		if err == nil {
+			err = s.syncParents(ctx)
+		}
+		return v, err
 	})
 	return operator.UpdateOrganisation200JSONResponse(out), err
 }
@@ -58,7 +66,14 @@ func (s *Server) CreateSite(
 	_ operator.CreateSiteRequestObject,
 ) (operator.CreateSiteResponseObject, error) {
 	out, err := place[operator.Site](ctx, s, func(in wp.SiteInput) (any, error) {
-		return s.Workplace.CreateSite(ctx, in)
+		if err := s.can(ctx, idapi.PlacesManage, idapi.OrganisationObject); err != nil {
+			return nil, err
+		}
+		v, err := s.Workplace.CreateSite(ctx, in)
+		if err == nil {
+			err = s.syncParents(ctx)
+		}
+		return v, err
 	})
 	return operator.CreateSite201JSONResponse(out), err
 }
@@ -69,7 +84,14 @@ func (s *Server) UpdateSite(
 	req operator.UpdateSiteRequestObject,
 ) (operator.UpdateSiteResponseObject, error) {
 	out, err := place[operator.Site](ctx, s, func(in wp.SiteInput) (any, error) {
-		return s.Workplace.UpdateSite(ctx, req.SiteId, req.Params.BasedOn, in)
+		if err := s.can(ctx, idapi.PlacesManage, "site:"+req.SiteId); err != nil {
+			return nil, err
+		}
+		v, err := s.Workplace.UpdateSite(ctx, req.SiteId, req.Params.BasedOn, in)
+		if err == nil {
+			err = s.syncParents(ctx)
+		}
+		return v, err
 	})
 	return operator.UpdateSite200JSONResponse(out), err
 }
@@ -80,7 +102,13 @@ func (s *Server) DeleteSite(
 	req operator.DeleteSiteRequestObject,
 ) (operator.DeleteSiteResponseObject, error) {
 	return operator.DeleteSite204Response{}, s.remove(func() error {
-		return s.Workplace.DeleteSite(ctx, req.SiteId, req.Params.BasedOn)
+		if err := s.can(ctx, idapi.PlacesManage, "site:"+req.SiteId); err != nil {
+			return err
+		}
+		if err := s.Workplace.DeleteSite(ctx, req.SiteId, req.Params.BasedOn); err != nil {
+			return err //nolint:wrapcheck // remove words it
+		}
+		return s.forget(ctx, "site:"+req.SiteId)
 	})
 }
 
@@ -90,7 +118,14 @@ func (s *Server) CreateBuilding(
 	req operator.CreateBuildingRequestObject,
 ) (operator.CreateBuildingResponseObject, error) {
 	out, err := place[operator.Building](ctx, s, func(in wp.BuildingInput) (any, error) {
-		return s.Workplace.CreateBuilding(ctx, req.SiteId, in)
+		if err := s.can(ctx, idapi.PlacesManage, "site:"+req.SiteId); err != nil {
+			return nil, err
+		}
+		v, err := s.Workplace.CreateBuilding(ctx, req.SiteId, in)
+		if err == nil {
+			err = s.syncParents(ctx)
+		}
+		return v, err
 	})
 	return operator.CreateBuilding201JSONResponse(out), err
 }
@@ -101,7 +136,14 @@ func (s *Server) UpdateBuilding(
 	req operator.UpdateBuildingRequestObject,
 ) (operator.UpdateBuildingResponseObject, error) {
 	out, err := place[operator.Building](ctx, s, func(in wp.BuildingInput) (any, error) {
-		return s.Workplace.UpdateBuilding(ctx, req.BuildingId, req.Params.BasedOn, in)
+		if err := s.can(ctx, idapi.PlacesManage, "building:"+req.BuildingId); err != nil {
+			return nil, err
+		}
+		v, err := s.Workplace.UpdateBuilding(ctx, req.BuildingId, req.Params.BasedOn, in)
+		if err == nil {
+			err = s.syncParents(ctx)
+		}
+		return v, err
 	})
 	return operator.UpdateBuilding200JSONResponse(out), err
 }
@@ -112,7 +154,13 @@ func (s *Server) DeleteBuilding(
 	req operator.DeleteBuildingRequestObject,
 ) (operator.DeleteBuildingResponseObject, error) {
 	return operator.DeleteBuilding204Response{}, s.remove(func() error {
-		return s.Workplace.DeleteBuilding(ctx, req.BuildingId, req.Params.BasedOn)
+		if err := s.can(ctx, idapi.PlacesManage, "building:"+req.BuildingId); err != nil {
+			return err
+		}
+		if err := s.Workplace.DeleteBuilding(ctx, req.BuildingId, req.Params.BasedOn); err != nil {
+			return err //nolint:wrapcheck // remove words it
+		}
+		return s.forget(ctx, "building:"+req.BuildingId)
 	})
 }
 
@@ -122,7 +170,14 @@ func (s *Server) CreateFloor(
 	req operator.CreateFloorRequestObject,
 ) (operator.CreateFloorResponseObject, error) {
 	out, err := place[operator.Floor](ctx, s, func(in wp.FloorInput) (any, error) {
-		return s.Workplace.CreateFloor(ctx, req.BuildingId, in)
+		if err := s.can(ctx, idapi.PlacesManage, "building:"+req.BuildingId); err != nil {
+			return nil, err
+		}
+		v, err := s.Workplace.CreateFloor(ctx, req.BuildingId, in)
+		if err == nil {
+			err = s.syncParents(ctx)
+		}
+		return v, err
 	})
 	return operator.CreateFloor201JSONResponse(out), err
 }
@@ -133,7 +188,14 @@ func (s *Server) UpdateFloor(
 	req operator.UpdateFloorRequestObject,
 ) (operator.UpdateFloorResponseObject, error) {
 	out, err := place[operator.Floor](ctx, s, func(in wp.FloorInput) (any, error) {
-		return s.Workplace.UpdateFloor(ctx, req.FloorId, req.Params.BasedOn, in)
+		if err := s.can(ctx, idapi.PlacesManage, "floor:"+req.FloorId); err != nil {
+			return nil, err
+		}
+		v, err := s.Workplace.UpdateFloor(ctx, req.FloorId, req.Params.BasedOn, in)
+		if err == nil {
+			err = s.syncParents(ctx)
+		}
+		return v, err
 	})
 	return operator.UpdateFloor200JSONResponse(out), err
 }
@@ -144,7 +206,13 @@ func (s *Server) DeleteFloor(
 	req operator.DeleteFloorRequestObject,
 ) (operator.DeleteFloorResponseObject, error) {
 	return operator.DeleteFloor204Response{}, s.remove(func() error {
-		return s.Workplace.DeleteFloor(ctx, req.FloorId, req.Params.BasedOn)
+		if err := s.can(ctx, idapi.PlacesManage, "floor:"+req.FloorId); err != nil {
+			return err
+		}
+		if err := s.Workplace.DeleteFloor(ctx, req.FloorId, req.Params.BasedOn); err != nil {
+			return err //nolint:wrapcheck // remove words it
+		}
+		return s.forget(ctx, "floor:"+req.FloorId)
 	})
 }
 
@@ -159,12 +227,18 @@ func (s *Server) AssignFloorPlan(
 		return nil, err
 	}
 	current := req.Params.Current != nil && *req.Params.Current
+	if err := s.can(ctx, idapi.PlacesManage, "floor:"+req.FloorId); err != nil {
+		return nil, err
+	}
 	if err := s.assignable(req.PlanId, current); err != nil {
 		return nil, err
 	}
 	f, err := s.Workplace.AssignPlan(ctx, req.FloorId, req.Params.BasedOn, req.PlanId, current)
 	if err != nil {
 		return nil, placeFailure(err)
+	}
+	if err := s.syncParents(ctx); err != nil {
+		return nil, err
 	}
 	out, err := as[operator.Floor](f)
 	return operator.AssignFloorPlan200JSONResponse(out), err
@@ -178,9 +252,15 @@ func (s *Server) UnassignFloorPlan(
 	if err := s.workplace(); err != nil {
 		return nil, err
 	}
+	if err := s.can(ctx, idapi.PlacesManage, "floor:"+req.FloorId); err != nil {
+		return nil, err
+	}
 	f, err := s.Workplace.UnassignPlan(ctx, req.FloorId, req.Params.BasedOn, req.PlanId)
 	if err != nil {
 		return nil, placeFailure(err)
+	}
+	if err := s.syncParents(ctx); err != nil {
+		return nil, err
 	}
 	out, err := as[operator.Floor](f)
 	return operator.UnassignFloorPlan200JSONResponse(out), err
@@ -264,6 +344,11 @@ func as[T any](v any) (T, error) {
 
 // placeFailure says what went wrong in the operator's terms.
 func placeFailure(err error) error {
+	// A refusal already worded for the caller passes as it is.
+	var said *httpkit.Error
+	if errors.As(err, &said) {
+		return said
+	}
 	return httpkit.Failure(err, httpkit.Words{ //nolint:wrapcheck // the public problem itself
 		NotFound: "There is no such place.", Unavailable: "The places are temporarily unavailable.",
 	})

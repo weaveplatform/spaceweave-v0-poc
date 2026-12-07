@@ -2,7 +2,6 @@ package cli
 
 import (
 	"log/slog"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -45,29 +44,5 @@ func TestUnitIdentityRecover(t *testing.T) {
 	}
 	if code := e.run("identity", "recover"); code != 2 {
 		t.Fatal("no email")
-	}
-}
-
-func TestUnitIdentityDemo(t *testing.T) {
-	e := newEnv(t, tracer)
-	out := e.vars["SPACEWEAVE_OUTPUT"]
-	if code := e.run("identity", "demo", "--expires-in", "30m"); code != 0 {
-		t.Fatalf("demo: %d %s", code, e.stderr)
-	}
-	// The passwords go to the file, never to the terminal.
-	file := DemoAccountsFile(out)
-	info, err := os.Stat(file)
-	if err != nil || info.Mode().Perm() != 0o600 {
-		t.Fatalf("accounts file %v %v", info, err)
-	}
-	b, _ := os.ReadFile(file)
-	if strings.Count(string(b), "password:") != 4 || !strings.Contains(e.stdout.String(), file) || strings.Contains(e.stdout.String(), "password") {
-		t.Fatalf("file %q\nstdout %q", b, e.stdout)
-	}
-	if code := e.run("identity", "demo"); code != 1 || !strings.Contains(e.stderr.String(), "nobody has set up") {
-		t.Fatalf("again: %d %s", code, e.stderr)
-	}
-	if code := e.run("identity", "demo", "extra"); code != 2 {
-		t.Fatal("an argument")
 	}
 }

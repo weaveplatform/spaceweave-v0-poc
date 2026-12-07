@@ -555,6 +555,77 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Temporarily unavailable
+  /me/access:
+    get:
+      operationId: getMyAccess
+      description: "What the signed-in person or application, or someone not signed in, may do to each place and plan their relationships reach, so pages show only the controls that will work. An object not listed is reached as the organisation is."
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/MyAccess"
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
   /me/tokens:
     get:
       operationId: listMyTokens
@@ -792,22 +863,6 @@ components:
         - capabilities
         - roles
       properties:
-        srn:
-          type: string
-          maxLength: 2048
-          description: "Its Spaceweave resource name, as policies name it."
-        actions:
-          type: array
-          description: "Actions some identity policy of theirs allows somewhere: what a page may offer, not a decision."
-          items:
-            type: string
-            maxLength: 128
-        groups:
-          type: array
-          description: "The groups they are in."
-          items:
-            type: string
-            maxLength: 128
         id:
           type: string
           minLength: 1
@@ -840,6 +895,20 @@ components:
             type: string
             minLength: 1
             maxLength: 64
+        somewhere:
+          description: "Capabilities held on at least one place or plan, which include capabilities."
+          type: array
+          items:
+            type: string
+            enum:
+              - plans.view
+              - plans.edit
+              - plans.review
+              - places.manage
+              - branding.manage
+              - identity.manage
+              - system.view
+              - tokens.own
       description: "Who is signed in, and what they may do."
     SetupState:
       type: object
@@ -927,10 +996,6 @@ components:
         - createdBy
         - createdAt
       properties:
-        srn:
-          type: string
-          maxLength: 2048
-          description: "Its Spaceweave resource name, as policies name it."
         id:
           type: string
           minLength: 1
@@ -1047,3 +1112,15 @@ components:
         startUrl:
           type: string
           description: "Where the browser goes to sign in through it; add ?next=<path> to come back to a page."
+    MyAccess:
+      type: object
+      additionalProperties: false
+      required:
+        - objects
+      properties:
+        objects:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string

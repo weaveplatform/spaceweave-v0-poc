@@ -9,12 +9,11 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/identity/api"
 	"github.com/weaveplatform/spaceweave/internal/identity/core"
 	"github.com/weaveplatform/spaceweave/internal/identity/store"
-	"github.com/weaveplatform/spaceweave/internal/kernel"
 )
 
 // Providers is every single sign-on provider, by name.
 func (m *Module) Providers(ctx context.Context) ([]api.Provider, error) {
-	if _, err := m.must(ctx, kernel.ListProviders, kernel.IdentitySRN(kernel.ResProvider, "*")); err != nil {
+	if _, err := admin(ctx); err != nil {
 		return nil, err
 	}
 	ps, err := m.st.Providers(ctx)
@@ -30,7 +29,7 @@ func (m *Module) Providers(ctx context.Context) ([]api.Provider, error) {
 
 // Provider is one provider.
 func (m *Module) Provider(ctx context.Context, id string) (api.Provider, error) {
-	if _, err := m.must(ctx, kernel.GetProvider, kernel.IdentitySRN(kernel.ResProvider, id)); err != nil {
+	if _, err := admin(ctx); err != nil {
 		return api.Provider{}, err
 	}
 	p, err := m.st.Provider(ctx, id)
@@ -76,7 +75,7 @@ func apply(p *store.ProviderRecord, in api.ProviderInput) {
 
 // CreateProvider adds a single sign-on provider.
 func (m *Module) CreateProvider(ctx context.Context, in api.ProviderInput) (api.Provider, error) {
-	who, err := m.must(ctx, kernel.CreateProvider, kernel.IdentitySRN(kernel.ResProvider, "*"))
+	who, err := admin(ctx)
 	if err != nil {
 		return api.Provider{}, err
 	}
@@ -108,7 +107,7 @@ func (m *Module) CreateProvider(ctx context.Context, in api.ProviderInput) (api.
 
 // UpdateProvider changes a provider.
 func (m *Module) UpdateProvider(ctx context.Context, id string, basedOn int, in api.ProviderInput) (api.Provider, error) {
-	who, err := m.must(ctx, kernel.UpdateProvider, kernel.IdentitySRN(kernel.ResProvider, id))
+	who, err := admin(ctx)
 	if err != nil {
 		return api.Provider{}, err
 	}
@@ -146,7 +145,7 @@ func (m *Module) UpdateProvider(ctx context.Context, id string, basedOn int, in 
 // DeleteProvider removes a provider; people who signed in through it keep
 // their accounts, but can't sign in through it again.
 func (m *Module) DeleteProvider(ctx context.Context, id string, basedOn int) error {
-	who, err := m.must(ctx, kernel.DeleteProvider, kernel.IdentitySRN(kernel.ResProvider, id))
+	who, err := admin(ctx)
 	if err != nil {
 		return err
 	}
@@ -184,7 +183,7 @@ func (m *Module) keepASignIn(ctx context.Context, id string) error {
 // CheckProvider reads a provider's discovery document, so an
 // administrator learns of a wrong issuer before anyone tries to sign in.
 func (m *Module) CheckProvider(ctx context.Context, id string) (api.ProviderCheck, error) {
-	if _, err := m.must(ctx, kernel.CheckProvider, kernel.IdentitySRN(kernel.ResProvider, id)); err != nil {
+	if _, err := admin(ctx); err != nil {
 		return api.ProviderCheck{}, err
 	}
 	p, err := m.st.Provider(ctx, id)

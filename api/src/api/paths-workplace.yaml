@@ -82,10 +82,6 @@ components:
         - name
         - version
       properties:
-        srn:
-          type: string
-          maxLength: 2048
-          description: "Its Spaceweave resource name, as policies name it."
         id:
           maxLength: 60
           minLength: 1
@@ -115,10 +111,6 @@ components:
         - timezone
         - version
       properties:
-        srn:
-          type: string
-          maxLength: 2048
-          description: "Its Spaceweave resource name, as policies name it."
         id:
           maxLength: 60
           minLength: 1
@@ -169,10 +161,6 @@ components:
         - name
         - version
       properties:
-        srn:
-          type: string
-          maxLength: 2048
-          description: "Its Spaceweave resource name, as policies name it."
         id:
           maxLength: 60
           minLength: 1
@@ -208,10 +196,6 @@ components:
         - plans
         - version
       properties:
-        srn:
-          type: string
-          maxLength: 2048
-          description: "Its Spaceweave resource name, as policies name it."
         id:
           maxLength: 60
           minLength: 1

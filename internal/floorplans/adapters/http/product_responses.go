@@ -138,14 +138,6 @@ func (p productResponse) VisitGetSignInOptionsResponse(w http.ResponseWriter) er
 	return p.write(w)
 }
 
-func (p productResponse) VisitListActionsResponse(w http.ResponseWriter) error {
-	return p.write(w)
-}
-
-func (p productResponse) VisitSimulatePolicyResponse(w http.ResponseWriter) error {
-	return p.write(w)
-}
-
-func (p productResponse) VisitGetFloorplanPermissionsResponse(w http.ResponseWriter) error {
+func (p productResponse) VisitGetMyAccessResponse(w http.ResponseWriter) error {
 	return p.write(w)
 }

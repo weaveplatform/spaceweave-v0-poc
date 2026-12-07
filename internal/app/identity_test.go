@@ -265,7 +265,7 @@ func TestUnitIdentityThroughTheRouter(t *testing.T) {
 		Capabilities []struct{ ID, Description string }
 	}
 	r.expect(exchange{method: "GET", path: "/operator/v1/roles", token: admin}, 200, &roles)
-	if len(roles.Roles) != 3 || len(roles.Capabilities) != 8 || roles.Capabilities[0].Description == "" {
+	if len(roles.Roles) != 4 || len(roles.Capabilities) != 8 || roles.Capabilities[0].Description == "" {
 		t.Fatalf("roles %+v", roles)
 	}
 	var role struct {

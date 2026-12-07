@@ -441,19 +441,3 @@ a.adm-tile:hover, button.adm-tile:hover { border-color: var(--adm-selected-line)
 .adm-caps small { grid-column: 2; color: var(--muted); font-size: 12px; }
 .adm-secret-row { display: flex; gap: 8px; }
 .adm-secret { flex: 1; min-width: 0; height: 34px; padding: 0 10px; border-radius: var(--adm-radius); border: 1px solid var(--adm-border); background: var(--adm-fill); color: var(--ink); font: 12.5px var(--font-mono, ui-monospace, monospace); }
-
-/* Access management: policies, guardrails and the simulator. */
-.adm-srn { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
-.adm-srn code, .adm-mono { font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; word-break: break-all; }
-.adm-json { width: 100%; min-height: 320px; padding: 10px 12px; border-radius: var(--adm-radius); border: 1px solid var(--adm-border);
-  background: var(--adm-fill); color: inherit; font: 12.5px/1.5 var(--font-mono, ui-monospace, monospace); tab-size: 2; resize: vertical; }
-.adm-json[readonly] { min-height: 0; }
-pre.adm-json { margin: 0; white-space: pre-wrap; overflow: auto; max-height: 520px; }
-.adm-findings { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
-.adm-findings li { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
-.adm-findings code { font-size: 11px; }
-.adm-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
-.adm-sim { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-.adm-sim textarea { min-height: 96px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 12.5px; }
-.adm-reasons { margin: 0; padding-left: 16px; font-size: 12.5px; }
-details.adm-cedar summary { cursor: pointer; font-size: 12px; color: var(--muted); }

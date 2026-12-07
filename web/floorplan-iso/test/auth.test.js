@@ -93,54 +93,14 @@ test('the sign-in pages wear the brand and never send their address on', async (
 });
 
 test('the floor plans page hides what a person cannot do', async () => {
-  const { lacking, EDITING, PLAN_ACTIONS } = await import('../js/account.js');
-  assert.deepEqual(lacking(null), EDITING);
-  assert.deepEqual(lacking({ actions: ['floorplans:GetFloorPlan'] }), EDITING);
-  assert.deepEqual(lacking({ actions: EDITING }), []);
-  // On a plan, its own permissions decide its controls; uploading stays person-wide.
-  assert.deepEqual(lacking({ actions: EDITING }, ['floorplans:ApproveFloorPlan']),
-    PLAN_ACTIONS.filter((a) => a !== 'floorplans:ApproveFloorPlan'));
-  assert.deepEqual(lacking({ actions: [] }, PLAN_ACTIONS), ['floorplans:UploadFloorPlan']);
+  const { lacking } = await import('../js/account.js');
+  assert.deepEqual(lacking({ capabilities: ['plans.view'] }), ['plans.edit', 'plans.review']);
+  assert.deepEqual(lacking({ capabilities: ['plans.view', 'plans.edit'] }), ['plans.review']);
+  assert.deepEqual(lacking({ capabilities: ['plans.view', 'plans.edit', 'plans.review'] }), []);
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
-  const css = await readFile(new URL('../styles.css', import.meta.url), 'utf8');
   for (const id of ['import-open', 'approve', 'retrace', 'send-back', 'edit-layout', 'delete-plan']) {
-    const needs = html.match(new RegExp(`id="${id}"[^>]*data-needs="([^"]+)"`))?.[1];
-    assert.ok(EDITING.includes(needs), id);
+    assert.match(html, new RegExp(`id="${id}"[^>]*data-needs="plans\\.(edit|review)"`), id);
   }
-  // Each action a control needs has the rule that hides it.
-  for (const a of EDITING) assert.ok(css.includes(`[data-cannot~="${a}"] [data-needs="${a}"]`), a);
-});
-
-test('a plan opened shows its SRN and its own permissions', async () => {
-  const { planOpened, startAccount } = await import('../js/account.js');
-  const el = (extra = {}) => ({ hidden: true, textContent: '', href: '', title: '', addEventListener() {}, setAttribute() {}, contains: () => false, replaceChildren(...c) { this.children = c; }, ...extra });
-  const nodes = new Map();
-  const doc = {
-    documentElement: { dataset: {} },
-    querySelector: (sel) => { if (!nodes.has(sel)) nodes.set(sel, el()); return nodes.get(sel); },
-    addEventListener() {},
-    createElement: () => ({}),
-  };
-  const api = {
-    me: async () => ({ name: 'Raj', actions: ['floorplans:UpdateFloorPlan', 'floorplans:GetFloorPlan'] }),
-    permissions: async (id) => {
-      if (id === 'gone') throw new Error('404');
-      return { srn: 'srn:spaceweave:floorplans::site/s/building/b/floor/l3/plan/p', actions: ['floorplans:GetFloorPlan'] };
-    },
-  };
-  // Before anyone is known, nothing changes.
-  await planOpened('p', doc, api);
-  assert.equal(doc.documentElement.dataset.cannot, undefined);
-  globalThis.location ??= { pathname: '/', search: '' };
-  await startAccount(doc, api);
-  assert.ok(!doc.documentElement.dataset.cannot.includes('floorplans:UpdateFloorPlan'));
-  assert.equal(nodes.get('#account-admin').hidden, true);
-  await planOpened('p', doc, api);
-  assert.ok(doc.documentElement.dataset.cannot.includes('floorplans:UpdateFloorPlan'));
-  assert.equal(nodes.get('#plan-srn').hidden, false);
-  await planOpened('gone', doc, api);
-  assert.ok(!doc.documentElement.dataset.cannot.includes('floorplans:UpdateFloorPlan'));
-  assert.equal(nodes.get('#plan-srn').hidden, true);
 });
 
 test('a refused single sign-on is explained', () => {

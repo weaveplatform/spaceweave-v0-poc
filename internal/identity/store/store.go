@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/weaveplatform/spaceweave/internal/identity/api"
-	"github.com/weaveplatform/spaceweave/internal/kernel"
 	"github.com/weaveplatform/spaceweave/internal/platform/sqldb"
 )
 
@@ -131,7 +130,6 @@ func scanUser(row interface{ Scan(...any) error }) (UserRecord, error) {
 	u.LastSignInAt = fromMS(signedIn)
 	u.CreatedAt = time.UnixMilli(created).UTC()
 	u.Roles = []string{}
-	u.SRN = kernel.IdentitySRN(kernel.ResUser, u.ID)
 	return u, nil
 }
 
@@ -261,10 +259,17 @@ func (s *Store) RecordFailure(ctx context.Context, id string, until func(failure
 	})
 }
 
-// RolesOf is the ids of the roles a person holds, in id order.
+// A role a person holds everywhere is their relationship with the
+// organisation, by the role's id. Capabilities are relations too (an
+// application holds them directly), and contain a dot where role ids can't,
+// so the role queries leave them out.
+const orgRole = "object_type = 'organisation' AND object_id = 'default' AND subject_relation = '' " +
+	"AND relation NOT LIKE '%.%'"
+
+// RolesOf is the ids of the roles a person holds everywhere, in id order.
 func (s *Store) RolesOf(ctx context.Context, userID string) ([]string, error) {
-	rows, err := s.db.Query(ctx, "SELECT role_id FROM identity_role_assignments "+
-		"WHERE principal_type = 'user' AND principal_id = ? AND scope = 'org' ORDER BY role_id", userID)
+	rows, err := s.db.Query(ctx, "SELECT relation FROM identity_relationships WHERE "+orgRole+
+		" AND subject_type = 'user' AND subject_id = ? ORDER BY relation", userID)
 	if err != nil {
 		return nil, wrap("read roles", err)
 	}
@@ -280,21 +285,26 @@ func (s *Store) RolesOf(ctx context.Context, userID string) ([]string, error) {
 	return out, wrap("read roles", rows.Err())
 }
 
-// SetRoles replaces the roles a person holds.
+// SetRoles replaces the roles a person holds everywhere.
 func (s *Store) SetRoles(ctx context.Context, userID string, roles []string) error {
 	return s.Tx(ctx, func(ctx context.Context) error {
-		if _, err := s.db.Exec(ctx, "DELETE FROM identity_role_assignments "+
-			"WHERE principal_type = 'user' AND principal_id = ?", userID); err != nil {
+		if _, err := s.db.Exec(ctx, "DELETE FROM identity_relationships WHERE "+orgRole+
+			" AND subject_type = 'user' AND subject_id = ?", userID); err != nil {
 			return wrap("set roles", err)
 		}
 		for _, r := range roles {
-			if _, err := s.db.Exec(ctx, "INSERT INTO identity_role_assignments "+
-				"(principal_type, principal_id, role_id, scope, origin) VALUES ('user', ?, ?, 'org', ?)",
-				userID, r, originDirect); err != nil {
+			if err := s.insertRole(ctx, userID, r, originDirect); err != nil {
 				return wrap("set roles", err)
 			}
 		}
 		return nil
+	})
+}
+
+func (s *Store) insertRole(ctx context.Context, userID, role, origin string) error {
+	return s.WriteTuple(ctx, api.Tuple{
+		Object: api.OrganisationObject, Relation: role, Subject: api.TypeUser + ":" + userID,
+		Origin: origin, CreatedBy: origin,
 	})
 }
 
@@ -310,8 +320,8 @@ func (s *Store) SyncRoles(ctx context.Context, userID string, roles []string) (b
 		}
 		for role, origin := range held {
 			if origin == originIdP && !slices.Contains(roles, role) {
-				if _, err := s.db.Exec(ctx, "DELETE FROM identity_role_assignments WHERE principal_type = 'user' "+
-					"AND principal_id = ? AND role_id = ?", userID, role); err != nil {
+				if _, err := s.db.Exec(ctx, "DELETE FROM identity_relationships WHERE "+orgRole+
+					" AND subject_type = 'user' AND subject_id = ? AND relation = ?", userID, role); err != nil {
 					return wrap("sync roles", err)
 				}
 				changed = true
@@ -321,9 +331,7 @@ func (s *Store) SyncRoles(ctx context.Context, userID string, roles []string) (b
 			if _, ok := held[role]; ok {
 				continue
 			}
-			if _, err := s.db.Exec(ctx, "INSERT INTO identity_role_assignments "+
-				"(principal_type, principal_id, role_id, scope, origin) VALUES ('user', ?, ?, 'org', ?)",
-				userID, role, originIdP); err != nil {
+			if err := s.insertRole(ctx, userID, role, originIdP); err != nil {
 				return wrap("sync roles", err)
 			}
 			changed = true
@@ -335,13 +343,13 @@ func (s *Store) SyncRoles(ctx context.Context, userID string, roles []string) (b
 
 // Role origins: given by an administrator, or by a provider's groups.
 const (
-	originDirect = "direct"
-	originIdP    = "idp"
+	originDirect = api.OriginDirect
+	originIdP    = api.OriginIdP
 )
 
 func (s *Store) assignments(ctx context.Context, userID string) (map[string]string, error) {
-	rows, err := s.db.Query(ctx, "SELECT role_id, origin FROM identity_role_assignments "+
-		"WHERE principal_type = 'user' AND principal_id = ?", userID)
+	rows, err := s.db.Query(ctx, "SELECT relation, origin FROM identity_relationships WHERE "+orgRole+
+		" AND subject_type = 'user' AND subject_id = ?", userID)
 	if err != nil {
 		return nil, wrap("read roles", err)
 	}
@@ -357,13 +365,32 @@ func (s *Store) assignments(ctx context.Context, userID string) (map[string]stri
 	return out, wrap("read roles", rows.Err())
 }
 
-// HoldersOf counts the active people holding a role.
+// HoldersOf counts the active people holding a role everywhere, directly.
 func (s *Store) HoldersOf(ctx context.Context, roleID string) (int, error) {
 	var n int
-	err := s.db.QueryRow(ctx, "SELECT count(*) FROM identity_role_assignments a "+
-		"JOIN identity_users u ON a.principal_type = 'user' AND u.id = a.principal_id "+
-		"WHERE a.role_id = ? AND u.status = ?", roleID, api.StatusActive).Scan(&n)
+	err := s.db.QueryRow(ctx, "SELECT count(*) FROM identity_relationships a "+
+		"JOIN identity_users u ON a.subject_type = 'user' AND u.id = a.subject_id "+
+		"WHERE a.object_type = 'organisation' AND a.object_id = 'default' AND a.subject_relation = '' "+
+		"AND a.relation = ? AND u.status = ?", roleID, api.StatusActive).Scan(&n)
 	return n, wrap("count holders", err)
+}
+
+// ActiveUsers is the ids of everyone who can sign in now.
+func (s *Store) ActiveUsers(ctx context.Context) ([]string, error) {
+	rows, err := s.db.Query(ctx, "SELECT id FROM identity_users WHERE status = ? ORDER BY id", api.StatusActive)
+	if err != nil {
+		return nil, wrap("list people", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, wrap("list people", err)
+		}
+		out = append(out, id)
+	}
+	return out, wrap("list people", rows.Err())
 }
 
 // Roles is the custom roles, by name.
@@ -381,7 +408,6 @@ func (s *Store) Roles(ctx context.Context) ([]api.Role, error) {
 			return nil, wrap("list roles", err)
 		}
 		r.Capabilities = parseCaps(cs)
-		r.SRN = kernel.IdentitySRN(kernel.ResGroup, r.ID)
 		out = append(out, r)
 	}
 	return out, wrap("list roles", rows.Err())
@@ -410,7 +436,7 @@ func (s *Store) DeleteRole(ctx context.Context, id string, basedOn int) error {
 		if err := s.versioned(res, err, "delete role"); err != nil {
 			return err
 		}
-		_, err = s.db.Exec(ctx, "DELETE FROM identity_role_assignments WHERE role_id = ?", id)
+		_, err = s.db.Exec(ctx, "DELETE FROM identity_relationships WHERE relation = ?", id)
 		return wrap("delete role", err)
 	})
 }
@@ -496,7 +522,6 @@ func scanToken(row interface{ Scan(...any) error }) (TokenRecord, error) {
 	}
 	t.CreatedAt = time.UnixMilli(created).UTC()
 	t.ExpiresAt, t.LastUsedAt = fromMS(expires), fromMS(used)
-	t.SRN = kernel.IdentitySRN(kernel.ResToken, t.ID)
 	return t, err //nolint:wrapcheck // wrapped by the caller
 }
 

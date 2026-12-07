@@ -13,8 +13,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	idapi "github.com/weaveplatform/spaceweave/internal/identity/api"
-	"github.com/weaveplatform/spaceweave/internal/identity/policy"
-	"github.com/weaveplatform/spaceweave/internal/kernel"
 )
 
 func testRoutes(paths ...string) http.Handler {
@@ -44,23 +42,15 @@ func (p people) Token(_ context.Context, secret string) (idapi.Principal, error)
 }
 
 func (p people) Anonymous(context.Context) (idapi.Principal, error) {
-	pr := idapi.Principal{Kind: idapi.KindAnonymous, Via: idapi.ViaAnonymous}
+	pr := idapi.Principal{Kind: idapi.KindAnonymous, Via: idapi.ViaAnonymous, Capabilities: []idapi.Capability{}}
 	if p.anonymous {
-		return holding(pr, idapi.PlansView), nil
+		pr.Capabilities = []idapi.Capability{idapi.PlansView}
 	}
-	return holding(pr), nil
-}
-
-// holding is p with an identity policy allowing caps' actions everywhere.
-func holding(p idapi.Principal, caps ...idapi.Capability) idapi.Principal {
-	p.Policies = []kernel.Policy{{Name: "Capabilities", Kind: kernel.KindIdentity, Document: kernel.CapabilityDocument(caps)}}
-	p.Actions = policy.Coarse(p.Policies)
-	p.Capabilities = policy.CapabilitiesOf(p.Actions)
-	return p
+	return pr, nil
 }
 
 func who(caps ...idapi.Capability) idapi.Principal {
-	return holding(idapi.Principal{ID: "u", Kind: idapi.KindUser, Via: idapi.ViaToken}, caps...)
+	return idapi.Principal{ID: "u", Kind: idapi.KindUser, Via: idapi.ViaToken, Capabilities: caps}
 }
 
 func site(t *testing.T) (string, string) {

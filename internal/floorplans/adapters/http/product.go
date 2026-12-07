@@ -18,7 +18,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/autotrace/profile"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/convert"
-	"github.com/weaveplatform/spaceweave/internal/kernel"
+	idapi "github.com/weaveplatform/spaceweave/internal/identity/api"
 	transport "github.com/weaveplatform/spaceweave/internal/platform/gen/api"
 )
 
@@ -205,18 +205,14 @@ func (p productServer) ListFloorplans(
 	if err != nil {
 		return p.failure(err), nil
 	}
+	// Filtered before paging, so a page is never short of plans the
+	// person may see while more remain.
+	if entries, err = p.server.visible(ctx, entries); err != nil {
+		return p.refusal(err), nil
+	}
 	entries = slices.Clone(entries)
 	slices.SortFunc(entries, func(a, b api.Entry) int { return strings.Compare(a.ID, b.ID) })
-	tree, err := p.placeTree(ctx)
-	if err != nil {
-		return p.failure(err), nil
-	}
-	if entries, err = kernel.Filter(ctx, kernel.ListFloorPlans, entries, func(t kernel.PlaceTree, e api.Entry) kernel.SRN {
-		return t.PlanSRN(e.ID)
-	}); err != nil {
-		return p.failure(err), nil
-	}
-	plans := make([]planOut, 0, limit)
+	plans := make([]api.Entry, 0, limit)
 	next := ""
 	for _, e := range entries {
 		if e.ID <= lastID {
@@ -226,11 +222,11 @@ func (p productServer) ListFloorplans(
 			next = base64.RawURLEncoding.EncodeToString([]byte(plans[len(plans)-1].ID))
 			break
 		}
-		plans = append(plans, planOut{productEntry(e), tree.PlanSRN(e.ID)})
+		plans = append(plans, productEntry(e))
 	}
 	return productJSON(http.StatusOK, struct {
-		Plans      []planOut `json:"plans"`
-		NextCursor string    `json:"nextCursor,omitempty"`
+		Plans      []api.Entry `json:"plans"`
+		NextCursor string      `json:"nextCursor,omitempty"`
 	}{plans, next}), nil
 }
 
@@ -238,44 +234,20 @@ func (p productServer) GetFloorplan(
 	ctx context.Context,
 	request transport.GetFloorplanRequestObject,
 ) (transport.GetFloorplanResponseObject, error) {
-	e, err := p.server.Store.Get(request.Id)
+	e, err := p.server.plan(ctx, idapi.PlansView, request.Id)
 	if err != nil {
-		return p.failure(err), nil
+		return p.refusal(err), nil
 	}
-	tree, err := p.placeTree(ctx)
-	if err != nil {
-		return p.failure(err), nil
-	}
-	return productJSON(http.StatusOK, planOut{productEntry(e), tree.PlanSRN(e.ID)}), nil
-}
-
-// planOut is a plan as the API sends it: with its SRN, which says where
-// it is in the place tree.
-type planOut struct {
-	api.Entry
-	SRN kernel.SRN `json:"srn,omitempty"`
-}
-
-// placeTree is the place tree plans' SRNs are made from: the request's
-// authorizer's, or the workplace's, or none.
-func (p productServer) placeTree(ctx context.Context) (kernel.PlaceTree, error) {
-	if az, ok := kernel.AuthorizerFrom(ctx); ok {
-		return az.Places(ctx) //nolint:wrapcheck // failure names it
-	}
-	if p.server.Workplace == nil {
-		return kernel.PlaceTree{}, nil
-	}
-	places, err := p.server.Workplace.Places(ctx)
-	return places.Kernel(), err //nolint:wrapcheck // failure names it
+	return productJSON(http.StatusOK, productEntry(e)), nil
 }
 
 func (p productServer) GetFloorplanProcessing(
-	_ context.Context,
+	ctx context.Context,
 	request transport.GetFloorplanProcessingRequestObject,
 ) (transport.GetFloorplanProcessingResponseObject, error) {
-	e, err := p.server.Store.Get(request.Id)
+	e, err := p.server.plan(ctx, idapi.PlansView, request.Id)
 	if err != nil {
-		return p.failure(err), nil
+		return p.refusal(err), nil
 	}
 	e = productEntry(e)
 	return productJSON(http.StatusOK, struct {
@@ -289,6 +261,7 @@ func (p productServer) GetFloorplanProcessing(
 }
 
 func (p productServer) review(
+	ctx context.Context,
 	id string,
 	action api.Action,
 	body *transport.ReviewRequest,
@@ -296,6 +269,9 @@ func (p productServer) review(
 	note := ""
 	if body != nil && body.Note != nil {
 		note = strings.TrimSpace(*body.Note)
+	}
+	if _, err := p.server.plan(ctx, reviewCapability(action), id); err != nil {
+		return p.refusal(err)
 	}
 	was, e, err := p.server.Store.Review(id, action, note)
 	if err != nil {
@@ -306,31 +282,31 @@ func (p productServer) review(
 }
 
 func (p productServer) ApproveFloorplan(
-	_ context.Context,
+	ctx context.Context,
 	request transport.ApproveFloorplanRequestObject,
 ) (transport.ApproveFloorplanResponseObject, error) {
-	return p.review(request.Id, api.Approve, request.Body), nil
+	return p.review(ctx, request.Id, api.Approve, request.Body), nil
 }
 
 func (p productServer) RejectFloorplan(
-	_ context.Context,
+	ctx context.Context,
 	request transport.RejectFloorplanRequestObject,
 ) (transport.RejectFloorplanResponseObject, error) {
-	return p.review(request.Id, api.Reject, request.Body), nil
+	return p.review(ctx, request.Id, api.Reject, request.Body), nil
 }
 
 func (p productServer) RetraceFloorplan(
-	_ context.Context,
+	ctx context.Context,
 	request transport.RetraceFloorplanRequestObject,
 ) (transport.RetraceFloorplanResponseObject, error) {
-	return p.review(request.Id, api.Retrace, request.Body), nil
+	return p.review(ctx, request.Id, api.Retrace, request.Body), nil
 }
 
 func (p productServer) RetryFloorplan(
-	_ context.Context,
+	ctx context.Context,
 	request transport.RetryFloorplanRequestObject,
 ) (transport.RetryFloorplanResponseObject, error) {
-	return p.review(request.Id, api.Retry, request.Body), nil
+	return p.review(ctx, request.Id, api.Retry, request.Body), nil
 }
 
 func (p productServer) GetInfo(

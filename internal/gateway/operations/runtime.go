@@ -34,8 +34,13 @@ type Server struct {
 	// Identity is people, roles, tokens and sign-in settings; those routes
 	// answer 404 without it.
 	Identity idapi.Admin
-	// Access is policy administration; its routes answer 404 without it.
-	Access idapi.IAM
+	// Access is the relationships administrators read and change; those
+	// routes answer 404 without it.
+	Access idapi.AccessAdmin
+	// Authorizer decides each place change on the place itself, and is
+	// told when the places move; without it the route's gate is the only
+	// check.
+	Authorizer idapi.Authorizer
 }
 
 var _ operator.StrictServerInterface = (*Server)(nil)

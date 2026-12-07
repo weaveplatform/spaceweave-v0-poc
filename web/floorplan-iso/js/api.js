@@ -51,11 +51,6 @@ export function createApi(fetchImpl = globalThis.fetch, { onSignedOut } = {}) {
     createMyToken: (input) => call('me/tokens', json(input)),
     revokeMyToken: (id) => call(`me/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     info: () => call('info'),
-    // Policies: the action catalogue, what the caller may do to one plan,
-    // and the simulator.
-    actions: () => call('actions'),
-    permissions: id => call(`${floorplanPath(id)}/permissions`),
-    simulate: (input) => call('policy-simulator', json(input)),
     list({ limit = 200, cursor } = {}) {
       const query = new URLSearchParams({ limit: String(limit) });
       if (cursor) query.set('cursor', cursor);

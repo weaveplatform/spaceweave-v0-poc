@@ -14,13 +14,17 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/kernel"
 )
 
-func user(id string) kernel.SRN  { return kernel.IdentitySRN(kernel.ResUser, id) }
-func group(id string) kernel.SRN { return kernel.IdentitySRN(kernel.ResGroup, id) }
-func token(id string) kernel.SRN { return kernel.IdentitySRN(kernel.ResToken, id) }
+func admin(ctx context.Context) (api.Principal, error) {
+	if err := api.Require(ctx, api.IdentityManage); err != nil {
+		return api.Principal{}, err //nolint:wrapcheck // the api's own sentinel
+	}
+	p, _ := api.PrincipalFrom(ctx)
+	return p, nil
+}
 
 // Users is a page of people.
 func (m *Module) Users(ctx context.Context, q api.UserQuery) (api.UserPage, error) {
-	if _, err := m.must(ctx, kernel.ListUsers, user("*")); err != nil {
+	if _, err := admin(ctx); err != nil {
 		return api.UserPage{}, err
 	}
 	q.Count = kernel.Clamp(q.Count, 50, 200)
@@ -34,7 +38,7 @@ func (m *Module) Users(ctx context.Context, q api.UserQuery) (api.UserPage, erro
 
 // User is one person.
 func (m *Module) User(ctx context.Context, id string) (api.User, error) {
-	if _, err := m.must(ctx, kernel.GetUser, user(id)); err != nil {
+	if _, err := admin(ctx); err != nil {
 		return api.User{}, err
 	}
 	u, err := m.st.UserByID(ctx, id)
@@ -43,7 +47,7 @@ func (m *Module) User(ctx context.Context, id string) (api.User, error) {
 
 // Invite adds a person who chooses their password with the returned code.
 func (m *Module) Invite(ctx context.Context, in api.UserInput) (api.User, api.Code, error) {
-	p, err := m.must(ctx, kernel.CreateUser, user("*"))
+	p, err := admin(ctx)
 	if err != nil {
 		return api.User{}, api.Code{}, err
 	}
@@ -107,7 +111,7 @@ func (m *Module) code(ctx context.Context, purpose, userID string) (api.Code, er
 
 // UpdateUser changes a person's name, status or roles.
 func (m *Module) UpdateUser(ctx context.Context, id string, basedOn int, in api.UserUpdate) (api.User, error) {
-	p, err := m.must(ctx, kernel.UpdateUser, user(id))
+	p, err := admin(ctx)
 	if err != nil {
 		return api.User{}, err
 	}
@@ -210,7 +214,7 @@ func (m *Module) keepAnAdministrator(ctx context.Context, was, now store.UserRec
 // ResetPassword returns a code the person chooses a new password with, and
 // ends their sessions so whoever knew the old one is signed out.
 func (m *Module) ResetPassword(ctx context.Context, id string) (api.Code, error) {
-	p, err := m.must(ctx, kernel.ResetUserPassword, user(id))
+	p, err := admin(ctx)
 	if err != nil {
 		return api.Code{}, err
 	}
@@ -274,7 +278,7 @@ func (m *Module) Recover(ctx context.Context, email string) (api.Code, error) {
 
 // Roles is the built-in roles, then the custom ones by name.
 func (m *Module) Roles(ctx context.Context) ([]api.Role, error) {
-	if _, err := m.must(ctx, kernel.ListGroups, group("*")); err != nil {
+	if _, err := admin(ctx); err != nil {
 		return nil, err
 	}
 	return m.roles(ctx)
@@ -299,7 +303,7 @@ func (m *Module) customRole(ctx context.Context, id string) (api.Role, []api.Rol
 
 // CreateRole adds a custom role.
 func (m *Module) CreateRole(ctx context.Context, in api.RoleInput) (api.Role, error) {
-	p, err := m.must(ctx, kernel.CreateGroup, group("*"))
+	p, err := admin(ctx)
 	if err != nil {
 		return api.Role{}, err
 	}
@@ -334,7 +338,7 @@ func capList(cs []api.Capability) string {
 
 // UpdateRole changes a custom role.
 func (m *Module) UpdateRole(ctx context.Context, id string, basedOn int, in api.RoleInput) (api.Role, error) {
-	p, err := m.must(ctx, kernel.UpdateGroup, group(id))
+	p, err := admin(ctx)
 	if err != nil {
 		return api.Role{}, err
 	}
@@ -358,7 +362,7 @@ func (m *Module) UpdateRole(ctx context.Context, id string, basedOn int, in api.
 
 // DeleteRole removes a custom role from everyone who held it.
 func (m *Module) DeleteRole(ctx context.Context, id string, basedOn int) error {
-	p, err := m.must(ctx, kernel.DeleteGroup, group(id))
+	p, err := admin(ctx)
 	if err != nil {
 		return err
 	}
@@ -379,18 +383,13 @@ func (m *Module) DeleteRole(ctx context.Context, id string, basedOn int) error {
 		if err := m.st.DeleteRole(ctx, id, basedOn); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		// Its policies go with it: a dead attachment would keep its policy
-		// from being deleted, and come back to a later group of the same id.
-		if err := m.st.ForgetPrincipal(ctx, api.PrincipalRef{Type: api.PrincipalGroup, ID: id}); err != nil {
-			return err //nolint:wrapcheck // the store names it
-		}
 		return m.audit(ctx, p.Actor(), "role.delete", "role:"+id, "")
 	})
 }
 
 // Settings are the sign-in rules.
 func (m *Module) Settings(ctx context.Context) (api.Settings, error) {
-	if _, err := m.must(ctx, kernel.GetAccessSettings, kernel.SettingsSRN); err != nil {
+	if _, err := admin(ctx); err != nil {
 		return api.Settings{}, err
 	}
 	return m.settings(ctx)
@@ -398,7 +397,7 @@ func (m *Module) Settings(ctx context.Context) (api.Settings, error) {
 
 // UpdateSettings changes the sign-in rules.
 func (m *Module) UpdateSettings(ctx context.Context, basedOn int, in api.Settings) (api.Settings, error) {
-	p, err := m.must(ctx, kernel.UpdateAccessSettings, kernel.SettingsSRN)
+	p, err := admin(ctx)
 	if err != nil {
 		return api.Settings{}, err
 	}
@@ -422,6 +421,9 @@ func (m *Module) UpdateSettings(ctx context.Context, basedOn int, in api.Setting
 		if err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
+		if err := m.anyoneViews(ctx, in.AnonymousViewing); err != nil {
+			return err
+		}
 		in.Version = v
 		return m.audit(ctx, p.Actor(), "settings.update", "settings",
 			fmt.Sprintf("anonymous viewing %v; password sign-in %v; sessions %s idle, %s in all",
@@ -430,9 +432,26 @@ func (m *Module) UpdateSettings(ctx context.Context, basedOn int, in api.Setting
 	return in, err //nolint:wrapcheck // from the transaction's steps
 }
 
+// anyoneViews keeps the relationship that is anonymous viewing in step with
+// the setting, in the setting's transaction.
+func (m *Module) anyoneViews(ctx context.Context, on bool) error {
+	t := api.Tuple{
+		Object: api.OrganisationObject, Relation: string(api.PlansView), Subject: api.Anyone,
+		Origin: api.OriginSettings, CreatedBy: actor(ctx), CreatedAt: m.clock(),
+	}
+	err := m.st.DeleteTuple(ctx, t)
+	if on {
+		err = m.st.WriteTuple(ctx, t)
+	}
+	if errors.Is(err, api.ErrNotFound) {
+		return nil
+	}
+	return err //nolint:wrapcheck // the store names it
+}
+
 // ApplicationTokens lists the application tokens.
 func (m *Module) ApplicationTokens(ctx context.Context) ([]api.Token, error) {
-	if _, err := m.must(ctx, kernel.ListAppTokens, token("*")); err != nil {
+	if _, err := admin(ctx); err != nil {
 		return nil, err
 	}
 	return m.st.Tokens(ctx, api.TokenApplication, "") //nolint:wrapcheck // the store names it
@@ -441,7 +460,7 @@ func (m *Module) ApplicationTokens(ctx context.Context) ([]api.Token, error) {
 // CreateApplicationToken issues a token that acts as itself, with the
 // capabilities given.
 func (m *Module) CreateApplicationToken(ctx context.Context, in api.TokenInput) (api.Issued, error) {
-	if _, err := m.must(ctx, kernel.CreateAppToken, token("*")); err != nil {
+	if _, err := admin(ctx); err != nil {
 		return api.Issued{}, err
 	}
 	return m.issue(ctx, api.TokenApplication, "", in)
@@ -450,7 +469,7 @@ func (m *Module) CreateApplicationToken(ctx context.Context, in api.TokenInput) 
 // RevokeApplicationToken revokes an application token; it stops working at
 // once.
 func (m *Module) RevokeApplicationToken(ctx context.Context, id string) error {
-	p, err := m.must(ctx, kernel.RevokeAppToken, token(id))
+	p, err := admin(ctx)
 	if err != nil {
 		return err
 	}
@@ -458,7 +477,7 @@ func (m *Module) RevokeApplicationToken(ctx context.Context, id string) error {
 		if err := m.st.DeleteToken(ctx, id, api.TokenApplication, ""); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		if err := m.st.ForgetPrincipal(ctx, api.PrincipalRef{Type: api.PrincipalToken, ID: id}); err != nil {
+		if err := m.st.DeleteObject(ctx, api.TypeApplication+":"+id); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
 		return m.audit(ctx, p.Actor(), "token.revoke", "token:"+id, "")
@@ -467,7 +486,7 @@ func (m *Module) RevokeApplicationToken(ctx context.Context, id string) error {
 
 // Audit is the latest changes to identity.
 func (m *Module) Audit(ctx context.Context, limit int) ([]api.AuditEntry, error) {
-	if _, err := m.must(ctx, kernel.GetAuditLog, kernel.SettingsSRN); err != nil {
+	if _, err := admin(ctx); err != nil {
 		return nil, err
 	}
 	return m.st.AuditTrail(ctx, kernel.Clamp(limit, 100, 500)) //nolint:wrapcheck // the store names it

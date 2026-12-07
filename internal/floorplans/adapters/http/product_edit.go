@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
+	idapi "github.com/weaveplatform/spaceweave/internal/identity/api"
 	transport "github.com/weaveplatform/spaceweave/internal/platform/gen/api"
 )
 
@@ -26,6 +27,9 @@ func (p productServer) SaveFloorplanEdit(
 	if p.server.Edits == nil {
 		return productProblem(http.StatusNotFound, "Resource not found."), nil
 	}
+	if _, err := p.server.plan(ctx, idapi.PlansEdit, request.Id); err != nil {
+		return p.refusal(err), nil
+	}
 	e, err := p.server.Edits.SaveEdit(ctx, request.Id, request.Body.BasedOn, editItems(request.Body.Furniture))
 	if err != nil {
 		return p.editFailure(err), nil
@@ -40,6 +44,10 @@ func (p productServer) PublishFloorplanEdit(
 	if p.server.Edits == nil {
 		return productProblem(http.StatusNotFound, "Resource not found."), nil
 	}
+	// Publishing a layout approves the plan, so it is review, not editing.
+	if _, err := p.server.plan(ctx, idapi.PlansReview, request.Id); err != nil {
+		return p.refusal(err), nil
+	}
 	was, e, err := p.server.Edits.PublishEdit(ctx, request.Id, request.Body.BasedOn, editItems(request.Body.Furniture))
 	if err != nil {
 		return p.editFailure(err), nil
@@ -48,11 +56,14 @@ func (p productServer) PublishFloorplanEdit(
 }
 
 func (p productServer) DiscardFloorplanEdit(
-	_ context.Context,
+	ctx context.Context,
 	request transport.DiscardFloorplanEditRequestObject,
 ) (transport.DiscardFloorplanEditResponseObject, error) {
 	if p.server.Edits == nil {
 		return productProblem(http.StatusNotFound, "Resource not found."), nil
+	}
+	if _, err := p.server.plan(ctx, idapi.PlansEdit, request.Id); err != nil {
+		return p.refusal(err), nil
 	}
 	e, err := p.server.Edits.DiscardEdit(request.Id)
 	if err != nil {

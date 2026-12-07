@@ -1,4 +1,4 @@
-# Sign-in, users and tokens
+# Sign-in, roles and tokens
 
 ## The first administrator
 
@@ -15,36 +15,27 @@ With Docker Compose:
 docker compose exec spaceweave cat web/floorplan-iso/generated/.setup-code
 ```
 
-## Users, groups and policies
+## People, roles and capabilities
 
-What anyone may do is decided by policies; the whole model, with how a
-request is decided and the policy grammar, is in
-[access/README.md](access/README.md). In short:
+Each person has roles, and each role grants capabilities:
 
-- Every request is an **action** (`floorplans:ApproveFloorPlan`) on a
-  **resource** named by its SRN
-  (`srn:spaceweave:floorplans::site/<id>/building/<id>/floor/<id>/plan/<id>`).
-  The actions reference on the admin page, and `GET /api/v1/actions`, list
-  them all.
-- **Users**, **user groups** and **application tokens** hold policies:
-  Spaceweave managed policies (`AdministratorAccess`, `ReadOnlyAccess`,
-  `FloorPlansFullAccess` and others), customer managed policies with up to
-  five versions, and inline policies. Users and tokens can also have a
-  **permissions boundary**.
-- **Guardrails** set the limits of what anyone may do at the organisation or
-  a site.
-- Everything is denied unless a policy allows it; an explicit deny always
-  wins.
+| Capability | Allows |
+|---|---|
+| `plans.view` | seeing approved floor plans and the places they are on |
+| `plans.edit` | uploading, laying out, retracing and deleting plans |
+| `plans.review` | approving plans or sending them back |
+| `places.manage` | the organisation, its sites, buildings and floors |
+| `branding.manage` | the brand |
+| `identity.manage` | people, roles, single sign-on, sign-in settings and application tokens |
+| `system.view` | runtime diagnostics |
+| `tokens.own` | personal tokens for tools |
 
-The built-in groups have managed policies attached that can't be detached:
-Administrator has `AdministratorAccess`, Editor has `FloorPlansFullAccess` and
-`PersonalTokensAccess`, and Viewer has `ViewOnlyAccess`. A group's or a
-token's ticked capabilities (`plans.view`, `places.manage` and the rest) are a
-shorthand for an inline policy named `Capabilities`. Someone a request isn't
-allowed for is answered 403; someone not signed in, 401, or a browser is sent
-to `/login.html`.
+Administrator has every capability, Editor has view, edit, review and personal
+tokens, and Viewer has view. Administrators can add roles of their own.
+Someone without a capability is answered 403; someone not signed in, 401, or
+a browser is sent to `/login.html`.
 
-Administrators invite people on the admin page (**Access management**, then **Users**)
+Administrators invite people on the admin page (**Access**, then **People**)
 or with `spaceweavectl users invite --email … --name … --role editor`. Either
 gives a code the person chooses a password with at `/accept.html`; the admin
 page also gives a link that fills it in. A
@@ -177,10 +168,9 @@ while passwords are off.
 ## Tokens
 
 - **Personal tokens** (`swp_…`) act as their owner, with the owner's current
-  policies; they stop working if the owner is disabled.
-- **Application tokens** (`swa_…`) act as themselves, with the policies and
-  permissions boundary an administrator gave them, for integrations that no
-  person owns.
+  roles; they stop working if the owner is disabled.
+- **Application tokens** (`swa_…`) act as themselves, with the capabilities an
+  administrator chose, for integrations that no person owns.
 
 A token's secret is shown once, when it is made. Only its digest is stored.
 

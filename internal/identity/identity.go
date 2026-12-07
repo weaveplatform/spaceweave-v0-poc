@@ -12,14 +12,14 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
+	cedar "github.com/cedar-policy/cedar-go"
+
 	"github.com/weaveplatform/spaceweave/internal/identity/api"
+	"github.com/weaveplatform/spaceweave/internal/identity/authz"
 	"github.com/weaveplatform/spaceweave/internal/identity/core"
-	"github.com/weaveplatform/spaceweave/internal/identity/policy"
 	"github.com/weaveplatform/spaceweave/internal/identity/store"
-	"github.com/weaveplatform/spaceweave/internal/kernel"
 )
 
 // Hasher hashes and checks passwords.
@@ -55,16 +55,14 @@ type Module struct {
 	now    func() time.Time
 	random io.Reader
 	log    *slog.Logger
-	places PlaceSource
-
-	accessMu sync.Mutex
-	accessed map[string]time.Time
+	// policies are compiled once: they are fixed text, and only the
+	// relationships they read change.
+	policies *cedar.PolicySet
 }
 
 var (
 	_ api.Service = (*Module)(nil)
 	_ api.Admin   = (*Module)(nil)
-	_ api.IAM     = (*Module)(nil)
 )
 
 // New builds the module; it does no I/O.
@@ -75,9 +73,13 @@ func New(d Deps) (*Module, error) {
 	if d.Store == nil || d.Hasher == nil {
 		return nil, ErrDeps
 	}
+	policies, err := authz.Policies()
+	if err != nil {
+		return nil, err //nolint:wrapcheck // names the policy text
+	}
 	m := &Module{
 		st: d.Store, hasher: d.Hasher, oidc: d.OIDC, dir: d.Directory, now: d.Now, random: d.Random, log: d.Log,
-		accessed: map[string]time.Time{},
+		policies: policies,
 	}
 	if m.now == nil {
 		m.now = time.Now
@@ -127,19 +129,13 @@ func (m *Module) roles(ctx context.Context) ([]api.Role, error) {
 	return append(core.BuiltInRoles(), custom...), nil
 }
 
-// principal is what an active person may do now: the policies of their
-// own and of their groups, read on every request so a change applies at
-// once.
+// principal is what an active person may do now: what their relationships
+// reach, on the organisation and anywhere.
 func (m *Module) principal(ctx context.Context, u store.UserRecord, via api.Via) (api.Principal, error) {
-	groups, err := m.st.RolesOf(ctx, u.ID)
-	if err != nil {
-		return api.Principal{}, err //nolint:wrapcheck // the store names it
-	}
-	ps, err := m.heldPolicies(ctx, api.PrincipalRef{Type: api.PrincipalUser, ID: u.ID}, groups, nil)
-	if err != nil {
-		return api.Principal{}, err
-	}
-	return withPolicies(api.Principal{ID: u.ID, Kind: api.KindUser, Name: u.Name, Email: u.Email, Via: via}, ps, groups), nil
+	p := api.Principal{ID: u.ID, Kind: api.KindUser, Name: u.Name, Email: u.Email, Via: via}
+	var err error
+	p.Capabilities, p.Somewhere, err = m.holdings(ctx, subjectOf(p))
+	return p, err
 }
 
 func (m *Module) audit(ctx context.Context, actor, action, target, detail string) error {
@@ -214,11 +210,10 @@ func (m *Module) Token(ctx context.Context, secret string) (api.Principal, error
 			return p, err
 		}
 	} else {
-		ps, err := m.heldPolicies(ctx, api.PrincipalRef{Type: api.PrincipalToken, ID: t.ID}, nil, t.Capabilities)
-		if err != nil {
+		p = api.Principal{ID: t.ID, Kind: api.KindApplication, Name: t.Name, Via: api.ViaToken}
+		if p.Capabilities, p.Somewhere, err = m.holdings(ctx, subjectOf(p)); err != nil {
 			return api.Principal{}, err
 		}
-		p = withPolicies(api.Principal{ID: t.ID, Kind: api.KindApplication, Name: t.Name, Via: api.ViaToken}, ps, []string{})
 	}
 	p.TokenID = t.ID
 	if t.LastUsedAt == nil || now.Sub(*t.LastUsedAt) >= core.TouchEvery {
@@ -231,16 +226,12 @@ func (m *Module) Token(ctx context.Context, secret string) (api.Principal, error
 
 // Anonymous is the principal of a request without credentials.
 func (m *Module) Anonymous(ctx context.Context) (api.Principal, error) {
-	set, err := m.settings(ctx)
-	if err != nil {
-		return api.Principal{}, err
-	}
-	ps := []kernel.Policy{}
-	if set.AnonymousViewing {
-		view, _ := policy.ManagedNamed("ViewOnlyAccess")
-		ps = append(ps, view.Policy(kernel.KindIdentity, "setting"))
-	}
-	return withPolicies(api.Principal{Kind: api.KindAnonymous, Via: api.ViaAnonymous}, ps, []string{}), nil
+	// Anonymous viewing is the relationship organisation#plans.view@anonymous:*,
+	// which the settings write.
+	p := api.Principal{Kind: api.KindAnonymous, Via: api.ViaAnonymous}
+	var err error
+	p.Capabilities, p.Somewhere, err = m.holdings(ctx, api.Anyone)
+	return p, err
 }
 
 // SetupNeeded reports whether nobody has an account yet.
@@ -485,17 +476,20 @@ func (m *Module) Me(ctx context.Context) (api.Principal, []string, error) {
 	return p, roles, err //nolint:wrapcheck // the store names it
 }
 
-func (m *Module) person(ctx context.Context, action kernel.Action) (api.Principal, error) {
-	p, ok := api.PrincipalFrom(ctx)
-	if ok && p.Kind == api.KindApplication {
+func (m *Module) person(ctx context.Context) (api.Principal, error) {
+	if err := api.Require(ctx, api.TokensOwn); err != nil {
+		return api.Principal{}, err //nolint:wrapcheck // the api's own sentinel
+	}
+	p, _ := api.PrincipalFrom(ctx)
+	if p.Kind != api.KindUser {
 		return p, fmt.Errorf("%w: only people have personal tokens", api.ErrForbidden)
 	}
-	return m.must(ctx, action, kernel.IdentitySRN(kernel.ResUser, p.ID))
+	return p, nil
 }
 
 // MyTokens is the signed-in person's tokens.
 func (m *Module) MyTokens(ctx context.Context) ([]api.Token, error) {
-	p, err := m.person(ctx, kernel.ListPersonalTokens)
+	p, err := m.person(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -504,7 +498,7 @@ func (m *Module) MyTokens(ctx context.Context) ([]api.Token, error) {
 
 // CreateMyToken issues a personal token.
 func (m *Module) CreateMyToken(ctx context.Context, in api.TokenInput) (api.Issued, error) {
-	p, err := m.person(ctx, kernel.CreatePersonalToken)
+	p, err := m.person(ctx)
 	if err != nil {
 		return api.Issued{}, err
 	}
@@ -513,7 +507,7 @@ func (m *Module) CreateMyToken(ctx context.Context, in api.TokenInput) (api.Issu
 
 // RevokeMyToken revokes one of the signed-in person's tokens.
 func (m *Module) RevokeMyToken(ctx context.Context, id string) error {
-	p, err := m.person(ctx, kernel.RevokePersonalToken)
+	p, err := m.person(ctx)
 	if err != nil {
 		return err
 	}
@@ -553,6 +547,20 @@ func (m *Module) issue(ctx context.Context, kind api.TokenKind, owner string, in
 	err = m.st.Tx(ctx, func(ctx context.Context) error {
 		if err := m.st.CreateToken(ctx, t); err != nil {
 			return err //nolint:wrapcheck // the store names it
+		}
+		// An application's capabilities are relationships with the
+		// organisation like anyone's, so its reach is read the same way and
+		// an administrator can narrow it to one site later.
+		for _, c := range t.Capabilities {
+			if kind != api.TokenApplication {
+				break
+			}
+			if err := m.st.WriteTuple(ctx, api.Tuple{
+				Object: api.OrganisationObject, Relation: string(c), Subject: api.TypeApplication + ":" + id,
+				Origin: api.OriginDirect, CreatedBy: actor(ctx), CreatedAt: now,
+			}); err != nil {
+				return err //nolint:wrapcheck // the store names it
+			}
 		}
 		return m.audit(ctx, actor(ctx), "token.create", "token:"+id, string(kind)+" "+in.Name)
 	})

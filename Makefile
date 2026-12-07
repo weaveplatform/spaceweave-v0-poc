@@ -28,19 +28,6 @@ init:
 	$(GO) mod tidy
 	@echo "renamed to github.com/weaveplatform/$(NAME); review README.md and CODEOWNERS"
 
-## demo: a fresh server in .demo with Acme's places, people and role assignments (then make demo-serve)
-DEMO_OUT ?= .demo/generated
-.PHONY: demo demo-serve
-demo:
-	@test ! -e $(DEMO_OUT)/.spaceweave.db || { echo "$(DEMO_OUT) is already set up; rm -rf .demo to start again"; exit 1; }
-	@mkdir -p $(DEMO_OUT)
-	@for f in demo/acme/*.svg; do $(GO) run ./cmd/spaceweave trace $$f --output $(DEMO_OUT) || exit 1; done
-	$(GO) run ./cmd/spaceweave identity demo --output $(DEMO_OUT)
-
-## demo-serve: serve the demo on http://127.0.0.1:8000 (sign-in details in .demo/generated/.demo-accounts)
-demo-serve:
-	$(GO) run ./cmd/spaceweave serve --output $(DEMO_OUT)
-
 ## fmt: apply the formatters configured in .golangci.yml
 fmt:
 	$(GOLANGCI_LINT) fmt --config .golangci.yml ./...

@@ -331,11 +331,13 @@ func serveCmd(app App, f *flags) *cobra.Command {
 			if err != nil {
 				return err //nolint:wrapcheck // says what identity lacks
 			}
-			people.UsePlaces(application.PlaceTree(places))
 			preset, _ := app.Getenv("SPACEWEAVE_SETUP_CODE")
 			setupFile, err := application.PrepareSetup(cmd.Context(), people, d.c, preset, d.log)
 			if err != nil {
 				return err //nolint:wrapcheck // names the setup code's problem
+			}
+			if err := application.SyncPlaceParents(cmd.Context(), places, people); err != nil {
+				return err //nolint:wrapcheck // names what failed
 			}
 
 			ln, err := (&net.ListenConfig{}).Listen(cmd.Context(), "tcp", s.Addr)
@@ -373,15 +375,16 @@ func serveCmd(app App, f *flags) *cobra.Command {
 				SetupCodeFile: setupFile,
 			}
 			operator := &operations.Server{
-				Plans:     d.module.Plans(),
-				Version:   buildinfo.Version(),
-				Tracer:    d.c.Tracer,
-				Workers:   d.c.Workers,
-				Storage:   operatorStorage(storage),
-				Branding:  brand,
-				Workplace: places,
-				Identity:  people,
-				Access:    people,
+				Plans:      d.module.Plans(),
+				Version:    buildinfo.Version(),
+				Tracer:     d.c.Tracer,
+				Workers:    d.c.Workers,
+				Storage:    operatorStorage(storage),
+				Branding:   brand,
+				Workplace:  places,
+				Identity:   people,
+				Access:     people,
+				Authorizer: people,
 			}
 			hs := &http.Server{
 				Handler: application.Router(

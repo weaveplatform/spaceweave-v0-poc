@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
-	"github.com/weaveplatform/spaceweave/internal/kernel"
 	transport "github.com/weaveplatform/spaceweave/internal/platform/gen/api"
 	wpapi "github.com/weaveplatform/spaceweave/internal/workplace/api"
 )
@@ -30,24 +29,14 @@ func (p productServer) GetPlaces(
 	if err != nil {
 		return p.failure(err), nil
 	}
+	if entries, err = p.server.visible(ctx, entries); err != nil {
+		return p.refusal(err), nil
+	}
+	// A plan the person may not see is as good as not approved here, so a
+	// floor only someone else may see shows no plan.
 	approved := map[string]bool{}
 	for _, e := range entries {
 		approved[e.ID] = e.Status == api.Approved
-	}
-	tree := places.Kernel()
-	seen := map[string]bool{}
-	az, deciding := kernel.AuthorizerFrom(ctx)
-	if places, err = places.Visible(ctx, func(pl kernel.Place) bool {
-		f, ok := places.Floor(pl.ID)
-		if pl.Kind != kernel.PlaceFloor || !ok || !approved[f.Current] || !deciding {
-			return false
-		}
-		d, err := az.Authorize(ctx, kernel.GetFloorPlan, tree.PlanSRN(f.Current))
-		seen[f.Current] = err == nil && d.Allowed()
-		return seen[f.Current]
-	}); err != nil {
-		p.server.log().Error("places unavailable", "err", err)
-		return productProblem(http.StatusServiceUnavailable, "The places are temporarily unavailable."), nil
 	}
 	for i, f := range places.Floors {
 		f.Plans = []wpapi.PlanRef{}
@@ -61,5 +50,38 @@ func (p productServer) GetPlaces(
 		}
 		places.Floors[i] = f
 	}
+	if p.server.Access != nil {
+		places = seen(places, approved)
+	}
 	return productJSON(http.StatusOK, places.Tree()), nil
+}
+
+// seen is the places with a plan the person may see, and the sites and
+// buildings on the way to them: someone with access to one floor sees
+// that floor in its building and site, and nothing else.
+func seen(places wpapi.Places, shown map[string]bool) wpapi.Places {
+	floors := []wpapi.Floor{}
+	buildings := map[string]bool{}
+	for _, f := range places.Floors {
+		if shown[f.Current] {
+			floors = append(floors, f)
+			buildings[f.BuildingID] = true
+		}
+	}
+	sites := map[string]bool{}
+	bs := []wpapi.Building{}
+	for _, b := range places.Buildings {
+		if buildings[b.ID] {
+			bs = append(bs, b)
+			sites[b.SiteID] = true
+		}
+	}
+	ss := []wpapi.Site{}
+	for _, s := range places.Sites {
+		if sites[s.ID] {
+			ss = append(ss, s)
+		}
+	}
+	places.Floors, places.Buildings, places.Sites = floors, bs, ss
+	return places
 }

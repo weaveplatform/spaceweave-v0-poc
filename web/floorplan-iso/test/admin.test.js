@@ -215,99 +215,23 @@ test('the site wizard checks each step on its own', () => {
 });
 
 import {
-  can, may, initials, sectionsFor, homeFor, detailOf, policyStarter, checkPolicyName, jsonProblem, prettyPolicy, blocking,
-  reasonText, viaText, filterPolicies, filterActions, servicesOf, lines, checkSimulation, simulationInput, checkInvite, checkRole, checkToken, tokenInput, checkSettings,
+  can, initials, sectionsFor, homeFor, checkInvite, checkRole, checkToken, tokenInput, checkSettings,
   tokenState, roleNames, MAX_TOKEN_DAYS,
   splitList, issuerProblem, checkProvider, providerInput, providerState, ENTRA_ISSUER,
   VENDORS, entraIssuer, entraTenant, oktaIssuer, oktaParts, issuerOf, vendorScopes, directoryKeyProblem, GOOGLE_ISSUER,
 } from '../js/admin/model.js';
 
-const ADMIN = { actions: ['places:ListSites', 'places:UpdateOrganisation', 'identity:ListUsers', 'identity:ListGroups',
-  'identity:ListApplicationTokens', 'identity:ListPolicies', 'identity:ListGuardrails', 'identity:SimulatePrincipalPolicy',
-  'identity:ListIdentityProviders', 'identity:GetAccessSettings', 'identity:GetAuditLog', 'identity:ListPersonalTokens'] };
+const ADMIN = { capabilities: ['plans.view', 'places.manage', 'identity.manage', 'tokens.own'] };
 
-test('sections follow the actions some policy allows', () => {
-  assert.equal(may(ADMIN, 'identity:ListUsers'), true);
-  assert.equal(may(null, 'identity:ListUsers'), false);
-  assert.equal(can({ capabilities: ['plans.view'] }, 'plans.view'), true);
-  assert.deepEqual(sectionsFor(ADMIN), ['overview', 'places', 'plans', 'organisation', 'users', 'groups', 'api-tokens', 'policies',
-    'guardrails', 'simulator', 'sso', 'sign-in', 'audit', 'tokens', 'actions']);
-  assert.deepEqual(sectionsFor({ actions: ['identity:ListPolicies'] }), ['policies', 'actions']);
-  assert.deepEqual(sectionsFor(null), []);
+test('sections follow the capabilities', () => {
+  assert.equal(can(ADMIN, 'identity.manage'), true);
+  assert.equal(can(null, 'identity.manage'), false);
+  assert.deepEqual(sectionsFor(ADMIN), ['overview', 'places', 'plans', 'organisation', 'users', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit', 'tokens']);
+  assert.deepEqual(sectionsFor({ capabilities: ['identity.manage'] }), ['users', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit']);
   assert.equal(homeFor(ADMIN), 'overview');
-  assert.equal(homeFor({ actions: ['identity:ListUsers'] }), 'users');
-  assert.equal(homeFor({ actions: ['floorplans:GetFloorPlan', 'identity:ListPersonalTokens'] }), 'tokens');
-  assert.equal(homeFor({ actions: ['floorplans:GetFloorPlan'] }), 'none');
-});
-
-test('detail pages are addressed by kind and id', () => {
-  assert.deepEqual(detailOf('user.usr_1'), { kind: 'user', id: 'usr_1' });
-  assert.deepEqual(detailOf('policy.A.b'), { kind: 'policy', id: 'A.b' });
-  assert.equal(detailOf('users'), null);
-  assert.equal(detailOf('site.x'), null);
-});
-
-test('policy documents are checked as the server checks them', () => {
-  const starter = JSON.parse(policyStarter());
-  assert.equal(starter.Version, '2026-12-01');
-  assert.equal(starter.Statement[0].Effect, 'Allow');
-  assert.equal(JSON.parse(policyStarter('guardrail')).Statement[1].Effect, 'Deny');
-  assert.deepEqual(checkPolicyName('London.Facilities'), []);
-  assert.deepEqual(checkPolicyName(''), ['enter a name']);
-  assert.match(checkPolicyName('bad name')[0], /letters, digits/);
-  assert.match(checkPolicyName('Capabilities', { inline: true })[0], /Capabilities/);
-  assert.equal(jsonProblem('{}'), '');
-  assert.match(jsonProblem('{'), /isn't valid JSON/);
-  assert.equal(prettyPolicy('{"a":1}'), '{\n  "a": 1\n}');
-  assert.equal(prettyPolicy('{'), '{');
-  assert.equal(blocking([{ severity: 'SECURITY_WARNING' }]), false);
-  assert.equal(blocking([{ severity: 'ERROR' }]), true);
-  assert.equal(blocking(undefined), false);
-});
-
-test('decisions and holdings read as IAM says them', () => {
-  assert.equal(reasonText({ policy: 'DenyPlanDeletion', version: 'v1', sid: 'OnlyAdministratorsDelete', kind: 'guardrail' }),
-    'DenyPlanDeletion v1 · OnlyAdministratorsDelete (guardrail)');
-  assert.equal(reasonText({ policy: 'ReadOnlyAccess', sid: 'NotAllowed', kind: 'boundary', ceiling: true }),
-    'ReadOnlyAccess · NotAllowed (boundary) (not allowed by it)');
-  assert.equal(reasonText({ policy: 'Mine', sid: 'S', kind: 'identity' }), 'Mine · S');
-  const groups = new Map([['g1', 'London facilities']]);
-  assert.equal(viaText('direct'), 'Directly');
-  assert.equal(viaText(undefined), 'Directly');
-  assert.equal(viaText('inline'), 'Inline');
-  assert.equal(viaText('setting'), 'Sign-in setting');
-  assert.equal(viaText('group:g1', groups), 'Group London facilities');
-  assert.equal(viaText('group:g2:inline', groups), 'Group g2 (its capabilities)');
-});
-
-test('policies and actions filter as the console does', () => {
-  const ps = [{ name: 'ReadOnlyAccess', description: 'Reads', type: 'spaceweave-managed', kind: 'identity' },
-    { name: 'DenyPlanDeletion', description: 'Only admins', type: 'customer-managed', kind: 'guardrail' }];
-  assert.equal(filterPolicies(ps).length, 2);
-  assert.deepEqual(filterPolicies(ps, { type: 'customer-managed' }).map((p) => p.name), ['DenyPlanDeletion']);
-  assert.deepEqual(filterPolicies(ps, { kind: 'identity', query: 'read' }).map((p) => p.name), ['ReadOnlyAccess']);
-  assert.deepEqual(filterPolicies(ps, { query: 'ADMINS' }).map((p) => p.name), ['DenyPlanDeletion']);
-  assert.deepEqual(filterPolicies(null), []);
-  const as = [{ action: 'floorplans:GetFloorPlan', accessLevel: 'Read', description: 'Open a plan' },
-    { action: 'places:CreateSite', accessLevel: 'Write', description: 'Create a site' }];
-  assert.deepEqual(servicesOf(as), ['floorplans', 'places']);
-  assert.deepEqual(filterActions(as, { service: 'places' }).map((a) => a.action), ['places:CreateSite']);
-  assert.deepEqual(filterActions(as, { level: 'Read', query: 'open' }).map((a) => a.action), ['floorplans:GetFloorPlan']);
-  assert.deepEqual(filterActions(undefined), []);
-  assert.deepEqual(servicesOf(undefined), []);
-});
-
-test('a simulation is read from its form', () => {
-  assert.deepEqual(lines('a\n b ,c\n\n'), ['a', 'b', 'c']);
-  assert.deepEqual(lines(undefined), []);
-  assert.deepEqual(checkSimulation({ principal: '', actions: [] }).length, 2);
-  assert.deepEqual(checkSimulation({ principal: 'user:u', actions: ['*'] }), []);
-  assert.deepEqual(simulationInput({ principal: 'user:usr_1', actions: 'floorplans:*', resources: '', currentTime: '', authMethod: '' }),
-    { principal: { type: 'user', id: 'usr_1' }, actions: ['floorplans:*'] });
-  const full = simulationInput({ principal: 'token:t', actions: 'a\nb', resources: 'srn:spaceweave:places::site/x', currentTime: '2026-12-01T10:00', authMethod: 'token' });
-  assert.deepEqual(full.resources, ['srn:spaceweave:places::site/x']);
-  assert.equal(full.authMethod, 'token');
-  assert.equal(full.currentTime, new Date('2026-12-01T10:00').toISOString());
+  assert.equal(homeFor({ capabilities: ['identity.manage'] }), 'users');
+  assert.equal(homeFor({ capabilities: ['plans.view', 'tokens.own'] }), 'tokens');
+  assert.equal(homeFor({ capabilities: ['plans.view'] }), 'none');
 });
 
 test('initials come from a name, or an email', () => {
@@ -323,10 +247,10 @@ test('access forms check what the server checks', () => {
   assert.deepEqual(checkInvite({ name: ' ', email: 'ada', roles: [] }), ['enter a name', 'enter an email address, such as alex@example.com', 'choose at least one role']);
   assert.deepEqual(checkRole({ name: 'Facilities', description: '', capabilities: ['plans.view'] }, [{ name: 'Editor' }]), []);
   assert.deepEqual(checkRole({ name: ' editor ', description: 'x'.repeat(201), capabilities: [] }, [{ name: 'Editor' }]),
-    ['the description must be at most 200 characters', 'another group has that name']);
+    ['the description must be at most 200 characters', 'another role has that name', 'choose at least one capability']);
   assert.deepEqual(checkToken({ name: 'Laptop', days: '' }), []);
   assert.deepEqual(checkToken({ name: 'Laptop', days: String(MAX_TOKEN_DAYS + 1) }), [`a token lasts from 1 to ${MAX_TOKEN_DAYS} days, or leave it blank for no end`]);
-  assert.deepEqual(checkToken({ name: 'Import', days: '30', capabilities: [] }, { application: true }), []);
+  assert.deepEqual(checkToken({ name: 'Import', days: '30', capabilities: [] }, { application: true }), ['choose at least one capability']);
   assert.deepEqual(tokenInput({ name: ' Laptop ', days: '', capabilities: ['x'] }), { name: 'Laptop' });
   assert.deepEqual(tokenInput({ name: 'Import', days: '30', capabilities: ['plans.view'] }, { application: true }),
     { name: 'Import', expiresInDays: 30, capabilities: ['plans.view'] });
