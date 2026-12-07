@@ -18,6 +18,9 @@ services:
       postgres:
         condition: service_healthy
         required: false
+      demo:
+        condition: service_completed_successfully
+        required: false
     volumes:
       - inbox:/app/floorplans/inbox
       - generated:/app/web/floorplan-iso/generated
@@ -33,6 +36,26 @@ services:
       timeout: 5s
       start_period: 10s
       retries: 3
+
+  # docker compose --profile demo up --build: before serving, seeds the
+  # Acme access demonstration (`spaceweave demo`, docs/access.md) into the
+  # volumes: places, plans, the people in demo/acme-b.yaml, whose emails and
+  # passwords sign in, and their relationships. Running it again changes
+  # nothing but renewing the reviewer's expiry; remove the volumes (docker
+  # compose down -v) to start again.
+  demo:
+    profiles: [demo]
+    build: .
+    environment:
+      SPACEWEAVE_TRACER: auto
+      SPACEWEAVE_DATABASE_URL: ${SPACEWEAVE_DATABASE_URL:-}
+      SPACEWEAVE_IDENTITY_DATABASE_URL: ${SPACEWEAVE_IDENTITY_DATABASE_URL:-}
+    command: ["demo", "demo/acme-b.yaml"]
+    volumes:
+      - inbox:/app/floorplans/inbox
+      - generated:/app/web/floorplan-iso/generated
+      - blobs:/app/data/blobs
+    init: true
 
   # docker compose --profile postgres up: a PostgreSQL server for the
   # database instead of the SQLite file. The password is for this local

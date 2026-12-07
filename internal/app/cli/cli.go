@@ -132,6 +132,7 @@ func New(app App) *cobra.Command {
 		plansCmd(app, f),
 		migrateCmd(app, f),
 		identityCmd(app, f),
+		demoCmd(app, f),
 	)
 	return root
 }

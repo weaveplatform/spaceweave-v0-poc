@@ -1,0 +1,16 @@
+# Trial B demonstration: the Acme people `spaceweave demo` creates. These
+# are local passwords for a throwaway installation only; never load this
+# file into one people use.
+people:
+  - name: Sam Okafor
+    email: sam@acme.example
+    password: demo-sam-organisation
+  - name: Priya Shah
+    email: priya@acme.example
+    password: demo-priya-london
+  - name: Raj Patel
+    email: raj@acme.example
+    password: demo-raj-floor-l3
+  - name: Mia Novak
+    email: mia@acme.example
+    password: demo-mia-manchester
