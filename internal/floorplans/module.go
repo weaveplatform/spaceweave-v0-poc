@@ -238,7 +238,7 @@ func (d *Module) Trace(ctx context.Context, path string) (api.Entry, bool, error
 		first = api.Converting
 	}
 	//nolint:contextcheck // the worker's own step, recorded as Spaceweave's like every other
-	if err := d.store.Transition(e.ID, first, func(x *api.Entry) { x.Attempts++ }); err != nil {
+	if err := d.store.Transition(ctx, e.ID, first, func(x *api.Entry) { x.Attempts++ }); err != nil {
 		return e, true, err //nolint:wrapcheck // catalogue errors name their source
 	}
 	e, err = d.store.Get(e.ID)

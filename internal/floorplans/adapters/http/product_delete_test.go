@@ -12,7 +12,7 @@ func TestUnitProductDeleteFloorplan(t *testing.T) {
 	f := productFixture(t)
 	e := productUpload(t, f, "office.png", 1)
 	for _, to := range []api.Status{api.Tracing, api.Draft, api.Approved} {
-		if err := f.store.Transition(e.ID, to, nil); err != nil {
+		if err := f.store.Transition(t.Context(), e.ID, to, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -30,7 +30,7 @@ func TestUnitProductDeleteFloorplan(t *testing.T) {
 
 	// A plan being traced cannot be deleted under the worker.
 	busy := productUpload(t, f, "busy.png", 2)
-	if err := f.store.Transition(busy.ID, api.Tracing, nil); err != nil {
+	if err := f.store.Transition(t.Context(), busy.ID, api.Tracing, nil); err != nil {
 		t.Fatal(err)
 	}
 	assertProblem(t, f.send(http.MethodDelete, "/floorplans/"+busy.ID, ""), http.StatusConflict)

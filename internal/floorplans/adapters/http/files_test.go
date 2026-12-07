@@ -69,13 +69,13 @@ func (f *fixture) draftDrawing() catalog.Entry {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	if err := s.Transition(e.ID, catalog.Converting, nil); err != nil {
+	if err := s.Transition(f.t.Context(), e.ID, catalog.Converting, nil); err != nil {
 		f.t.Fatal(err)
 	}
-	if _, err := s.Converted(e.ID, "source.png", "drawing.svg", nil); err != nil {
+	if _, err := s.Converted(f.t.Context(), e.ID, "source.png", "drawing.svg", nil); err != nil {
 		f.t.Fatal(err)
 	}
-	if err := s.Transition(e.ID, catalog.Draft, nil); err != nil {
+	if err := s.Transition(f.t.Context(), e.ID, catalog.Draft, nil); err != nil {
 		f.t.Fatal(err)
 	}
 	e, _ = s.Get(e.ID)
@@ -211,10 +211,10 @@ func TestUnitAttachRejections(t *testing.T) {
 	}
 
 	// Busy, then locked by another process, then unreadable.
-	if _, ok, _ := f.store.Claim(); ok {
+	if _, ok, _ := f.store.Claim(t.Context()); ok {
 		t.Fatal("nothing should be queued")
 	}
-	if err := f.store.Transition(e.ID, catalog.Approved, nil); err != nil {
+	if err := f.store.Transition(t.Context(), e.ID, catalog.Approved, nil); err != nil {
 		t.Fatal(err)
 	}
 	ct, body = packageForm(t, "s.dwg", []byte(dwgBytes), "spaces", true)

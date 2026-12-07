@@ -124,7 +124,7 @@ func (w *Worker) log() *slog.Logger {
 // Run requeues plans a previous daemon left mid-trace, then runs n workers
 // until ctx is done. A send on wake (from the inbox) starts one looking now.
 func (w *Worker) Run(ctx context.Context, n int, wake <-chan struct{}) error {
-	recovered, err := w.Store.Recover()
+	recovered, err := w.Store.Recover(ctx)
 	if err != nil {
 		return fmt.Errorf("recover interrupted plans: %w", err)
 	}
@@ -175,7 +175,7 @@ func (w *Worker) Next(ctx context.Context) (bool, error) {
 	if !queued {
 		return false, nil
 	}
-	e, ok, err := w.Store.Claim()
+	e, ok, err := w.Store.Claim(ctx)
 	if err != nil || !ok {
 		return false, err //nolint:wrapcheck // the catalogue's errors name themselves
 	}
@@ -204,9 +204,9 @@ func (w *Worker) Process(ctx context.Context, e catalog.Entry) error {
 		switch {
 		case ctx.Err() != nil:
 			log.Info("interrupted; requeued")
-			return w.transition(e.ID, catalog.Queued, nil)
+			return w.transition(ctx, e.ID, catalog.Queued, nil)
 		case err != nil:
-			return w.fail(e, &report, nil, started, fmt.Errorf("convert %s: %w", e.Original, err))
+			return w.fail(ctx, e, &report, nil, started, fmt.Errorf("convert %s: %w", e.Original, err))
 		}
 		e = converted
 	} else if f, ok := convert.ByID(e.Format); ok && f.Drawing {
@@ -216,7 +216,7 @@ func (w *Worker) Process(ctx context.Context, e catalog.Entry) error {
 
 	src, err := raster.Load(filepath.Join(dir, e.Source))
 	if err != nil {
-		return w.fail(e, &report, nil, started, fmt.Errorf("read image: %w", err))
+		return w.fail(ctx, e, &report, nil, started, fmt.Errorf("read image: %w", err))
 	}
 	wd, ht := src.Size()
 	job := trace.Job{
@@ -258,7 +258,7 @@ func (w *Worker) Process(ctx context.Context, e catalog.Entry) error {
 	if err != nil {
 		// A hand-edited profile that doesn't parse would otherwise be
 		// ignored without a word, and every layer it names read wrongly.
-		return w.fail(e, &report, nil, started, fmt.Errorf("layer profile: %w", err))
+		return w.fail(ctx, e, &report, nil, started, fmt.Errorf("layer profile: %w", err))
 	}
 	job.Profile, report.Profile = set, name
 
@@ -269,7 +269,7 @@ func (w *Worker) Process(ctx context.Context, e catalog.Entry) error {
 		//nolint:gosec // inside the output dir
 		transcript, err := os.Create(filepath.Join(dir, TranscriptFile))
 		if err != nil {
-			return w.fail(e, &report, nil, started, fmt.Errorf("create transcript: %w", err))
+			return w.fail(ctx, e, &report, nil, started, fmt.Errorf("create transcript: %w", err))
 		}
 		defer transcript.Close() //nolint:errcheck // best effort; the report is what matters
 		opts.Transcript = transcript
@@ -300,7 +300,7 @@ func (w *Worker) Process(ctx context.Context, e catalog.Entry) error {
 		// Shutting down: put it back rather than publish or fail a run that
 		// was cut short for reasons that have nothing to do with the plan.
 		log.Info("interrupted; requeued")
-		return w.transition(
+		return w.transition(ctx,
 			e.ID,
 			catalog.Queued,
 			func(x *catalog.Entry) {
@@ -309,12 +309,13 @@ func (w *Worker) Process(ctx context.Context, e catalog.Entry) error {
 		)
 	}
 	if err != nil {
-		return w.fail(e, &report, res, started, err)
+		return w.fail(ctx, e, &report, res, started, err)
 	}
-	return w.publish(e, &report, res, started)
+	return w.publish(ctx, e, &report, res, started)
 }
 
 func (w *Worker) publish(
+	ctx context.Context,
 	e catalog.Entry,
 	report *Report,
 	res *trace.Result,
@@ -323,11 +324,11 @@ func (w *Worker) publish(
 	dir := w.Store.PlanDir(e.ID)
 	traceJSON, err := json.MarshalIndent(res.Trace, "", " ")
 	if err != nil {
-		return w.fail(e, report, res, started, fmt.Errorf("encode trace: %w", err))
+		return w.fail(ctx, e, report, res, started, fmt.Errorf("encode trace: %w", err))
 	}
 	var planJSON bytes.Buffer
 	if err := json.Indent(&planJSON, res.PlanJSON, "", " "); err != nil {
-		return w.fail(e, report, res, started, fmt.Errorf("encode plan: %w", err))
+		return w.fail(ctx, e, report, res, started, fmt.Errorf("encode plan: %w", err))
 	}
 	report.Status = string(catalog.Draft)
 	report.Confidence, report.Summary, report.Caveats = res.Confidence, res.Summary, res.Caveats
@@ -336,7 +337,7 @@ func (w *Worker) publish(
 	report.Seconds = time.Since(started).Seconds()
 	reportJSON, err := json.MarshalIndent(report, "", " ")
 	if err != nil {
-		return w.fail(e, report, res, started, fmt.Errorf("encode report: %w", err))
+		return w.fail(ctx, e, report, res, started, fmt.Errorf("encode report: %w", err))
 	}
 	// The catalogue changes only after every file is in place, so the site
 	// never lists a draft whose plan.json is missing or stale.
@@ -350,13 +351,13 @@ func (w *Worker) publish(
 		{PlanFile, append(planJSON.Bytes(), '\n')},
 	} {
 		if err := catalog.WriteFile(filepath.Join(dir, f.name), f.data); err != nil {
-			return w.fail(e, report, res, started, err)
+			return w.fail(ctx, e, report, res, started, err)
 		}
 	}
 	confidence := res.Confidence
 	w.log().
 		Info("draft ready", "plan", e.ID, "confidence", confidence, "costUsd", res.CostUSD, "stopped", res.Stopped)
-	return w.transition(
+	return w.transition(ctx,
 		e.ID,
 		catalog.Draft,
 		func(x *catalog.Entry) {
@@ -373,6 +374,7 @@ func (w *Worker) publish(
 // the run's own failure is recorded, not propagated, so one bad image
 // doesn't stop the worker.
 func (w *Worker) fail(
+	ctx context.Context,
 	e catalog.Entry,
 	report *Report,
 	res *trace.Result,
@@ -395,7 +397,7 @@ func (w *Worker) fail(
 			w.log().Warn("write report", "plan", e.ID, "err", err)
 		}
 	}
-	return w.transition(
+	return w.transition(ctx,
 		e.ID,
 		catalog.Failed,
 		func(x *catalog.Entry) {
@@ -431,7 +433,7 @@ func (w *Worker) convert(ctx context.Context, e catalog.Entry) (catalog.Entry, *
 	}
 	w.log().
 		Info("converted", "plan", e.ID, "width", res.Width, "height", res.Height, "scale", res.Scale())
-	now, err := w.Store.Converted(e.ID, convert.ImageFile, convert.DrawingFile, scale)
+	now, err := w.Store.Converted(ctx, e.ID, convert.ImageFile, convert.DrawingFile, scale)
 	if err != nil {
 		return e, conv, fmt.Errorf("update catalog: %w", err)
 	}
@@ -483,8 +485,10 @@ func readTrace(file string) *plan.Trace {
 	return &t
 }
 
-func (w *Worker) transition(id string, to catalog.Status, mutate func(*catalog.Entry)) error {
-	if err := w.Store.Transition(id, to, mutate); err != nil {
+func (w *Worker) transition(ctx context.Context, id string, to catalog.Status, mutate func(*catalog.Entry)) error {
+	// The outcome is recorded, and its event published, even when the run was
+	// stopped by shutdown: a cancelled context would otherwise drop the event.
+	if err := w.Store.Transition(context.WithoutCancel(ctx), id, to, mutate); err != nil {
 		return fmt.Errorf("update catalog: %w", err)
 	}
 	return nil
