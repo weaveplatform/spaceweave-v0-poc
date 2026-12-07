@@ -150,27 +150,30 @@ with the secret's key: the base64 bytes after its `whsec_` prefix. To verify:
    constant time.
 4. Ignore a `webhook-id` you have already handled.
 
+In Go, the SDK does all four but the last: `sdk.VerifyWebhook` checks the
+timestamp (five minutes either way; `sdk.WithWebhookTolerance` changes it)
+and the signatures, and returns the event. It refuses with an error wrapping
+`sdk.ErrWebhook`: `ErrWebhookHeader`, `ErrWebhookTimestamp`,
+`ErrWebhookSignature` or `ErrWebhookSecret`.
+
 ```go
-func verify(secret string, h http.Header, body []byte) bool {
-	key, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(secret, "whsec_"))
-	if err != nil {
-		return false
-	}
-	ts, err := strconv.ParseInt(h.Get("webhook-timestamp"), 10, 64)
-	if err != nil || time.Since(time.Unix(ts, 0)).Abs() > 5*time.Minute {
-		return false
-	}
-	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte(h.Get("webhook-id") + "." + h.Get("webhook-timestamp") + "."))
-	mac.Write(body)
-	want := "v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil))
-	for _, got := range strings.Fields(h.Get("webhook-signature")) {
-		if hmac.Equal([]byte(got), []byte(want)) {
-			return true
-		}
-	}
-	return false
+// body is the raw request body: re-encoded JSON would not match.
+event, err := sdk.VerifyWebhook(secret, r.Header, body, time.Now())
+if errors.Is(err, sdk.ErrWebhook) {
+	http.Error(w, "not verified", http.StatusUnauthorized)
+	return
 }
+```
+
+`sdk.WebhookHandler` wraps it as an `http.Handler`: it answers 401 to a
+delivery that fails verification, 500 when your function returns an error
+(so the delivery is tried again) and 204 otherwise.
+
+```go
+http.Handle("/spaceweave", sdk.WebhookHandler(secret,
+	func(ctx context.Context, e *operator.Event) error {
+		return handle(ctx, e) // ignore an e.Id you have already handled
+	}))
 ```
 
 ### Replacing the secret

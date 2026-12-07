@@ -5,7 +5,7 @@ implementation remains in `internal/`.
 
 | Import suffix | Purpose |
 | --- | --- |
-| `pkg/sdk` | Typed product and operator operations, one token for both, pagination, multipart uploads, streaming downloads and problem errors. |
+| `pkg/sdk` | Typed product and operator operations, one token for both, pagination, multipart uploads, streaming downloads, problem errors and event subscription webhook verification. |
 | `pkg/client/api` | Generated product client and wire types for `/api/v1`. |
 | `pkg/client/operator` | Generated installation client and wire types for `/operator/v1`. |
 
@@ -23,6 +23,11 @@ do on either API; see [Sign-in, roles and tokens](../docs/identity.md).
 Callers close successful artifact and attachment response bodies. The SDK bounds
 safe GET retries and never retries writes automatically. `*sdk.Problem` supports
 `errors.As` for structured HTTP failure handling.
+
+The SDK wraps every operation in both contracts except signing in and out,
+which only set a browser's session cookie. `TestUnitSDKWrapsEveryOperation`
+fails when a new operation has neither a wrapper in `pkg/sdk` nor a reasoned
+entry in its skip list.
 
 Generated clients expose the wire contract directly; they do not add the SDK's
 credential scoping or convenience behaviour. Regenerate them with `make generate`

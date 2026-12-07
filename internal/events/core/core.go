@@ -116,7 +116,8 @@ var (
 
 // Verify checks a delivery as a receiver should: the timestamp within
 // Tolerance of now, and one of the signatures made with secret. It is
-// what the documentation's example does, kept here so the two can't
+// what docs/events.md tells receivers to do and pkg/sdk.VerifyWebhook
+// does; pkg/sdk tests that helper against Headers, so the two can't
 // drift.
 func Verify(secret string, headers map[string]string, body []byte, now time.Time) error {
 	ts, err := strconv.ParseInt(headers["webhook-timestamp"], 10, 64)
