@@ -16,6 +16,8 @@ LDFLAGS := -s -w -X $(MODULE)/internal/platform/buildinfo.version=$(VERSION) -X 
 PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 UNIT_PKGS = $(shell GOWORK=off $(GO) list ./... | grep -v /test/acceptance)
 
+DEMO_DIR ?= .demo-b
+
 ## help: list targets
 help:
 	@grep -E '^## ' $(MAKEFILE_LIST) | sed 's/^## //' | column -t -s ':'
@@ -31,6 +33,11 @@ init:
 ## fmt: apply the formatters configured in .golangci.yml
 fmt:
 	$(GOLANGCI_LINT) fmt --config .golangci.yml ./...
+
+## demo-b: fill $(DEMO_DIR) with the Acme access demonstration; then serve it (docs/access.md)
+demo-b:
+	$(GO) run ./cmd/spaceweave --output $(DEMO_DIR)/generated --inbox $(DEMO_DIR)/inbox demo demo/acme-b.yaml
+	@echo "serve it: $(GO) run ./cmd/spaceweave --output $(DEMO_DIR)/generated --inbox $(DEMO_DIR)/inbox serve"
 
 ## lint: golangci-lint over the whole module
 lint:

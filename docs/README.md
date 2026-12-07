@@ -1,5 +1,6 @@
 # Documentation
 
+- [Access: relationships decided by Cedar](access.md): the relationship model, enforcement, admin, demo and gaps (trial B).
 - [Implemented REST APIs and clients](rest-apis.md): product/operator contracts, SDK, remote CLI and local-runtime access.
 
 Design notes, decision records and operator guides for this repository live

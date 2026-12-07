@@ -47,3 +47,6 @@ terraform.rc
 /floorplans/inbox/
 /web/floorplan-iso/generated/
 /data/
+
+# The access demonstration's throwaway installation (make demo-b).
+/.demo-b/
