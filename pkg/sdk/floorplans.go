@@ -289,3 +289,9 @@ func (c *Client) DownloadFile(ctx context.Context, id, sha string) (*http.Respon
 func (c *Client) GetRuntime(ctx context.Context) (*operator.Runtime, error) {
 	return decoded[operator.Runtime](c.Operator.GetRuntime(ctx))
 }
+
+// GetFloorplanPermissions is the floorplan's SRN and which of its actions
+// the caller may take on it now.
+func (c *Client) GetFloorplanPermissions(ctx context.Context, id string) (*api.FloorplanPermissions, error) {
+	return decoded[api.FloorplanPermissions](c.API.GetFloorplanPermissions(ctx, id))
+}
