@@ -108,6 +108,20 @@ func Subject(s string) (typ, id, rel string, ok bool) {
 
 var groupID = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$`)
 
+var notGroupID = regexp.MustCompile(`[^a-z0-9]+`)
+
+// GroupID is the group a provider's group name fills: its lowercase letters
+// and digits, with a hyphen for anything else, so "London Facilities" and
+// "london-facilities@acme.com" each name one group an administrator can
+// type. ok is false for a name with nothing of either.
+func GroupID(name string) (string, bool) {
+	id := strings.Trim(notGroupID.ReplaceAllString(strings.ToLower(name), "-"), "-")
+	if len(id) > 40 {
+		id = strings.TrimRight(id[:40], "-")
+	}
+	return id, groupID.MatchString(id)
+}
+
 // CheckTuple lists what is wrong with a relationship an administrator
 // gives. relations are the schema's.
 func CheckTuple(t api.Tuple, relations []api.RelationDef, now time.Time) []string {
@@ -145,11 +159,6 @@ func CheckTuple(t api.Tuple, relations []api.RelationDef, now time.Time) []strin
 		p = append(p, "it must end in the future")
 	}
 	return p
-}
-
-// ParentTuple is "child sits in parent".
-func ParentTuple(child, parent string) api.Tuple {
-	return api.Tuple{Object: child, Relation: api.RelParent, Subject: parent, Origin: api.OriginSystem}
 }
 
 // String is a tuple as people read it.
@@ -245,18 +254,6 @@ func (g *Graph) Objects() []string {
 	}
 	slices.Sort(out)
 	return out
-}
-
-// ParentOf is the place object sits in: its parent relationship, or the
-// organisation for a plan on no floor.
-func (g *Graph) ParentOf(object string) string {
-	if p, ok := g.parents[object]; ok {
-		return p
-	}
-	if typ, _, _ := Object(object); typ == api.TypePlan {
-		return api.OrganisationObject
-	}
-	return ""
 }
 
 // Target is the set holding c on object means being in. A plan no

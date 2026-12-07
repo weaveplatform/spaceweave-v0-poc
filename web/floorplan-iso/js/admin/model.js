@@ -286,10 +286,16 @@ export function initials(name = '') {
  * places.manage and Access needs identity.manage; everyone signed in may
  * keep their own tokens when they hold tokens.own.
  */
+/** canSomewhere is whether me holds capability on at least one place. */
+export const canSomewhere = (me, capability) => Boolean((me?.somewhere ?? me?.capabilities)?.includes(capability));
+
 export function sectionsFor(me) {
   const out = [];
-  if (can(me, 'places.manage')) out.push('overview', 'places', 'plans', 'organisation');
-  if (can(me, 'identity.manage')) out.push('users', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit');
+  // Someone who manages one site sees that site's pages; the organisation
+  // itself is for whoever manages everything.
+  if (canSomewhere(me, 'places.manage')) out.push('overview', 'places', 'plans');
+  if (can(me, 'places.manage')) out.push('organisation');
+  if (can(me, 'identity.manage')) out.push('users', 'access', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit');
   if (can(me, 'tokens.own')) out.push('tokens');
   return out;
 }

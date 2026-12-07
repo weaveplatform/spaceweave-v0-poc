@@ -3552,6 +3552,11 @@ components:
             type: array
             items:
               type: string
+        owners:
+          description: "Who owns each plan listed that has an owner: the person who uploaded it."
+          type: object
+          additionalProperties:
+            type: string
     Organisation:
       description: "The organisation: it owns the sites and the brand."
       type: object

@@ -209,16 +209,54 @@ func (p productServer) GetMe(ctx context.Context, _ transport.GetMeRequestObject
 }
 
 // GetMyAccess is what the principal may do to each place and plan it
-// reaches, so the pages hide what would be refused.
+// reaches, so the pages hide what would be refused. Plans are checked one by
+// one with their status, as their routes will be, so a draft's owner sees
+// they may edit it and an approved plan's owner sees they may not.
 func (p productServer) GetMyAccess(ctx context.Context, _ transport.GetMyAccessRequestObject) (transport.GetMyAccessResponseObject, error) {
-	if p.server.Access == nil {
+	access := p.server.Access
+	if access == nil {
 		return productProblem(http.StatusNotFound, "Resource not found."), nil
 	}
-	objects, err := p.server.Access.MyAccess(ctx)
+	objects, err := access.MyAccess(ctx)
 	if err != nil {
 		return p.identityFailure(err), nil
 	}
-	return productJSON(http.StatusOK, map[string]any{"objects": objects}), nil
+	ch, err := access.For(ctx)
+	if err != nil {
+		return p.identityFailure(err), nil
+	}
+	owners, err := access.Owners(ctx)
+	if err != nil {
+		return p.identityFailure(err), nil
+	}
+	entries, err := p.server.Store.List()
+	if err != nil {
+		return p.failure(err), nil
+	}
+	// Plans are answered from the catalogue alone: one the graph names but
+	// the catalogue no longer has is not offered.
+	for obj := range objects {
+		if strings.HasPrefix(obj, idapi.TypePlan+":") {
+			delete(objects, obj)
+		}
+	}
+	shownOwners := map[string]string{}
+	for _, e := range entries {
+		obj := planObject(e.ID)
+		caps := []idapi.Capability{}
+		for _, c := range []idapi.Capability{idapi.PlansView, idapi.PlansEdit, idapi.PlansReview} {
+			if ch.Check(c, obj, attrsOf(e)).Allowed {
+				caps = append(caps, c)
+			}
+		}
+		if len(caps) > 0 {
+			objects[obj] = caps
+			if name, ok := owners[obj]; ok {
+				shownOwners[obj] = name
+			}
+		}
+	}
+	return productJSON(http.StatusOK, map[string]any{"objects": objects, "owners": shownOwners}), nil
 }
 
 func tokenOf(t idapi.Token) transport.Token {

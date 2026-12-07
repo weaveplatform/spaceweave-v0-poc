@@ -15,13 +15,17 @@ import { createThemePicker } from '../brand/picker.js';
 import { BUILTIN_THEMES } from '../brand/tokens.js';
 import { applyIdentity, identityView, loadBrand, themesFor } from '../brand/identity.js';
 import { createAdminClient } from './client.js';
+import {
+  PLACE_CAPABILITIES, ORGANISATION, tupleText, nodeLabel, describeStep, how, relationsFor, groupsOf, expiryOf,
+  checkGrant, groupSubject, placeObject, expiresSoon,
+} from './access.js';
 import { icon } from './icons.js';
 import {
   MAX_NAME, MAX_ADDRESS, MIN_ORDINAL, MAX_ORDINAL, STATUS_GROUPS, SITE_STEPS,
   indexPlaces, trail, floorsOfPlans, unassigned, revisions, nextOrdinal, statusGroup, placePath,
   summarise, searchPlaces, planFacets, filterPlans, checkSiteStep,
   checkOrganisation, checkSite, checkBuilding, checkFloor, siteInput, explain,
-  can, initials, sectionsFor, homeFor, checkInvite, checkRole, checkToken, tokenInput, checkSettings,
+  can, canSomewhere, initials, sectionsFor, homeFor, checkInvite, checkRole, checkToken, tokenInput, checkSettings,
   tokenState, USER_TONES, roleNames, MAX_EMAIL, MAX_ROLE_NAME, MAX_DESCRIPTION, MAX_TOKEN_NAME, MAX_TOKEN_DAYS,
   checkProvider, providerInput, providerState, CALLBACK_PATH, VENDORS, entraTenant, oktaParts, vendorScopes,
   MAX_PROVIDER_NAME, MAX_ISSUER, MAX_CLIENT_ID, MAX_CLIENT_SECRET, MAX_GROUP, MAX_DIRECTORY_KEY,
@@ -38,7 +42,14 @@ const KIND_ICON = { site: 'site', building: 'building', floor: 'floor' };
 const state = {
   client: null,
   me: null,
-  access: { users: null, roles: null, tokens: null, settings: null, audit: null, mine: null, query: '', status: '' },
+  access: {
+    users: null, roles: null, tokens: null, settings: null, audit: null, mine: null, query: '', status: '',
+    // The relationship views: the schema, every relationship, and what the
+    // open place's Access tab or the explorer last asked.
+    schema: null, relationships: null, place: null, explore: { who: null, what: null, check: null },
+  },
+  // What the signed-in person may do to each plan, and whose each plan is.
+  myAccess: null,
   places: null,
   index: new Map(),
   plans: [],
@@ -137,7 +148,7 @@ function paintAccount() {
   $('#account-email').textContent = me.email ?? '';
   $('#menu-tokens').hidden = !can(me, 'tokens.own');
   // The place search only finds places, which only a places manager sees.
-  $('.adm-search').hidden = !can(me, 'places.manage');
+  $('.adm-search').hidden = !canSomewhere(me, 'places.manage');
 }
 
 $('#sign-out').addEventListener('click', async () => {
@@ -180,12 +191,14 @@ async function listPlans() {
 }
 
 async function refresh() {
-  const placing = can(state.me, 'places.manage');
-  const [places, plans, info] = await Promise.all([
+  const placing = canSomewhere(state.me, 'places.manage');
+  const [places, plans, info, mine] = await Promise.all([
     placing ? state.client.places() : Promise.resolve(null),
     placing ? listPlans().catch(() => []) : Promise.resolve([]),
     state.info || !placing ? Promise.resolve(state.info) : api.info().catch(() => null),
+    api.myAccess().catch(() => null),
   ]);
+  state.myAccess = mine;
   state.places = places;
   state.index = places ? indexPlaces(places) : new Map();
   state.plans = plans;
@@ -214,6 +227,41 @@ async function loadSection() {
     if (people) a.users = people;
   }
   else if (id === 'tokens') a.mine = (await api.myTokens()).tokens;
+  else if (id === 'access') await loadRelationships();
+  if (state.index.has(id) && state.route.tab === 'access' && can(state.me, 'identity.manage')) {
+    const { kind } = state.index.get(id);
+    const object = placeObject(kind, id);
+    await loadRelationships();
+    const reach = await Promise.all(PLACE_CAPABILITIES.map((c) => state.client.whoCan(object, c).then((r) => [c, r.reach])));
+    a.place = { object, who: Object.fromEntries(reach) };
+  }
+}
+
+// loadRelationships reads what the relationship views label and offer: the
+// schema, every relationship, the people and the applications.
+async function loadRelationships() {
+  const a = state.access;
+  const [schema, rels, people, apps] = await Promise.all([
+    state.client.accessSchema(), state.client.relationships(), state.client.users({ count: 200 }),
+    state.client.applicationTokens().catch(() => ({ tokens: [] })),
+  ]);
+  a.schema = schema;
+  a.relationships = rels.relationships;
+  a.users = people;
+  a.tokens = apps.tokens;
+}
+
+// names labels the nodes of relationships: places, people, plans, relations.
+function names() {
+  const a = state.access;
+  return {
+    organisation: state.places?.organisation.name,
+    places: new Map([...state.index].map(([id, n]) => [id, n.record])),
+    people: new Map((a.users?.users ?? []).map((u) => [u.id, u.name])),
+    applications: new Map((a.tokens ?? []).map((t) => [t.id, t.name])),
+    plans: new Map(state.plans.map((p) => [p.id, planTitle(p)])),
+    relations: new Map((a.schema?.relations ?? []).map((r) => [r.id, r.name])),
+  };
 }
 
 // Plans being traced change status on their own; keep the page in step
@@ -246,7 +294,7 @@ async function run(change, done) {
 // ---- routing
 
 const PLACE_PAGES = new Set(['overview', 'organisation', 'plans']);
-const ACCESS_PAGES = new Set(['users', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit', 'tokens']);
+const ACCESS_PAGES = new Set(['users', 'access', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit', 'tokens']);
 
 function readRoute() {
   const [id = '', tab = ''] = decodeURIComponent(location.hash.slice(1)).split('/');
@@ -285,7 +333,7 @@ window.addEventListener('hashchange', async () => {
 // ---- render
 
 const ACCESS_VIEWS = {
-  users: () => usersPage(), roles: () => rolesPage(), 'api-tokens': () => appTokensPage(),
+  users: () => usersPage(), access: () => accessPage(), roles: () => rolesPage(), 'api-tokens': () => appTokensPage(),
   sso: () => ssoPage(), 'sign-in': () => signInPage(), audit: () => auditPage(), tokens: () => myTokensPage(),
 };
 
@@ -341,8 +389,8 @@ function renderNav() {
     (state.places?.sites ?? []).map((s) => leaf({ ...s, kind: 'site' },
       (s.buildings ?? []).map((b) => leaf({ ...b, kind: 'building' },
         (b.floors ?? []).map((f) => leaf({ ...f, kind: 'floor' })))))),
-    h('li', {}, h('button', { type: 'button', class: 'adm-nav-item adm-tree-add', onclick: createSiteWizard },
-      icon('plus', { size: 15 }), h('span', { class: 'name', text: 'Create site' }))));
+    can(state.me, 'places.manage') ? h('li', {}, h('button', { type: 'button', class: 'adm-nav-item adm-tree-add', onclick: createSiteWizard },
+      icon('plus', { size: 15 }), h('span', { class: 'name', text: 'Create site' }))) : null);
   const group = h('div', { class: 'adm-nav-group', 'data-open': String(state.placesOpen) },
     h('button', {
       type: 'button', 'aria-expanded': String(state.placesOpen),
@@ -356,7 +404,8 @@ function renderNav() {
     allowed.has('plans') && item('plans', 'Floor plans', 'plans', loose ? h('span', { class: 'adm-count attention', title: `${loose} not on a floor`, text: String(loose) }) : null),
     allowed.has('users') && h('p', { class: 'adm-nav-label', text: 'Access' }),
     allowed.has('users') && item('users', 'People', 'users'),
-    allowed.has('roles') && item('roles', 'Roles', 'shield'),
+    allowed.has('access') && item('access', 'Relationships', 'key'),
+    allowed.has('roles') && item('roles', 'Relations', 'shield'),
     allowed.has('api-tokens') && item('api-tokens', 'API tokens', 'key'),
     allowed.has('sso') && item('sso', 'Single sign-on', 'signIn'),
     allowed.has('sign-in') && item('sign-in', 'Sign-in settings', 'lock'),
@@ -595,14 +644,14 @@ const checkSiteForm = (v) => {
 
 function overviewPage() {
   const s = summarise(state.index, state.plans);
-  const actions = [btn('Create site', { kind: 'primary', icon: 'plus', onclick: createSiteWizard })];
+  const actions = can(state.me, 'places.manage') ? [btn('Create site', { kind: 'primary', icon: 'plus', onclick: createSiteWizard })] : [];
   if (s.sites === 0) {
     return {
       title: 'Overview', actions,
       body: [card({}, empty({
         icon: 'places', title: 'Lay out your organisation',
         text: 'Create a site, add its buildings and floors, then put a floor plan on each floor. People browsing floor plans see each floor\'s current plan.',
-        actions: [linkBtn('Open floor plans', './', 'external'), btn('Create site', { kind: 'primary', icon: 'plus', onclick: createSiteWizard })],
+        actions: [linkBtn('Open floor plans', './', 'external'), ...actions],
         bare: true,
       }))],
     };
@@ -692,10 +741,11 @@ function crumbsFor(id) {
 function sitePage(site) {
   const buildings = site.buildings ?? [];
   const tabs = [['buildings', 'Buildings'], ['details', 'Details']];
+  if (can(state.me, 'identity.manage')) tabs.push(['access', 'Access']);
   const tab = pickTab(tabs);
   const del = () => confirmDelete(site, 'site', () => state.client.deleteSite(site.id, site.version),
     buildings.length ? `${site.name} has ${plural(buildings.length, 'building')}. Delete them first.` : null);
-  const body = tab === 'details'
+  const body = tab === 'access' ? placeAccess('site', site) : tab === 'details'
     ? [h('div', { class: 'adm-narrow', style: 'display:grid;gap:20px' },
       editCard('Site details', siteFields(site), {
         check: checkSiteForm,
@@ -736,11 +786,12 @@ function addBuildingDialog(site) {
 function buildingPage(building) {
   const floors = [...(building.floors ?? [])].sort((a, b) => b.ordinal - a.ordinal);
   const tabs = [['floors', 'Floors'], ['details', 'Details']];
+  if (can(state.me, 'identity.manage')) tabs.push(['access', 'Access']);
   const tab = pickTab(tabs);
   const byId = new Map(state.plans.map((p) => [p.id, p]));
   const del = () => confirmDelete(building, 'building', () => state.client.deleteBuilding(building.id, building.version),
     floors.length ? `${building.name} has ${plural(floors.length, 'floor')}. Delete them first.` : null);
-  const body = tab === 'details'
+  const body = tab === 'access' ? placeAccess('building', building) : tab === 'details'
     ? [h('div', { class: 'adm-narrow', style: 'display:grid;gap:20px' },
       editCard('Building details', [field('Name', input('name', building.name, { required: true, maxlength: MAX_NAME }))], {
         check: (v) => checkBuilding({ name: v.name.trim() }),
@@ -783,6 +834,7 @@ function addFloorDialog(building) {
 
 function floorPage(floor) {
   const tabs = [['plans', 'Floor plans'], ['details', 'Details']];
+  if (can(state.me, 'identity.manage')) tabs.push(['access', 'Access']);
   const tab = pickTab(tabs);
   const revs = revisions(floor, state.plans);
   const del = () => confirmDelete(floor, 'floor', () => state.client.deleteFloor(floor.id, floor.version),
@@ -792,7 +844,9 @@ function floorPage(floor) {
   const unassign = (r) => run(() => state.client.unassignPlan(floor.id, latest().version, r.id), 'The plan is off this floor; it is still in Floor plans.');
   const current = revs.find((r) => r.current);
   let body;
-  if (tab === 'details') {
+  if (tab === 'access') {
+    body = placeAccess('floor', floor);
+  } else if (tab === 'details') {
     body = [h('div', { class: 'adm-narrow', style: 'display:grid;gap:20px' },
       editCard('Floor details', floorFields(floor), {
         check: (v) => checkFloor(floorValues(v)),
@@ -818,9 +872,10 @@ function floorPage(floor) {
               h('div', {}, h('dt', { text: 'Seen by' }), h('dd', { text: 'Everyone browsing floor plans' })))))
         : card({}, empty({ icon: 'info', title: 'No current floor plan', text: 'People browsing floor plans see nothing for this floor yet. Make an approved plan below current.', bare: true })),
       card({ title: 'Revisions', icon: 'floor' }, h('p', { class: 'adm-muted', style: 'margin:0', text: 'Every plan put on this floor, newest first. Only an approved plan can be current.' }),
-        table(['Floor plan', 'Status', 'Added', ''], revs.map((r) => h('tr', { class: r.current ? 'current' : '' },
+        table(['Floor plan', 'Status', 'Uploaded by', 'Added', ''], revs.map((r) => h('tr', { class: r.current ? 'current' : '' },
           h('td', {}, named('plans', planTitle(r.entry ?? { id: r.id }), r.current ? 'Current' : r.entry ? null : 'Deleted from the catalogue', r.entry ? openPlan(r.id) : null)),
           h('td', {}, statusBadge(r.entry?.status)),
+          h('td', { text: ownerOf(r.id) }),
           h('td', { text: when(r.assignedAt) }),
           h('td', {}, h('div', { class: 'row-actions' },
             r.canBeCurrent ? btn('Make current', { small: true, kind: 'primary', onclick: () => makeCurrent(r) }) : null,
@@ -928,11 +983,12 @@ function plansPage() {
     ? card({}, empty({ icon: 'plans', title: "You don't have any floor plans yet", text: 'Import one from a floor here, or from the floor plans page.', actions: [linkBtn('Open floor plans', './', 'external')], bare: true }))
     : shown.length === 0
       ? card({}, empty({ icon: 'search', title: 'No floor plans match', text: 'Clear a filter or change the search.', bare: true }))
-      : card({ title: plural(shown.length, 'floor plan') }, table(['Floor plan', 'Status', 'Floor', 'Imported'], shown.map((p) => {
+      : card({ title: plural(shown.length, 'floor plan') }, table(['Floor plan', 'Status', 'Uploaded by', 'Floor', 'Imported'], shown.map((p) => {
         const floor = placed.get(p.id);
         return row(p.id, [
           named('plans', planTitle(p), p.title && p.title !== p.id ? p.id : null, openPlan(p.id)),
           statusBadge(p.status),
+          ownerOf(p.id),
           floor ? h('a', { href: `#${floor.id}`, text: placePath(state.index, floor.id) }) : h('span', { class: 'adm-badge' }, h('span', { class: 'dot warn' }), 'On no floor'),
           when(p.createdAt),
         ], { href: openPlan(p.id) });
@@ -1202,8 +1258,8 @@ function rolesPage() {
   const list = state.access.roles?.roles ?? [];
   const describe = new Map((state.access.roles?.capabilities ?? []).map((c) => [c.id, c.description]));
   return {
-    title: 'Roles', actions: [btn('New role', { kind: 'primary', icon: 'plus', onclick: () => roleDialog() })],
-    body: [h('p', { class: 'adm-muted adm-lead', text: 'A role is a set of capabilities. A person may hold several roles and can do what any of them allows. The built-in roles can\'t be changed.' }),
+    title: 'Relations', actions: [btn('New relation', { kind: 'primary', icon: 'plus', onclick: () => roleDialog() })],
+    body: [h('p', { class: 'adm-muted adm-lead', text: 'A relation is a set of capabilities someone can be given on the organisation or on any site, building, floor or plan; what it grants on a place reaches everything inside it. Give relations under Relationships or on a place\'s Access tab. The built-in relations can\'t be changed.' }),
       h('div', { class: 'adm-role-grid' }, list.map((r) => card({
         title: r.name, icon: 'shield',
         actions: r.builtIn ? [h('span', { class: 'adm-badge', text: 'Built in' })]
@@ -1612,6 +1668,252 @@ function nothingPage() {
       actions: [linkBtn('Open floor plans', './', 'external')], bare: true,
     }))],
   };
+}
+
+
+// ---- relationships
+//
+// Every grant is a relationship: someone (a person, an application, or the
+// members of a group) holds a relation (a role) on a place or plan, and
+// what a relation grants on a place reaches everything inside it. The views
+// show, for each place, who may do what there and the relationships that
+// say so, and let an administrator add and remove them.
+
+const ownerOf = (planId) => state.myAccess?.owners?.[`plan:${planId}`] ?? '';
+const CAP_LABEL = { 'plans.view': 'See plans', 'plans.edit': 'Edit plans', 'plans.review': 'Review plans', 'places.manage': 'Manage the place' };
+
+function subjectOptions({ groups = true } = {}) {
+  const a = state.access;
+  const people = (a.users?.users ?? []).filter((u) => u.status !== 'disabled')
+    .map((u) => [`user:${u.id}`, `${u.name} · ${u.email}`]);
+  const apps = (a.tokens ?? []).map((t) => [`application:${t.id}`, `${t.name} (application)`]);
+  const gs = groups ? [...groupsOf(a.relationships).keys()].map((g) => [groupSubject(g), `Members of the ${g} group`]) : [];
+  return [['People', people], ['Groups', gs], ['Applications', apps]].filter(([, xs]) => xs.length);
+}
+
+function subjectSelect(name, chosen = '') {
+  return h('select', { name, class: 'adm-select', required: true },
+    h('option', { value: '', text: 'Choose who…' }),
+    subjectOptions().map(([label, xs]) => h('optgroup', { label }, xs.map(([v, t]) => h('option', { value: v, text: t, selected: v === chosen ? true : null })))));
+}
+
+function objectOptions() {
+  const out = [[ORGANISATION, `${state.places?.organisation.name ?? 'Organisation'} (everything)`]];
+  for (const [id, n] of state.index) {
+    if (n.kind === 'organisation') continue;
+    out.push([placeObject(n.kind, id), `${capitalised(n.kind)}: ${placePath(state.index, id) || n.record.name}`]);
+  }
+  for (const p of state.plans) out.push([`plan:${p.id}`, `Plan: ${planTitle(p)}`]);
+  return out;
+}
+
+// grantDialog adds a relationship: who, which relation, where, and until
+// when. object fixes where, as a place's Access tab does.
+function grantDialog({ object, subject } = {}) {
+  const schema = state.access.schema;
+  const type = (o) => o.split(':')[0];
+  const relationSelect = (o) => h('select', { name: 'relation', class: 'adm-select', required: true },
+    relationsFor(schema, type(o || ORGANISATION)).map((r) => h('option', { value: r.id, text: `${r.name}${r.grants.length ? ` — ${r.grants.join(', ')}` : ''}` })));
+  let relations = relationSelect(object ?? ORGANISATION);
+  const where = object
+    ? h('input', { type: 'hidden', name: 'object', value: object })
+    : field('Where', h('select', {
+      name: 'object', class: 'adm-select',
+      onchange: (e) => { const next = relationSelect(e.target.value); relations.replaceWith(next); relations = next; },
+    }, objectOptions().map(([v, t]) => h('option', { value: v, text: t }))), { hint: 'What a relation grants here reaches every building, floor and plan inside it.' });
+  dialog({
+    title: object ? `Give access to ${nodeLabel(object, names())}` : 'Add a relationship', submit: 'Add relationship',
+    body: [
+      field('Who', subject ? h('input', { type: 'hidden', name: 'subject', value: subject }) : subjectSelect('subject'),
+        { hint: subject ? nodeLabel(subject, names()) : 'A person, an application, or everyone in a group.' }),
+      where,
+      field('Relation', relations, { hint: 'Relations are the roles; custom ones are made under Relations.' }),
+      field('Until', h('input', { type: 'datetime-local', name: 'until' }), { optional: true, hint: 'Leave empty to keep it until it is removed.' }),
+    ],
+    onSubmit: async (v) => {
+      const until = expiryOf(v.until);
+      const found = [...checkGrant(v), ...until.problems];
+      if (found.length) return found;
+      const done = await run(() => state.client.grant({ object: v.object, relation: v.relation, subject: v.subject, ...(until.iso ? { validUntil: until.iso } : {}) }),
+        'The relationship is added.');
+      return done ? [] : false;
+    },
+  });
+}
+
+function memberDialog(group) {
+  dialog({
+    title: group ? `Add to the ${group} group` : 'New group', submit: group ? 'Add member' : 'Create group',
+    body: [
+      group ? h('input', { type: 'hidden', name: 'group', value: group })
+        : field('Group name', input('group', '', { required: true, maxlength: 40, placeholder: 'london-facilities' }), { hint: 'Lower-case letters, digits and dashes.' }),
+      field('Person', h('select', { name: 'subject', class: 'adm-select', required: true }, h('option', { value: '', text: 'Choose a person…' }),
+        (state.access.users?.users ?? []).map((u) => h('option', { value: `user:${u.id}`, text: `${u.name} · ${u.email}` })))),
+    ],
+    onSubmit: async (v) => {
+      const object = `group:${(v.group ?? '').trim()}`;
+      const found = checkGrant({ object, relation: 'member', subject: v.subject });
+      if (found.length || !v.group.trim()) return found.length ? found : ['enter a group name'];
+      const done = await run(() => state.client.grant({ object, relation: 'member', subject: v.subject }), 'They are in the group now.');
+      return done ? [] : false;
+    },
+  });
+}
+
+function revoke(t) {
+  confirmDialog(describeStep(tupleText(t), names()), 'relationship',
+    () => run(() => state.client.revoke(t), 'The relationship is removed.'), null,
+    'Whatever it granted stops at once, for this place and everything inside it.', 'Remove');
+}
+
+function expiryBadge(t) {
+  if (!t.validUntil) return null;
+  return badge(`Until ${when(t.validUntil)}`, expiresSoon(t) ? 'warn' : '');
+}
+
+function originBadge(t) {
+  const label = { idp: 'From single sign-on', system: 'Kept by Spaceweave', settings: 'From sign-in settings' }[t.origin];
+  return label ? h('span', { class: 'adm-badge', text: label }) : null;
+}
+
+// pathView is the steps from someone to what they may do, each a sentence.
+function pathView(path) {
+  const n = names();
+  return h('ol', { class: 'adm-path' }, path.map((step) => h('li', { text: describeStep(step, n) })));
+}
+
+function relationshipRow(t, { showObject = true } = {}) {
+  const n = names();
+  const removable = t.origin === 'direct' || t.origin === 'idp';
+  return h('tr', {},
+    h('td', { text: nodeLabel(t.subject, n) }),
+    h('td', {}, h('strong', { text: n.relations.get(t.relation) ?? t.relation })),
+    showObject ? h('td', { text: nodeLabel(t.object, n) }) : null,
+    h('td', {}, h('div', { class: 'adm-chips' }, expiryBadge(t), originBadge(t))),
+    h('td', {}, h('div', { class: 'row-actions' }, removable ? btn('Remove', { small: true, onclick: () => revoke(t) }) : null)));
+}
+
+// placeAccess is a place's Access tab: the relationships held on it, and
+// for each capability everyone who has it here, held directly or
+// inherited, with the relationships that give it to them.
+function placeAccess(kind, record) {
+  const a = state.access;
+  const object = placeObject(kind, record.id);
+  if (!a.place || a.place.object !== object || !a.schema) return [card({}, empty({ icon: 'history', title: 'Reading access…', bare: true }))];
+  const n = names();
+  const here = (a.relationships ?? []).filter((t) => t.object === object && t.relation !== 'parent');
+  const sections = PLACE_CAPABILITIES.map((c) => {
+    const reach = a.place.who[c] ?? [];
+    return card({ title: `${CAP_LABEL[c]} · ${plural(reach.length, 'holder')}`, icon: c === 'places.manage' ? 'settings' : 'plans' },
+      reach.length ? table(['Who', 'How', 'Because'], reach.map((r) => {
+        const way = how(r.path, object);
+        return h('tr', {},
+          h('td', {}, h('strong', { text: nodeLabel(r.subject, n) })),
+          h('td', {}, way.kind === 'direct' ? badge('Held here', 'ok') : badge(`Inherited from ${nodeLabel(way.from ?? '', n)}`, '')),
+          h('td', {}, pathView(r.path)));
+      })) : h('p', { class: 'adm-muted', text: 'Nobody.' }));
+  });
+  return [
+    card({ title: 'Relationships on this place', icon: 'key', actions: [btn('Give access', { kind: 'primary', icon: 'plus', onclick: () => grantDialog({ object }) })] },
+      h('p', { class: 'adm-muted', style: 'margin:0', text: `What these grant on ${record.name} reaches everything inside it. Access held on the places around it is listed under each capability.` }),
+      here.length ? table(['Who', 'Relation', 'Expiry', ''], here.map((t) => relationshipRow(t, { showObject: false })))
+        : h('p', { class: 'adm-muted', text: 'None held here directly.' })),
+    ...sections,
+  ];
+}
+
+function accessPage() {
+  const tabs = [['relationships', 'Relationships'], ['groups', 'Groups'], ['explore', 'Who can / What can'], ['schema', 'Schema']];
+  const tab = pickTab(tabs);
+  const a = state.access;
+  if (!a.schema) return { title: 'Relationships', tabs, tab, body: [card({}, empty({ icon: 'history', title: 'Reading access…', bare: true }))] };
+  let body;
+  if (tab === 'groups') body = groupsView();
+  else if (tab === 'explore') body = exploreView();
+  else if (tab === 'schema') body = schemaView();
+  else {
+    const rels = (a.relationships ?? []).filter((t) => t.relation !== 'parent' && t.relation !== 'member');
+    body = [card({ title: plural(rels.length, 'relationship') },
+      h('p', { class: 'adm-muted', style: 'margin:0', text: 'Each line gives someone a relation on a place or plan. Place structure and group membership are listed under their own tabs.' }),
+      rels.length ? table(['Who', 'Relation', 'Where', 'Expiry', ''], rels.map((t) => relationshipRow(t))) : h('p', { class: 'adm-muted', text: 'None yet.' }))];
+  }
+  return { title: 'Relationships', tabs, tab, body, actions: [btn('Add relationship', { kind: 'primary', icon: 'plus', onclick: () => grantDialog() })] };
+}
+
+function groupsView() {
+  const n = names();
+  const groups = groupsOf(state.access.relationships);
+  const held = (g) => (state.access.relationships ?? []).filter((t) => t.subject === groupSubject(g));
+  return [
+    h('div', { class: 'adm-actions', style: 'justify-content:flex-start' }, btn('New group', { icon: 'plus', onclick: () => memberDialog() })),
+    ...(groups.size ? [...groups].map(([g, members]) => card({
+      title: `${g}`, icon: 'users',
+      actions: [btn('Add member', { small: true, icon: 'plus', onclick: () => memberDialog(g) }), btn('Give the group access', { small: true, onclick: () => grantDialog({ subject: groupSubject(g) }) })],
+    },
+    h('p', { class: 'adm-muted', style: 'margin:0', text: held(g).length ? `Holds: ${held(g).map((t) => `${n.relations.get(t.relation) ?? t.relation} on ${nodeLabel(t.object, n)}`).join('; ')}` : 'Holds nothing yet.' }),
+    members.length ? table(['Member', 'Expiry', ''], members.map((t) => h('tr', {},
+      h('td', { text: nodeLabel(t.subject, n) }), h('td', {}, h('div', { class: 'adm-chips' }, expiryBadge(t), originBadge(t))),
+      h('td', {}, h('div', { class: 'row-actions' }, btn('Remove', { small: true, onclick: () => revoke(t) }))))))
+      : h('p', { class: 'adm-muted', text: 'No members.' })))
+      : [card({}, empty({ icon: 'users', title: 'No groups yet', text: 'A group is everyone who is a member of it. Give a group access once, and add people to it.', bare: true }))]),
+  ];
+}
+
+function capabilitySelect(name) {
+  return h('select', { name, class: 'adm-select' }, (state.access.roles?.capabilities ?? []).length
+    ? state.access.roles.capabilities.map((c) => h('option', { value: c.id, text: c.id }))
+    : ['plans.view', 'plans.edit', 'plans.review', 'places.manage', 'branding.manage', 'identity.manage', 'system.view', 'tokens.own'].map((c) => h('option', { value: c, text: c })));
+}
+
+// exploreView answers who can do something to a place, what someone can do
+// it to, and whether one subject may do one thing to one object and why.
+function exploreView() {
+  const n = names();
+  const ex = state.access.explore;
+  const ask = (fn) => async (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(e.target));
+    try {
+      await fn(v);
+    } catch (err) {
+      toast(explain(err).message, true);
+    }
+    render();
+  };
+  const whoForm = h('form', { class: 'adm-inline-form', onsubmit: ask(async (v) => { ex.who = { ...v, reach: (await state.client.whoCan(v.object, v.capability)).reach }; }) },
+    h('select', { name: 'object', class: 'adm-select' }, objectOptions().map(([v, t]) => h('option', { value: v, text: t, selected: ex.who?.object === v ? true : null }))),
+    capabilitySelect('capability'), btn('Who can?', { type: 'submit', kind: 'primary' }));
+  const whatForm = h('form', { class: 'adm-inline-form', onsubmit: ask(async (v) => { ex.what = { ...v, reach: (await state.client.whatCan(v.subject, v.capability)).reach }; }) },
+    subjectSelect('subject', ex.what?.subject), capabilitySelect('capability'), btn('What can they?', { type: 'submit', kind: 'primary' }));
+  const checkForm = h('form', { class: 'adm-inline-form', onsubmit: ask(async (v) => { ex.check = { ...v, decision: await state.client.check(v) }; }) },
+    subjectSelect('subject', ex.check?.subject), capabilitySelect('capability'),
+    h('select', { name: 'object', class: 'adm-select' }, objectOptions().map(([v, t]) => h('option', { value: v, text: t }))),
+    btn('Check', { type: 'submit', kind: 'primary' }));
+  return [
+    card({ title: 'Who can…', icon: 'users' }, whoForm, ex.who ? (ex.who.reach.length
+      ? table(['Who', 'Because'], ex.who.reach.map((r) => h('tr', {}, h('td', {}, h('strong', { text: nodeLabel(r.subject, n) })), h('td', {}, pathView(r.path)))))
+      : h('p', { class: 'adm-muted', text: 'Nobody.' })) : null),
+    card({ title: 'What can…', icon: 'places' }, whatForm, ex.what ? (ex.what.reach.length
+      ? table(['Where', 'Because'], ex.what.reach.map((r) => h('tr', {}, h('td', {}, h('strong', { text: nodeLabel(r.object, n) })), h('td', {}, pathView(r.path)))))
+      : h('p', { class: 'adm-muted', text: 'Nothing.' })) : null),
+    card({ title: 'Check one decision', icon: 'check' }, checkForm, ex.check ? h('div', {},
+      badge(ex.check.decision.allowed ? 'Allowed' : 'Denied', ex.check.decision.allowed ? 'ok' : 'bad'),
+      ex.check.decision.policy ? h('p', { class: 'adm-muted' }, 'Cedar policy: ', h('code', { text: ex.check.decision.policy })) : null,
+      ex.check.decision.allowed ? pathView(ex.check.decision.path) : h('p', { class: 'adm-muted', text: 'No relationship reaches it.' })) : null),
+  ];
+}
+
+function schemaView() {
+  const schema = state.access.schema;
+  return [
+    card({ title: `Object types · schema version ${schema.version}`, icon: 'places' }, table(['Type', 'Sits in', 'What can be done to it'], schema.types.map((t) => h('tr', {},
+      h('td', {}, h('code', { text: t.name })), h('td', { text: t.parents.join(', ') || '—' }), h('td', {}, chips(t.permissions)))))),
+    card({ title: 'Relations', icon: 'shield', actions: [linkBtn('Edit custom relations', '#roles', 'pencil')] }, table(['Relation', 'Grants', 'Held on', 'Held by'], schema.relations.map((r) => h('tr', {},
+      h('td', {}, h('strong', { text: r.name }), h('div', { class: 'sub', text: r.builtIn ? `${r.id} · built in` : r.id })),
+      h('td', {}, chips(r.grants)), h('td', { text: r.on.join(', ') }), h('td', { text: r.subjects.join(', ') }))))),
+    card({ title: 'Cedar policies', icon: 'doc' }, h('p', { class: 'adm-muted', style: 'margin:0', text: 'Fixed text compiled from the capabilities. Relationships are the data Cedar reads: each set someone is in is an entity they are a member of.' }),
+      h('pre', { class: 'adm-code', text: schema.cedar })),
+  ];
 }
 
 // ---- start

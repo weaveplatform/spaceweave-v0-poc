@@ -60,8 +60,19 @@ func packageForm(
 // draftDrawing is a DXF plan traced to a draft.
 func (f *fixture) draftDrawing() catalog.Entry {
 	f.t.Helper()
-	p := filepath.Join(f.t.TempDir(), "Floor 02.dxf")
-	if err := os.WriteFile(p, []byte(dxfBytes), 0o600); err != nil {
+	return f.draftOf("Floor 02.dxf", dxfBytes)
+}
+
+// draftDrawing2 is a second draft, from a different drawing.
+func (f *fixture) draftDrawing2() catalog.Entry {
+	f.t.Helper()
+	return f.draftOf("Floor 03.dxf", dxfBytes+"\n")
+}
+
+func (f *fixture) draftOf(name, content string) catalog.Entry {
+	f.t.Helper()
+	p := filepath.Join(f.t.TempDir(), name)
+	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
 		f.t.Fatal(err)
 	}
 	s := f.store

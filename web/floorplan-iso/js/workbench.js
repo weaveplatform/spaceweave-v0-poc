@@ -5,6 +5,7 @@
 // A drawing's floor package can take a space plan, which is
 // placed on the drawing and traced with it. Under a plain static server the
 // API isn't there, and the page says how to start it instead.
+import { showPlanAccess } from './account.js';
 import { createApi } from './api.js';
 import { signInUrl } from './auth/model.js';
 import { READY } from './plans/index.js';
@@ -227,6 +228,7 @@ export function initWorkbench({ plans, current, refresh, open, onImportStarted, 
 
   function renderReview() {
     const entry = shown();
+    showPlanAccess(entry?.id);
     const reviewable = Boolean(info && entry?.generated && (entry.status === 'draft' || entry.status === 'approved'));
     review.hidden = !reviewable;
     const pending = Boolean(drafts.get(entry?.id)?.changes.size);

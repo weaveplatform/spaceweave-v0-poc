@@ -63,6 +63,15 @@ export function createAdminClient(fetchImpl = globalThis.fetch, { onSignedOut } 
     updateAccessSettings: (basedOn, input) => call('access-settings', { method: 'PUT', basedOn, body: input }),
     audit: (limit = 100) => call('audit', { query: { limit } }),
 
+    // Relationships: who holds what on which place, read through the schema.
+    accessSchema: () => call('access/schema'),
+    relationships: ({ object, relation, subject } = {}) => call('access/relationships', { query: { object, relation, subject } }),
+    grant: (input) => call('access/relationships', { method: 'POST', body: input }),
+    revoke: ({ object, relation, subject }) => call('access/relationships', { method: 'DELETE', query: { object, relation, subject } }),
+    check: (input) => call('access/check', { method: 'POST', body: input }),
+    whatCan: (subject, capability) => call('access/objects', { query: { subject, capability } }),
+    whoCan: (object, capability) => call('access/subjects', { query: { object, capability } }),
+
     // Single sign-on providers.
     providers: () => call('identity-providers'),
     createProvider: (input) => call('identity-providers', { method: 'POST', body: input }),

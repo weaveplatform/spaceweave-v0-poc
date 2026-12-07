@@ -226,8 +226,8 @@ const ADMIN = { capabilities: ['plans.view', 'places.manage', 'identity.manage',
 test('sections follow the capabilities', () => {
   assert.equal(can(ADMIN, 'identity.manage'), true);
   assert.equal(can(null, 'identity.manage'), false);
-  assert.deepEqual(sectionsFor(ADMIN), ['overview', 'places', 'plans', 'organisation', 'users', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit', 'tokens']);
-  assert.deepEqual(sectionsFor({ capabilities: ['identity.manage'] }), ['users', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit']);
+  assert.deepEqual(sectionsFor(ADMIN), ['overview', 'places', 'plans', 'organisation', 'users', 'access', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit', 'tokens']);
+  assert.deepEqual(sectionsFor({ capabilities: ['identity.manage'] }), ['users', 'access', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit']);
   assert.equal(homeFor(ADMIN), 'overview');
   assert.equal(homeFor({ capabilities: ['identity.manage'] }), 'users');
   assert.equal(homeFor({ capabilities: ['plans.view', 'tokens.own'] }), 'tokens');

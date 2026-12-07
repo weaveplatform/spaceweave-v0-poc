@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/weaveplatform/spaceweave/internal/identity/api"
@@ -103,4 +105,47 @@ func (s *Store) ReplaceParents(ctx context.Context, parents []api.Tuple, now tim
 		}
 		return nil
 	})
+}
+
+// SyncGroups makes the groups single sign-on puts userID in exactly groups,
+// leaving memberships an administrator gave alone. It reports whether any
+// changed.
+func (s *Store) SyncGroups(ctx context.Context, userID string, groups []string, now time.Time) (bool, error) {
+	changed := false
+	err := s.Tx(ctx, func(ctx context.Context) error {
+		all, err := s.Tuples(ctx)
+		if err != nil {
+			return err
+		}
+		subject := api.TypeUser + ":" + userID
+		held := map[string]string{}
+		for _, t := range all {
+			if t.Relation == api.RelMember && t.Subject == subject && strings.HasPrefix(t.Object, api.TypeGroup+":") {
+				held[strings.TrimPrefix(t.Object, api.TypeGroup+":")] = t.Origin
+			}
+		}
+		for g, origin := range held {
+			if origin == api.OriginIdP && !slices.Contains(groups, g) {
+				if err := s.DeleteTuple(ctx, api.Tuple{Object: api.TypeGroup + ":" + g, Relation: api.RelMember, Subject: subject}); err != nil {
+					return err
+				}
+				changed = true
+			}
+		}
+		for _, g := range groups {
+			if _, ok := held[g]; ok {
+				continue
+			}
+			t := api.Tuple{
+				Object: api.TypeGroup + ":" + g, Relation: api.RelMember, Subject: subject,
+				Origin: api.OriginIdP, CreatedBy: "sso", CreatedAt: now,
+			}
+			if err := s.WriteTuple(ctx, t); err != nil {
+				return err
+			}
+			changed = true
+		}
+		return nil
+	})
+	return changed, err
 }

@@ -908,6 +908,9 @@ type MeSomewhere string
 // MyAccess defines model for MyAccess.
 type MyAccess struct {
 	Objects map[string][]string `json:"objects"`
+
+	// Owners Who owns each plan listed that has an owner: the person who uploaded it.
+	Owners *map[string]string `json:"owners,omitempty"`
 }
 
 // Organisation The organisation: it owns the sites and the brand.

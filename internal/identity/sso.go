@@ -309,6 +309,20 @@ func (m *Module) syncFederated(
 		if changed, err = m.st.SyncRoles(ctx, u.ID, give); err != nil {
 			return u, err //nolint:wrapcheck // the store names it
 		}
+		// Each provider group is also a group relationships can name, so
+		// an administrator gives "london-facilities" a site once and the
+		// provider keeps its members.
+		groups := []string{}
+		for _, name := range who.Groups {
+			if id, ok := core.GroupID(name); ok && !slices.Contains(groups, id) {
+				groups = append(groups, id)
+			}
+		}
+		joined, err := m.st.SyncGroups(ctx, u.ID, groups, m.clock())
+		if err != nil {
+			return u, err //nolint:wrapcheck // the store names it
+		}
+		changed = changed || joined
 	}
 	var err error
 	if u, err = m.st.UserByID(ctx, u.ID); err != nil {

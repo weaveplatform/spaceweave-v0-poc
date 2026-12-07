@@ -151,6 +151,9 @@ type Authorizer interface {
 	// MyAccess is what the context's principal may do to each object it
 	// can reach, for the pages to show and hide controls.
 	MyAccess(ctx context.Context) (map[string][]Capability, error)
+	// Owners is each owned object's owner's name, so pages can say whose a
+	// draft is.
+	Owners(ctx context.Context) (map[string]string, error)
 }
 
 // AccessAdmin is how an administrator reads and changes relationships.

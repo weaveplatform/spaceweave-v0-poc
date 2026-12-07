@@ -47,6 +47,7 @@ export function createApi(fetchImpl = globalThis.fetch, { onSignedOut } = {}) {
     signOut: () => call('session', { method: 'DELETE' }),
     acceptInvitation: (input) => call('invitations/accept', json(input)),
     me: () => call('me'),
+    myAccess: () => call('me/access'),
     myTokens: () => call('me/tokens'),
     createMyToken: (input) => call('me/tokens', json(input)),
     revokeMyToken: (id) => call(`me/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),

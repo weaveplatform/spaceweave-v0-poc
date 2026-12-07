@@ -230,6 +230,24 @@ func testSSORoles(t *testing.T, k *kit) {
 	if err != nil || !slices.Equal(roles(s), []string{api.RoleEditor, api.RoleViewer}) || !s.Principal.Has(api.PlansEdit) {
 		t.Fatalf("by group %v %v", roles(s), err)
 	}
+	// The provider's groups are groups relationships can name, and give
+	// what an administrator gave the group.
+	groups := func() []string {
+		t.Helper()
+		got, err := k.m.Relationships(admin, api.TupleQuery{Relation: api.RelMember, Subject: "user:" + s.Principal.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, r := range got {
+			out = append(out, r.Object+"/"+r.Origin)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got := groups(); !slices.Equal(got, []string{"group:g-eds/idp", "group:g-other/idp"}) {
+		t.Fatalf("groups from the provider %v", got)
+	}
 	// Too many groups for the token: roles stay as they were.
 	// Microsoft Entra ID's overage: where to ask for the groups instead.
 	iss.As(map[string]any{
@@ -247,6 +265,9 @@ func testSSORoles(t *testing.T, k *kit) {
 	iss.As(map[string]any{"sub": "carol", "email": "carol@example.com", "groups": []string{}})
 	if s, err = k.sso(t, iss, p.ID); err != nil || !slices.Equal(roles(s), []string{api.RoleViewer}) || s.Principal.Has(api.PlansEdit) {
 		t.Fatalf("left group %v %v", roles(s), err)
+	}
+	if got := groups(); len(got) != 0 {
+		t.Fatalf("groups after leaving them %v", got)
 	}
 	// A role an administrator gave stays when the group goes.
 	u, _ := k.m.User(admin, s.Principal.ID)

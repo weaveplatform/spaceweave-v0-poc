@@ -348,3 +348,28 @@ func (m *Module) MyAccess(ctx context.Context) (map[string][]api.Capability, err
 	}
 	return out, nil
 }
+
+// Owners is each owned object's owner's name, or their id if they have
+// gone.
+func (m *Module) Owners(ctx context.Context) (map[string]string, error) {
+	all, err := m.st.Tuples(ctx)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names it
+	}
+	out := map[string]string{}
+	names := map[string]string{}
+	for _, t := range all {
+		typ, id, _, _ := core.Subject(t.Subject)
+		if t.Relation != api.RelOwner || typ != api.TypeUser {
+			continue
+		}
+		if _, ok := names[id]; !ok {
+			names[id] = id
+			if u, err := m.st.UserByID(ctx, id); err == nil {
+				names[id] = u.Name
+			}
+		}
+		out[t.Object] = names[id]
+	}
+	return out, nil
+}
