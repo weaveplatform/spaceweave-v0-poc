@@ -10,3 +10,6 @@
 # preserve the LF written by the YAML bundler and Go code generator.
 *.yaml text eol=lf
 *.go text eol=lf
+
+# The Cedar schema golden test compares bytes.
+*.cedarschema text eol=lf
