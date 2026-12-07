@@ -110,8 +110,8 @@ crash, is corrected at the next start.
 ## Demo
 
 ```sh
-make demo-b                                  # places, plans, people and relationships
-go run ./cmd/spaceweave --output .demo-b/generated --inbox .demo-b/inbox serve
+make demo                                  # places, plans, people and relationships
+go run ./cmd/spaceweave --output .demo/generated --inbox .demo/inbox serve
 ```
 
 Or in Docker, seeded before the server starts (`SPACEWEAVE_PORT` picks
@@ -122,7 +122,7 @@ docker compose --profile demo up --build
 ```
 
 Sign in at http://127.0.0.1:8000/login.html as any person in
-`demo/acme-b.yaml`, which holds their emails and passwords:
+`demo/acme.yaml`, which holds their emails and passwords:
 
 | Person | Holds | Sees |
 | --- | --- | --- |

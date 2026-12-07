@@ -39,7 +39,7 @@ services:
 
   # docker compose --profile demo up --build: before serving, seeds the
   # Acme access demonstration (`spaceweave demo`, docs/access.md) into the
-  # volumes: places, plans, the people in demo/acme-b.yaml, whose emails and
+  # volumes: places, plans, the people in demo/acme.yaml, whose emails and
   # passwords sign in, and their relationships. Running it again changes
   # nothing but renewing the reviewer's expiry; remove the volumes (docker
   # compose down -v) to start again.
@@ -50,7 +50,7 @@ services:
       SPACEWEAVE_TRACER: auto
       SPACEWEAVE_DATABASE_URL: ${SPACEWEAVE_DATABASE_URL:-}
       SPACEWEAVE_IDENTITY_DATABASE_URL: ${SPACEWEAVE_IDENTITY_DATABASE_URL:-}
-    command: ["demo", "demo/acme-b.yaml"]
+    command: ["demo", "demo/acme.yaml"]
     volumes:
       - inbox:/app/floorplans/inbox
       - generated:/app/web/floorplan-iso/generated

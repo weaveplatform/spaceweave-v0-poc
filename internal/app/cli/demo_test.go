@@ -9,7 +9,7 @@ import (
 
 func TestUnitDemo(t *testing.T) {
 	e := newEnv(t, tracer)
-	seed := filepath.Join("..", "..", "..", "demo", "acme-b.yaml")
+	seed := filepath.Join("..", "..", "..", "demo", "acme.yaml")
 	for range 2 { // a second run reuses the first's places, plans and people
 		if code := e.run("demo", seed); code != 0 {
 			t.Fatalf("demo: %d %s", code, e.stderr)

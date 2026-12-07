@@ -48,5 +48,5 @@ terraform.rc
 /web/floorplan-iso/generated/
 /data/
 
-# The access demonstration's throwaway installation (make demo-b).
-/.demo-b/
+# The access demonstration's throwaway installation (make demo).
+/.demo/

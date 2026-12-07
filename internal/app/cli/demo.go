@@ -32,7 +32,7 @@ type demoSeed struct {
 }
 
 // Seed file emails the scenario gives access to. They must match
-// demo/acme-b.yaml.
+// demo/acme.yaml.
 const (
 	demoSam   = "sam@acme.example"
 	demoPriya = "priya@acme.example"
