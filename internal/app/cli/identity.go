@@ -57,10 +57,12 @@ func demoCmd(app App, f *flags) *cobra.Command {
 	var expires time.Duration
 	cmd := &cobra.Command{
 		Use:   "demo",
-		Short: "Fill a new server with places, people and role assignments to try access on",
+		Short: "Fill a new server with places, people, policies and a token to try access on",
 		Long: "Makes Acme: London (building B1, floors G and L3) and Manchester (building M1, floor G); " +
-			"Priya, an administrator; Raj, Workplace admin at London; Mia, an editor on L3 only; and Sam, " +
-			"a viewer at Manchester who also reviews London's ground floor until --expires-in from now. " +
+			"Sam, the organisation admin; Priya, in the london-facilities group; Raj, with an inline policy " +
+			"on L3 only; Mia, read-only on Manchester who also reviews its ground floor until --expires-in " +
+			"from now; a guardrail that only administrators delete floor plans; and lobby-kiosk, an " +
+			"application token held to reading by its permissions boundary. " +
 			"Plans already traced are shared across the floors. It refuses a server someone has set up. " +
 			"Sign-in details are written to <output>/.demo-accounts, never printed.",
 		Args: usageArgs(0),
@@ -101,6 +103,10 @@ func demoCmd(app App, f *flags) *cobra.Command {
 			var b strings.Builder
 			b.WriteString("# Demo accounts for this local server. Sign in at /login.html.\n")
 			for _, a := range demo.Accounts {
+				if a.Token != "" {
+					fmt.Fprintf(&b, "\n%s\n  token:    %s\n  access:   %s\n", a.Name, a.Token, a.Access)
+					continue
+				}
 				fmt.Fprintf(&b, "\n%s\n  email:    %s\n  password: %s\n  access:   %s\n", a.Name, a.Email, a.Password, a.Access)
 			}
 			file := DemoAccountsFile(c.Output)
@@ -108,7 +114,7 @@ func demoCmd(app App, f *flags) *cobra.Command {
 				return fmt.Errorf("write %s: %w", file, err)
 			}
 			_ = os.Remove(application.SetupCodeFile(c)) // claimed by the demo's administrator
-			_, _ = fmt.Fprintf(app.Stdout, "demo ready: %d people, %d plans on floors; sign-in details in %s\n",
+			_, _ = fmt.Fprintf(app.Stdout, "demo ready: %d accounts, %d plans on floors; sign-in details in %s\n",
 				len(demo.Accounts), len(plans), file)
 			return nil
 		},

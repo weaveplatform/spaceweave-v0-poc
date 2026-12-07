@@ -6,6 +6,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -19,10 +20,11 @@ const OrganisationID = "default"
 
 // Organisation owns the sites and the brand.
 type Organisation struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Region  string `json:"region,omitempty"`
-	Version int    `json:"version"`
+	ID      string     `json:"id"`
+	Name    string     `json:"name"`
+	Region  string     `json:"region,omitempty"`
+	SRN     kernel.SRN `json:"srn,omitempty"`
+	Version int        `json:"version"`
 }
 
 // OrganisationInput is what an operator sets on the organisation.
@@ -36,7 +38,8 @@ type Site struct {
 	ID             string `json:"id"`
 	OrganisationID string `json:"organisationId"`
 	SiteInput
-	Version int `json:"version"`
+	SRN     kernel.SRN `json:"srn,omitempty"`
+	Version int        `json:"version"`
 }
 
 // SiteInput is what an operator sets on a site. Timezone is an IANA name;
@@ -54,7 +57,8 @@ type Building struct {
 	ID     string `json:"id"`
 	SiteID string `json:"siteId"`
 	BuildingInput
-	Version int `json:"version"`
+	SRN     kernel.SRN `json:"srn,omitempty"`
+	Version int        `json:"version"`
 }
 
 // BuildingInput is what an operator sets on a building.
@@ -70,9 +74,10 @@ type Floor struct {
 	FloorInput
 	// Plans are the floor plans assigned to the floor, newest first: its
 	// revisions. Current is the one people see; empty until one is chosen.
-	Plans   []PlanRef `json:"plans"`
-	Current string    `json:"current,omitempty"`
-	Version int       `json:"version"`
+	Plans   []PlanRef  `json:"plans"`
+	Current string     `json:"current,omitempty"`
+	SRN     kernel.SRN `json:"srn,omitempty"`
+	Version int        `json:"version"`
 }
 
 // FloorInput is what an operator sets on a floor.
@@ -117,7 +122,7 @@ func (p Places) FloorOf(planID string) (Floor, bool) {
 	})
 }
 
-// Kernel is the place tree authorization walks: each site under the
+// Kernel is the place tree SRNs are made from: each site under the
 // organisation, each building under its site, each floor under its
 // building, and the floor each plan is on.
 func (p Places) Kernel() kernel.PlaceTree {
@@ -137,31 +142,96 @@ func (p Places) Kernel() kernel.PlaceTree {
 	return t
 }
 
-// Within is the places s reaches: those it covers, and the sites and
-// buildings above them, so a list can lead down to them. The organisation
-// stays, as the root everything hangs from.
-func (p Places) Within(s kernel.Scope) Places {
-	if s.All {
-		return p
+// Keep is the places keep says yes to, with the sites and buildings above
+// them, so a list still leads down to a floor someone may see. The
+// organisation stays, as the root everything hangs from.
+func (p Places) Keep(keep func(kernel.Place) bool) Places {
+	t := p.Kernel()
+	shown := map[kernel.Place]bool{}
+	mark := func(pl kernel.Place) {
+		if keep(pl) {
+			for _, a := range t.Chain(pl) {
+				shown[a] = true
+			}
+		}
 	}
-	s.Tree = p.Kernel()
+	for _, x := range p.Sites {
+		mark(kernel.Place{Kind: kernel.PlaceSite, ID: x.ID})
+	}
+	for _, x := range p.Buildings {
+		mark(kernel.Place{Kind: kernel.PlaceBuilding, ID: x.ID})
+	}
+	for _, x := range p.Floors {
+		mark(kernel.Place{Kind: kernel.PlaceFloor, ID: x.ID})
+	}
 	out := Places{Organisation: p.Organisation, Sites: []Site{}, Buildings: []Building{}, Floors: []Floor{}}
 	for _, x := range p.Sites {
-		if s.Reaches(kernel.Place{Kind: kernel.PlaceSite, ID: x.ID}) {
+		if shown[kernel.Place{Kind: kernel.PlaceSite, ID: x.ID}] {
 			out.Sites = append(out.Sites, x)
 		}
 	}
 	for _, x := range p.Buildings {
-		if s.Reaches(kernel.Place{Kind: kernel.PlaceBuilding, ID: x.ID}) {
+		if shown[kernel.Place{Kind: kernel.PlaceBuilding, ID: x.ID}] {
 			out.Buildings = append(out.Buildings, x)
 		}
 	}
 	for _, x := range p.Floors {
-		if s.Reaches(kernel.Place{Kind: kernel.PlaceFloor, ID: x.ID}) {
+		if shown[kernel.Place{Kind: kernel.PlaceFloor, ID: x.ID}] {
 			out.Floors = append(out.Floors, x)
 		}
 	}
 	return out
+}
+
+// WithSRNs is a copy of p with every place's SRN filled in.
+func (p Places) WithSRNs() Places {
+	t := p.Kernel()
+	out := Places{
+		Organisation: p.Organisation, Sites: slices.Clone(p.Sites), Buildings: slices.Clone(p.Buildings),
+		Floors: slices.Clone(p.Floors),
+	}
+	out.Organisation.SRN = kernel.OrganisationSRN
+	for i, x := range out.Sites {
+		out.Sites[i].SRN = t.PlaceSRN(kernel.Place{Kind: kernel.PlaceSite, ID: x.ID})
+	}
+	for i, x := range out.Buildings {
+		out.Buildings[i].SRN = t.PlaceSRN(kernel.Place{Kind: kernel.PlaceBuilding, ID: x.ID})
+	}
+	for i, x := range out.Floors {
+		out.Floors[i].SRN = t.PlaceSRN(kernel.Place{Kind: kernel.PlaceFloor, ID: x.ID})
+	}
+	return out
+}
+
+var listActions = map[kernel.PlaceKind]kernel.Action{
+	kernel.PlaceSite: kernel.ListSites, kernel.PlaceBuilding: kernel.ListBuildings, kernel.PlaceFloor: kernel.ListFloors,
+}
+
+// Visible is the places the request's principal may list, each decided on
+// its own SRN, and those also says yes to, with the sites and buildings
+// above them; every SRN filled in. With no authorizer in ctx, everything.
+func (p Places) Visible(ctx context.Context, also func(kernel.Place) bool) (Places, error) {
+	az, ok := kernel.AuthorizerFrom(ctx)
+	if !ok {
+		return p.WithSRNs(), nil
+	}
+	t := p.Kernel()
+	var failed error
+	out := p.Keep(func(pl kernel.Place) bool {
+		if failed != nil {
+			return false
+		}
+		d, err := az.Authorize(ctx, listActions[pl.Kind], t.PlaceSRN(pl))
+		if err != nil {
+			failed = err
+			return false
+		}
+		return d.Allowed() || also != nil && also(pl)
+	})
+	if failed != nil {
+		return Places{}, fmt.Errorf("authorize: %w", failed)
+	}
+	return out.WithSRNs(), nil
 }
 
 func find[T any](items []T, match func(T) bool) (T, bool) {

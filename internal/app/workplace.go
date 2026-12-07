@@ -19,8 +19,8 @@ func OpenWorkplace(c config.Config) (*store.Store, error) {
 	return s, nil
 }
 
-// PlaceTree is the place tree role assignments are scoped to, read from the
-// workplace on each request so a site added a moment ago can be granted.
+// PlaceTree is the place tree SRNs are made from, read from the workplace
+// on each request so a site added a moment ago is named at once.
 func PlaceTree(places wpapi.Service) func(ctx context.Context) (kernel.PlaceTree, error) {
 	return func(ctx context.Context) (kernel.PlaceTree, error) {
 		p, err := places.Places(ctx)

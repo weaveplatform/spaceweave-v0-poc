@@ -309,11 +309,6 @@ func (m *Module) syncFederated(
 		if changed, err = m.st.SyncRoles(ctx, u.ID, give); err != nil {
 			return u, err //nolint:wrapcheck // the store names it
 		}
-		// Kept so roles assigned to a group, at any scope, reach the
-		// people in it between sign-ins.
-		if err := m.st.SetGroups(ctx, u.ID, who.Groups); err != nil {
-			return u, err //nolint:wrapcheck // the store names it
-		}
 	}
 	var err error
 	if u, err = m.st.UserByID(ctx, u.ID); err != nil {

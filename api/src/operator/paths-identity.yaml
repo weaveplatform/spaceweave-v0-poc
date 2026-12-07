@@ -1694,6 +1694,10 @@ components:
         - createdAt
         - version
       properties:
+        srn:
+          type: string
+          maxLength: 2048
+          description: "Its Spaceweave resource name, as policies name it."
         id:
           type: string
           minLength: 1
@@ -1817,6 +1821,10 @@ components:
         - builtIn
         - version
       properties:
+        srn:
+          type: string
+          maxLength: 2048
+          description: "Its Spaceweave resource name, as policies name it."
         id:
           type: string
           minLength: 1
@@ -1967,6 +1975,10 @@ components:
         - createdBy
         - createdAt
       properties:
+        srn:
+          type: string
+          maxLength: 2048
+          description: "Its Spaceweave resource name, as policies name it."
         id:
           type: string
           minLength: 1

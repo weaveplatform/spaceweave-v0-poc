@@ -9,7 +9,7 @@ import { initWorkspace } from './workspace.js';
 import { describeSelection } from './selection.js';
 import { openEditor } from './editor/controller.js';
 import { createApi } from './api.js';
-import { startAccount, showFor } from './account.js';
+import { startAccount, planOpened } from './account.js';
 import { signInUrl } from './auth/model.js';
 import { createThemePicker } from './brand/picker.js';
 import { BUILTIN_THEMES } from './brand/tokens.js';
@@ -395,7 +395,6 @@ async function loadPlan(id) {
   const entry = plans.find((p) => p.id === id && (!p.generated || READY.has(p.status))) ?? PLANS[0];
   const ticket = ++loading;
   loadingPlan = entry.id;
-  showFor(entry.id);
   document.querySelector('#stage').setAttribute('aria-busy', 'true');
   let plan;
   try {
@@ -438,6 +437,7 @@ async function loadPlan(id) {
   planName.textContent = plan.SOURCE.title;
   document.querySelector('#stage').setAttribute('aria-label', `Isometric model of the ${plan.SOURCE.title} floor plan`);
   remember('plan', entry.id);
+  if (entry.generated) planOpened(entry.id);
   document.querySelector('#stage').removeAttribute('aria-busy');
   state.build = 0;
   scene.render(state);

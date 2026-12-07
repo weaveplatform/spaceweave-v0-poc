@@ -25,24 +25,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
-// Defines values for AccessPlaceKind.
+// Defines values for ActionDefinitionAccessLevel.
 const (
-	AccessPlaceKindBuilding     AccessPlaceKind = "building"
-	AccessPlaceKindFloor        AccessPlaceKind = "floor"
-	AccessPlaceKindOrganisation AccessPlaceKind = "organisation"
-	AccessPlaceKindSite         AccessPlaceKind = "site"
+	List                  ActionDefinitionAccessLevel = "List"
+	PermissionsManagement ActionDefinitionAccessLevel = "Permissions management"
+	Read                  ActionDefinitionAccessLevel = "Read"
+	Write                 ActionDefinitionAccessLevel = "Write"
 )
 
-// Valid indicates whether the value is a known member of the AccessPlaceKind enum.
-func (e AccessPlaceKind) Valid() bool {
+// Valid indicates whether the value is a known member of the ActionDefinitionAccessLevel enum.
+func (e ActionDefinitionAccessLevel) Valid() bool {
 	switch e {
-	case AccessPlaceKindBuilding:
+	case List:
 		return true
-	case AccessPlaceKindFloor:
+	case PermissionsManagement:
 		return true
-	case AccessPlaceKindOrganisation:
+	case Read:
 		return true
-	case AccessPlaceKindSite:
+	case Write:
 		return true
 	default:
 		return false
@@ -82,6 +82,66 @@ func (e BrandingSource) Valid() bool {
 	case Config:
 		return true
 	case Edited:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DecisionOutcome.
+const (
+	Allowed      DecisionOutcome = "allowed"
+	ExplicitDeny DecisionOutcome = "explicitDeny"
+	ImplicitDeny DecisionOutcome = "implicitDeny"
+)
+
+// Valid indicates whether the value is a known member of the DecisionOutcome enum.
+func (e DecisionOutcome) Valid() bool {
+	switch e {
+	case Allowed:
+		return true
+	case ExplicitDeny:
+		return true
+	case ImplicitDeny:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DecisionReasonEffect.
+const (
+	Allow DecisionReasonEffect = "Allow"
+	Deny  DecisionReasonEffect = "Deny"
+)
+
+// Valid indicates whether the value is a known member of the DecisionReasonEffect enum.
+func (e DecisionReasonEffect) Valid() bool {
+	switch e {
+	case Allow:
+		return true
+	case Deny:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DecisionReasonKind.
+const (
+	Boundary  DecisionReasonKind = "boundary"
+	Guardrail DecisionReasonKind = "guardrail"
+	Identity  DecisionReasonKind = "identity"
+)
+
+// Valid indicates whether the value is a known member of the DecisionReasonKind enum.
+func (e DecisionReasonKind) Valid() bool {
+	switch e {
+	case Boundary:
+		return true
+	case Guardrail:
+		return true
+	case Identity:
 		return true
 	default:
 		return false
@@ -163,57 +223,42 @@ func (e MeKind) Valid() bool {
 	}
 }
 
-// Defines values for PermissionCapability.
+// Defines values for PrincipalRefType.
 const (
-	PermissionCapabilityBrandingManage PermissionCapability = "branding.manage"
-	PermissionCapabilityIdentityManage PermissionCapability = "identity.manage"
-	PermissionCapabilityPlacesManage   PermissionCapability = "places.manage"
-	PermissionCapabilityPlansEdit      PermissionCapability = "plans.edit"
-	PermissionCapabilityPlansReview    PermissionCapability = "plans.review"
-	PermissionCapabilityPlansView      PermissionCapability = "plans.view"
-	PermissionCapabilitySystemView     PermissionCapability = "system.view"
-	PermissionCapabilityTokensOwn      PermissionCapability = "tokens.own"
+	PrincipalRefTypeGroup PrincipalRefType = "group"
+	PrincipalRefTypeToken PrincipalRefType = "token"
+	PrincipalRefTypeUser  PrincipalRefType = "user"
 )
 
-// Valid indicates whether the value is a known member of the PermissionCapability enum.
-func (e PermissionCapability) Valid() bool {
+// Valid indicates whether the value is a known member of the PrincipalRefType enum.
+func (e PrincipalRefType) Valid() bool {
 	switch e {
-	case PermissionCapabilityBrandingManage:
+	case PrincipalRefTypeGroup:
 		return true
-	case PermissionCapabilityIdentityManage:
+	case PrincipalRefTypeToken:
 		return true
-	case PermissionCapabilityPlacesManage:
-		return true
-	case PermissionCapabilityPlansEdit:
-		return true
-	case PermissionCapabilityPlansReview:
-		return true
-	case PermissionCapabilityPlansView:
-		return true
-	case PermissionCapabilitySystemView:
-		return true
-	case PermissionCapabilityTokensOwn:
+	case PrincipalRefTypeUser:
 		return true
 	default:
 		return false
 	}
 }
 
-// Defines values for PlanPermissionsCapabilities.
+// Defines values for SimulationInputAuthMethod.
 const (
-	PlanPermissionsCapabilitiesPlansEdit   PlanPermissionsCapabilities = "plans.edit"
-	PlanPermissionsCapabilitiesPlansReview PlanPermissionsCapabilities = "plans.review"
-	PlanPermissionsCapabilitiesPlansView   PlanPermissionsCapabilities = "plans.view"
+	SimulationInputAuthMethodAnonymous SimulationInputAuthMethod = "anonymous"
+	SimulationInputAuthMethodSession   SimulationInputAuthMethod = "session"
+	SimulationInputAuthMethodToken     SimulationInputAuthMethod = "token"
 )
 
-// Valid indicates whether the value is a known member of the PlanPermissionsCapabilities enum.
-func (e PlanPermissionsCapabilities) Valid() bool {
+// Valid indicates whether the value is a known member of the SimulationInputAuthMethod enum.
+func (e SimulationInputAuthMethod) Valid() bool {
 	switch e {
-	case PlanPermissionsCapabilitiesPlansEdit:
+	case SimulationInputAuthMethodAnonymous:
 		return true
-	case PlanPermissionsCapabilitiesPlansReview:
+	case SimulationInputAuthMethodSession:
 		return true
-	case PlanPermissionsCapabilitiesPlansView:
+	case SimulationInputAuthMethodToken:
 		return true
 	default:
 		return false
@@ -625,6 +670,21 @@ func (e RevokeMyTokenParamsXSpaceweave) Valid() bool {
 	}
 }
 
+// Defines values for SimulatePolicyParamsXSpaceweave.
+const (
+	SimulatePolicyParamsXSpaceweaveN1 SimulatePolicyParamsXSpaceweave = "1"
+)
+
+// Valid indicates whether the value is a known member of the SimulatePolicyParamsXSpaceweave enum.
+func (e SimulatePolicyParamsXSpaceweave) Valid() bool {
+	switch e {
+	case SimulatePolicyParamsXSpaceweaveN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SignOutParamsXSpaceweave.
 const (
 	SignOutParamsXSpaceweaveN1 SignOutParamsXSpaceweave = "1"
@@ -680,15 +740,28 @@ type AcceptRequest struct {
 	Password string `json:"password"`
 }
 
-// AccessPlace A node of the place tree. A role held at a place holds at every place beneath it.
-type AccessPlace struct {
-	// Id The organisation's id is "default".
-	Id   string          `json:"id"`
-	Kind AccessPlaceKind `json:"kind"`
+// ActionCatalogue Every action a policy can name, with its access level and the resource types it applies to.
+type ActionCatalogue struct {
+	Actions            []ActionDefinition  `json:"actions"`
+	ConditionKeys      []ConditionKey      `json:"conditionKeys"`
+	ConditionOperators []ConditionOperator `json:"conditionOperators"`
+
+	// PolicyVersion The Version every policy document names.
+	PolicyVersion string         `json:"policyVersion"`
+	ResourceTypes []ResourceType `json:"resourceTypes"`
+	Services      []string       `json:"services"`
 }
 
-// AccessPlaceKind defines model for AccessPlace.Kind.
-type AccessPlaceKind string
+// ActionDefinition One action.
+type ActionDefinition struct {
+	AccessLevel   ActionDefinitionAccessLevel `json:"accessLevel"`
+	Action        string                      `json:"action"`
+	Description   string                      `json:"description"`
+	ResourceTypes []string                    `json:"resourceTypes"`
+}
+
+// ActionDefinitionAccessLevel defines model for ActionDefinition.AccessLevel.
+type ActionDefinitionAccessLevel string
 
 // BrandInput Everything about a brand but its logos, which are uploaded on their own.
 type BrandInput struct {
@@ -788,9 +861,53 @@ type Building struct {
 	Name   string `json:"name"`
 	SiteId string `json:"siteId"`
 
+	// Srn Its Spaceweave resource name, as policies name it.
+	Srn *string `json:"srn,omitempty"`
+
 	// Version Goes up by one with every change; pass it as basedOn to change or delete the record.
 	Version int `json:"version"`
 }
+
+// ConditionKey A condition key every request carries.
+type ConditionKey struct {
+	Description string `json:"description"`
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+}
+
+// ConditionOperator A condition operator and the key types it reads.
+type ConditionOperator struct {
+	KeyTypes []string `json:"keyTypes"`
+	Name     string   `json:"name"`
+}
+
+// Decision How a request is decided, and the statements that decided it.
+type Decision struct {
+	Outcome DecisionOutcome  `json:"outcome"`
+	Reasons []DecisionReason `json:"reasons"`
+}
+
+// DecisionOutcome defines model for Decision.Outcome.
+type DecisionOutcome string
+
+// DecisionReason A statement that decided a request: which policy, which version, which Sid.
+type DecisionReason struct {
+	// Ceiling A permissions boundary or guardrail that did not allow the request: an implicit deny.
+	Ceiling   *bool                `json:"ceiling,omitempty"`
+	Effect    DecisionReasonEffect `json:"effect"`
+	Kind      DecisionReasonKind   `json:"kind"`
+	Policy    string               `json:"policy"`
+	PolicySrn string               `json:"policySrn"`
+	Sid       string               `json:"sid"`
+	Version   *string              `json:"version,omitempty"`
+	Via       *string              `json:"via,omitempty"`
+}
+
+// DecisionReasonEffect defines model for DecisionReason.Effect.
+type DecisionReasonEffect string
+
+// DecisionReasonKind defines model for DecisionReason.Kind.
+type DecisionReasonKind string
 
 // EditRequest defines model for EditRequest.
 type EditRequest struct {
@@ -824,6 +941,9 @@ type Floor struct {
 	Ordinal int            `json:"ordinal"`
 	Plans   []FloorPlanRef `json:"plans"`
 
+	// Srn Its Spaceweave resource name, as policies name it.
+	Srn *string `json:"srn,omitempty"`
+
 	// Version Goes up by one with every change; pass it as basedOn to change or delete the record.
 	Version int `json:"version"`
 }
@@ -846,29 +966,38 @@ type Floorplan struct {
 	EditDraft *time.Time `json:"editDraft,omitempty"`
 
 	// EditedAt When an edited layout was last published as the model; absent while the model is as traced.
-	EditedAt  *time.Time `json:"editedAt,omitempty"`
-	Error     *string    `json:"error,omitempty"`
-	Files     *[]File    `json:"files,omitempty"`
-	Format    string     `json:"format"`
-	Id        string     `json:"id"`
-	Note      *string    `json:"note,omitempty"`
-	Original  string     `json:"original"`
-	Progress  *Progress  `json:"progress,omitempty"`
-	Scale     *Scale     `json:"scale,omitempty"`
-	Sha256    string     `json:"sha256"`
-	Source    string     `json:"source"`
-	Status    Status     `json:"status"`
-	Summary   *string    `json:"summary,omitempty"`
-	Title     string     `json:"title"`
-	Tracer    *string    `json:"tracer,omitempty"`
-	UpdatedAt time.Time  `json:"updatedAt"`
-	Upload    string     `json:"upload"`
+	EditedAt *time.Time `json:"editedAt,omitempty"`
+	Error    *string    `json:"error,omitempty"`
+	Files    *[]File    `json:"files,omitempty"`
+	Format   string     `json:"format"`
+	Id       string     `json:"id"`
+	Note     *string    `json:"note,omitempty"`
+	Original string     `json:"original"`
+	Progress *Progress  `json:"progress,omitempty"`
+	Scale    *Scale     `json:"scale,omitempty"`
+	Sha256   string     `json:"sha256"`
+	Source   string     `json:"source"`
+
+	// Srn Its Spaceweave resource name, as policies name it.
+	Srn       *string   `json:"srn,omitempty"`
+	Status    Status    `json:"status"`
+	Summary   *string   `json:"summary,omitempty"`
+	Title     string    `json:"title"`
+	Tracer    *string   `json:"tracer,omitempty"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Upload    string    `json:"upload"`
 }
 
 // FloorplanPage defines model for FloorplanPage.
 type FloorplanPage struct {
 	NextCursor *string     `json:"nextCursor,omitempty"`
 	Plans      []Floorplan `json:"plans"`
+}
+
+// FloorplanPermissions What the caller may do to a floor plan.
+type FloorplanPermissions struct {
+	Actions []string `json:"actions"`
+	Srn     string   `json:"srn"`
 }
 
 // Format defines model for Format.
@@ -947,12 +1076,20 @@ type LayerRule struct {
 
 // Me Who is signed in, and what they may do.
 type Me struct {
+	// Actions Actions some identity policy of theirs allows somewhere: what a page may offer, not a decision.
+	Actions      *[]string        `json:"actions,omitempty"`
 	Capabilities []MeCapabilities `json:"capabilities"`
 	Email        *string          `json:"email,omitempty"`
-	Id           string           `json:"id"`
-	Kind         MeKind           `json:"kind"`
-	Name         string           `json:"name"`
-	Roles        []string         `json:"roles"`
+
+	// Groups The groups they are in.
+	Groups *[]string `json:"groups,omitempty"`
+	Id     string    `json:"id"`
+	Kind   MeKind    `json:"kind"`
+	Name   string    `json:"name"`
+	Roles  []string  `json:"roles"`
+
+	// Srn Its Spaceweave resource name, as policies name it.
+	Srn *string `json:"srn,omitempty"`
 }
 
 // MeCapabilities defines model for Me.Capabilities.
@@ -971,23 +1108,11 @@ type Organisation struct {
 	// Region Where its data is kept, e.g. eu-west.
 	Region *string `json:"region,omitempty"`
 
+	// Srn Its Spaceweave resource name, as policies name it.
+	Srn *string `json:"srn,omitempty"`
+
 	// Version Goes up by one with every change; pass it as basedOn to change or delete the record.
 	Version int `json:"version"`
-}
-
-// Permission defines model for Permission.
-type Permission struct {
-	Capability PermissionCapability `json:"capability"`
-	Everywhere bool                 `json:"everywhere"`
-	Places     []AccessPlace        `json:"places"`
-}
-
-// PermissionCapability defines model for Permission.Capability.
-type PermissionCapability string
-
-// PermissionList defines model for PermissionList.
-type PermissionList struct {
-	Permissions []Permission `json:"permissions"`
 }
 
 // PersonalTokenRequest defines model for PersonalTokenRequest.
@@ -1004,13 +1129,14 @@ type Places struct {
 	Sites        []Site       `json:"sites"`
 }
 
-// PlanPermissions defines model for PlanPermissions.
-type PlanPermissions struct {
-	Capabilities []PlanPermissionsCapabilities `json:"capabilities"`
+// PrincipalRef A person (user), group or application token (token).
+type PrincipalRef struct {
+	Id   string           `json:"id"`
+	Type PrincipalRefType `json:"type"`
 }
 
-// PlanPermissionsCapabilities defines model for PlanPermissions.Capabilities.
-type PlanPermissionsCapabilities string
+// PrincipalRefType defines model for PrincipalRef.Type.
+type PrincipalRefType string
 
 // Problem defines model for Problem.
 type Problem struct {
@@ -1046,6 +1172,13 @@ type Progress struct {
 	CostUsd float32 `json:"costUsd"`
 	Submits int     `json:"submits"`
 	Turn    int     `json:"turn"`
+}
+
+// ResourceType A kind of resource and the SRN its resources have.
+type ResourceType struct {
+	Service   string `json:"service"`
+	SrnFormat string `json:"srnFormat"`
+	Type      string `json:"type"`
 }
 
 // ReviewReply defines model for ReviewReply.
@@ -1119,6 +1252,42 @@ type SignInRequest struct {
 	Password string `json:"password"`
 }
 
+// Simulation Each action on each resource, and the Cedar each action compiled to.
+type Simulation struct {
+	Cedar   map[string]string  `json:"cedar"`
+	Results []SimulationResult `json:"results"`
+}
+
+// SimulationInput Requests to decide as the principal would make them, without making them.
+type SimulationInput struct {
+	// Actions Actions; wildcards such as floorplans:* are expanded.
+	Actions []string `json:"actions"`
+
+	// AuthMethod The value of sw:AuthMethod.
+	AuthMethod *SimulationInputAuthMethod `json:"authMethod,omitempty"`
+
+	// CurrentTime The value of sw:CurrentTime; now when absent.
+	CurrentTime *time.Time `json:"currentTime,omitempty"`
+
+	// Principal A person (user), group or application token (token).
+	Principal PrincipalRef `json:"principal"`
+
+	// Resources SRNs; none means *.
+	Resources *[]string `json:"resources,omitempty"`
+}
+
+// SimulationInputAuthMethod The value of sw:AuthMethod.
+type SimulationInputAuthMethod string
+
+// SimulationResult One action on one resource.
+type SimulationResult struct {
+	Action string `json:"action"`
+
+	// Decision How a request is decided, and the statements that decided it.
+	Decision Decision `json:"decision"`
+	Resource string   `json:"resource"`
+}
+
 // Site A site (venue) and, in a tree, its buildings by name.
 type Site struct {
 	Address   *string     `json:"address,omitempty"`
@@ -1130,6 +1299,9 @@ type Site struct {
 	// Name One line, no leading or trailing spaces; unique among its siblings, ignoring case.
 	Name           string `json:"name"`
 	OrganisationId string `json:"organisationId"`
+
+	// Srn Its Spaceweave resource name, as policies name it.
+	Srn *string `json:"srn,omitempty"`
 
 	// Timezone IANA timezone, e.g. Europe/London.
 	Timezone string `json:"timezone"`
@@ -1167,6 +1339,9 @@ type Token struct {
 	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
 	Name       string     `json:"name"`
 	OwnerId    *string    `json:"ownerId,omitempty"`
+
+	// Srn Its Spaceweave resource name, as policies name it.
+	Srn *string `json:"srn,omitempty"`
 }
 
 // TokenCapabilities defines model for Token.Capabilities.
@@ -1347,6 +1522,15 @@ type RevokeMyTokenParams struct {
 // RevokeMyTokenParamsXSpaceweave defines parameters for RevokeMyToken.
 type RevokeMyTokenParamsXSpaceweave string
 
+// SimulatePolicyParams defines parameters for SimulatePolicy.
+type SimulatePolicyParams struct {
+	// XSpaceweave Must be 1 on every write. A signed-in browser's write is refused without it, which stops other sites' pages making changes with its cookie. It is not a credential.
+	XSpaceweave SimulatePolicyParamsXSpaceweave `json:"X-Spaceweave"`
+}
+
+// SimulatePolicyParamsXSpaceweave defines parameters for SimulatePolicy.
+type SimulatePolicyParamsXSpaceweave string
+
 // SignOutParams defines parameters for SignOut.
 type SignOutParams struct {
 	// XSpaceweave Must be 1 on every write. A signed-in browser's write is refused without it, which stops other sites' pages making changes with its cookie. It is not a credential.
@@ -1407,6 +1591,9 @@ type PutLayerProfileJSONRequestBody = LayerProfile
 // CreateMyTokenJSONRequestBody defines body for CreateMyToken for application/json ContentType.
 type CreateMyTokenJSONRequestBody = PersonalTokenRequest
 
+// SimulatePolicyJSONRequestBody defines body for SimulatePolicy for application/json ContentType.
+type SimulatePolicyJSONRequestBody = SimulationInput
+
 // SignInJSONRequestBody defines body for SignIn for application/json ContentType.
 type SignInJSONRequestBody = SignInRequest
 
@@ -1415,6 +1602,9 @@ type SetUpJSONRequestBody = SetupRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+
+	// (GET /actions)
+	ListActions(w http.ResponseWriter, r *http.Request)
 
 	// (GET /branding)
 	GetBranding(w http.ResponseWriter, r *http.Request)
@@ -1494,9 +1684,6 @@ type ServerInterface interface {
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
 
-	// (GET /me/permissions)
-	GetMyPermissions(w http.ResponseWriter, r *http.Request)
-
 	// (GET /me/tokens)
 	ListMyTokens(w http.ResponseWriter, r *http.Request)
 
@@ -1508,6 +1695,9 @@ type ServerInterface interface {
 
 	// (GET /places)
 	GetPlaces(w http.ResponseWriter, r *http.Request)
+
+	// (POST /policy-simulator)
+	SimulatePolicy(w http.ResponseWriter, r *http.Request, params SimulatePolicyParams)
 
 	// (DELETE /session)
 	SignOut(w http.ResponseWriter, r *http.Request, params SignOutParams)
@@ -1528,6 +1718,11 @@ type ServerInterface interface {
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 
 type Unimplemented struct{}
+
+// (GET /actions)
+func (_ Unimplemented) ListActions(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
 
 // (GET /branding)
 func (_ Unimplemented) GetBranding(w http.ResponseWriter, r *http.Request) {
@@ -1659,11 +1854,6 @@ func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// (GET /me/permissions)
-func (_ Unimplemented) GetMyPermissions(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
 // (GET /me/tokens)
 func (_ Unimplemented) ListMyTokens(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -1681,6 +1871,11 @@ func (_ Unimplemented) RevokeMyToken(w http.ResponseWriter, r *http.Request, tok
 
 // (GET /places)
 func (_ Unimplemented) GetPlaces(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /policy-simulator)
+func (_ Unimplemented) SimulatePolicy(w http.ResponseWriter, r *http.Request, params SimulatePolicyParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1717,6 +1912,20 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListActions operation middleware
+func (siw *ServerInterfaceWrapper) ListActions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListActions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetBranding operation middleware
 func (siw *ServerInterfaceWrapper) GetBranding(w http.ResponseWriter, r *http.Request) {
@@ -2727,20 +2936,6 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 	handler.ServeHTTP(w, r)
 }
 
-// GetMyPermissions operation middleware
-func (siw *ServerInterfaceWrapper) GetMyPermissions(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetMyPermissions(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // ListMyTokens operation middleware
 func (siw *ServerInterfaceWrapper) ListMyTokens(w http.ResponseWriter, r *http.Request) {
 
@@ -2859,6 +3054,51 @@ func (siw *ServerInterfaceWrapper) GetPlaces(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetPlaces(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SimulatePolicy operation middleware
+func (siw *ServerInterfaceWrapper) SimulatePolicy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SimulatePolicyParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Spaceweave" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Spaceweave")]; found {
+		var XSpaceweave SimulatePolicyParamsXSpaceweave
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Spaceweave", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Spaceweave", valueList[0], &XSpaceweave, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Spaceweave", Err: err})
+			return
+		}
+
+		params.XSpaceweave = XSpaceweave
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Spaceweave is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Spaceweave", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SimulatePolicy(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3145,6 +3385,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	}
 
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/actions", wrapper.ListActions)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/branding", wrapper.GetBranding)
 	})
 	r.Group(func(r chi.Router) {
@@ -3223,9 +3466,6 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/me", wrapper.GetMe)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/me/permissions", wrapper.GetMyPermissions)
-	})
-	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/me/tokens", wrapper.ListMyTokens)
 	})
 	r.Group(func(r chi.Router) {
@@ -3236,6 +3476,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/places", wrapper.GetPlaces)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/policy-simulator", wrapper.SimulatePolicy)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/session", wrapper.SignOut)
@@ -3254,6 +3497,167 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 
 	return r
+}
+
+type ListActionsRequestObject struct {
+}
+
+type ListActionsResponseObject interface {
+	VisitListActionsResponse(w http.ResponseWriter) error
+}
+
+type ListActions200JSONResponse ActionCatalogue
+
+func (response ListActions200JSONResponse) VisitListActionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListActions400ApplicationProblemPlusJSONResponse Problem
+
+func (response ListActions400ApplicationProblemPlusJSONResponse) VisitListActionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListActions401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListActions401ApplicationProblemPlusJSONResponse) VisitListActionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListActions403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListActions403ApplicationProblemPlusJSONResponse) VisitListActionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListActions404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListActions404ApplicationProblemPlusJSONResponse) VisitListActionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListActions409ApplicationProblemPlusJSONResponse Problem
+
+func (response ListActions409ApplicationProblemPlusJSONResponse) VisitListActionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListActions413ApplicationProblemPlusJSONResponse Problem
+
+func (response ListActions413ApplicationProblemPlusJSONResponse) VisitListActionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListActions415ApplicationProblemPlusJSONResponse Problem
+
+func (response ListActions415ApplicationProblemPlusJSONResponse) VisitListActionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListActions422ApplicationProblemPlusJSONResponse Problem
+
+func (response ListActions422ApplicationProblemPlusJSONResponse) VisitListActionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListActions500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListActions500ApplicationProblemPlusJSONResponse) VisitListActionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListActions503ApplicationProblemPlusJSONResponse Problem
+
+func (response ListActions503ApplicationProblemPlusJSONResponse) VisitListActionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type GetBrandingRequestObject struct {
@@ -6265,7 +6669,7 @@ type GetFloorplanPermissionsResponseObject interface {
 	VisitGetFloorplanPermissionsResponse(w http.ResponseWriter) error
 }
 
-type GetFloorplanPermissions200JSONResponse PlanPermissions
+type GetFloorplanPermissions200JSONResponse FloorplanPermissions
 
 func (response GetFloorplanPermissions200JSONResponse) VisitGetFloorplanPermissionsResponse(w http.ResponseWriter) error {
 
@@ -7894,167 +8298,6 @@ func (response GetMe503ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w 
 	return err
 }
 
-type GetMyPermissionsRequestObject struct {
-}
-
-type GetMyPermissionsResponseObject interface {
-	VisitGetMyPermissionsResponse(w http.ResponseWriter) error
-}
-
-type GetMyPermissions200JSONResponse PermissionList
-
-func (response GetMyPermissions200JSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetMyPermissions400ApplicationProblemPlusJSONResponse Problem
-
-func (response GetMyPermissions400ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetMyPermissions401ApplicationProblemPlusJSONResponse Problem
-
-func (response GetMyPermissions401ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetMyPermissions403ApplicationProblemPlusJSONResponse Problem
-
-func (response GetMyPermissions403ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetMyPermissions404ApplicationProblemPlusJSONResponse Problem
-
-func (response GetMyPermissions404ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetMyPermissions409ApplicationProblemPlusJSONResponse Problem
-
-func (response GetMyPermissions409ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetMyPermissions413ApplicationProblemPlusJSONResponse Problem
-
-func (response GetMyPermissions413ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(413)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetMyPermissions415ApplicationProblemPlusJSONResponse Problem
-
-func (response GetMyPermissions415ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(415)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetMyPermissions422ApplicationProblemPlusJSONResponse Problem
-
-func (response GetMyPermissions422ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(422)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetMyPermissions500ApplicationProblemPlusJSONResponse Problem
-
-func (response GetMyPermissions500ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(500)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetMyPermissions503ApplicationProblemPlusJSONResponse Problem
-
-func (response GetMyPermissions503ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(503)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type ListMyTokensRequestObject struct {
 }
 
@@ -8686,6 +8929,169 @@ func (response GetPlaces500ApplicationProblemPlusJSONResponse) VisitGetPlacesRes
 type GetPlaces503ApplicationProblemPlusJSONResponse Problem
 
 func (response GetPlaces503ApplicationProblemPlusJSONResponse) VisitGetPlacesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SimulatePolicyRequestObject struct {
+	Params SimulatePolicyParams
+	Body   *SimulatePolicyJSONRequestBody
+}
+
+type SimulatePolicyResponseObject interface {
+	VisitSimulatePolicyResponse(w http.ResponseWriter) error
+}
+
+type SimulatePolicy200JSONResponse Simulation
+
+func (response SimulatePolicy200JSONResponse) VisitSimulatePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SimulatePolicy400ApplicationProblemPlusJSONResponse Problem
+
+func (response SimulatePolicy400ApplicationProblemPlusJSONResponse) VisitSimulatePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SimulatePolicy401ApplicationProblemPlusJSONResponse Problem
+
+func (response SimulatePolicy401ApplicationProblemPlusJSONResponse) VisitSimulatePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SimulatePolicy403ApplicationProblemPlusJSONResponse Problem
+
+func (response SimulatePolicy403ApplicationProblemPlusJSONResponse) VisitSimulatePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SimulatePolicy404ApplicationProblemPlusJSONResponse Problem
+
+func (response SimulatePolicy404ApplicationProblemPlusJSONResponse) VisitSimulatePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SimulatePolicy409ApplicationProblemPlusJSONResponse Problem
+
+func (response SimulatePolicy409ApplicationProblemPlusJSONResponse) VisitSimulatePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SimulatePolicy413ApplicationProblemPlusJSONResponse Problem
+
+func (response SimulatePolicy413ApplicationProblemPlusJSONResponse) VisitSimulatePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SimulatePolicy415ApplicationProblemPlusJSONResponse Problem
+
+func (response SimulatePolicy415ApplicationProblemPlusJSONResponse) VisitSimulatePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SimulatePolicy422ApplicationProblemPlusJSONResponse Problem
+
+func (response SimulatePolicy422ApplicationProblemPlusJSONResponse) VisitSimulatePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SimulatePolicy500ApplicationProblemPlusJSONResponse Problem
+
+func (response SimulatePolicy500ApplicationProblemPlusJSONResponse) VisitSimulatePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SimulatePolicy503ApplicationProblemPlusJSONResponse Problem
+
+func (response SimulatePolicy503ApplicationProblemPlusJSONResponse) VisitSimulatePolicyResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -9546,6 +9952,9 @@ func (response GetSignInOptions503ApplicationProblemPlusJSONResponse) VisitGetSi
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 
+	// (GET /actions)
+	ListActions(ctx context.Context, request ListActionsRequestObject) (ListActionsResponseObject, error)
+
 	// (GET /branding)
 	GetBranding(ctx context.Context, request GetBrandingRequestObject) (GetBrandingResponseObject, error)
 
@@ -9624,9 +10033,6 @@ type StrictServerInterface interface {
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
 
-	// (GET /me/permissions)
-	GetMyPermissions(ctx context.Context, request GetMyPermissionsRequestObject) (GetMyPermissionsResponseObject, error)
-
 	// (GET /me/tokens)
 	ListMyTokens(ctx context.Context, request ListMyTokensRequestObject) (ListMyTokensResponseObject, error)
 
@@ -9638,6 +10044,9 @@ type StrictServerInterface interface {
 
 	// (GET /places)
 	GetPlaces(ctx context.Context, request GetPlacesRequestObject) (GetPlacesResponseObject, error)
+
+	// (POST /policy-simulator)
+	SimulatePolicy(ctx context.Context, request SimulatePolicyRequestObject) (SimulatePolicyResponseObject, error)
 
 	// (DELETE /session)
 	SignOut(ctx context.Context, request SignOutRequestObject) (SignOutResponseObject, error)
@@ -9692,6 +10101,30 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// ListActions operation middleware
+func (sh *strictHandler) ListActions(w http.ResponseWriter, r *http.Request) {
+	var request ListActionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListActions(ctx, request.(ListActionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListActions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListActionsResponseObject); ok {
+		if err := validResponse.VisitListActionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // GetBranding operation middleware
@@ -10456,30 +10889,6 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// GetMyPermissions operation middleware
-func (sh *strictHandler) GetMyPermissions(w http.ResponseWriter, r *http.Request) {
-	var request GetMyPermissionsRequestObject
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GetMyPermissions(ctx, request.(GetMyPermissionsRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetMyPermissions")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetMyPermissionsResponseObject); ok {
-		if err := validResponse.VisitGetMyPermissionsResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
 // ListMyTokens operation middleware
 func (sh *strictHandler) ListMyTokens(w http.ResponseWriter, r *http.Request) {
 	var request ListMyTokensRequestObject
@@ -10581,6 +10990,39 @@ func (sh *strictHandler) GetPlaces(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPlacesResponseObject); ok {
 		if err := validResponse.VisitGetPlacesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SimulatePolicy operation middleware
+func (sh *strictHandler) SimulatePolicy(w http.ResponseWriter, r *http.Request, params SimulatePolicyParams) {
+	var request SimulatePolicyRequestObject
+
+	request.Params = params
+
+	var body SimulatePolicyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SimulatePolicy(ctx, request.(SimulatePolicyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SimulatePolicy")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SimulatePolicyResponseObject); ok {
+		if err := validResponse.VisitSimulatePolicyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -10733,141 +11175,160 @@ func (sh *strictHandler) GetSignInOptions(w http.ResponseWriter, r *http.Request
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"N8+Su6u7/z8A",
+	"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",
+	"WhfJSXLAK3Fw/TS5/Xj7/wcA",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

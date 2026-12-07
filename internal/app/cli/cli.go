@@ -367,6 +367,7 @@ func serveCmd(app App, f *flags) *cobra.Command {
 				Branding:  brand,
 				Workplace: places,
 				Identity:  people,
+				Access:    people,
 				// The page only names the file; it is the server's own path,
 				// shown to whoever can already reach the site.
 				SetupCodeFile: setupFile,
@@ -380,6 +381,7 @@ func serveCmd(app App, f *flags) *cobra.Command {
 				Branding:  brand,
 				Workplace: places,
 				Identity:  people,
+				Access:    people,
 			}
 			hs := &http.Server{
 				Handler: application.Router(

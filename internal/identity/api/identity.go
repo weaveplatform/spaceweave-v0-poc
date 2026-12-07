@@ -91,6 +91,7 @@ type User struct {
 	Status       Status     `json:"status"`
 	Source       Source     `json:"source"`
 	Roles        []string   `json:"roles"`
+	SRN          kernel.SRN `json:"srn,omitempty"`
 	CreatedAt    time.Time  `json:"createdAt"`
 	LastSignInAt *time.Time `json:"lastSignInAt,omitempty"`
 	Version      int        `json:"version"`
@@ -132,6 +133,7 @@ type Role struct {
 	Description  string       `json:"description,omitempty"`
 	Capabilities []Capability `json:"capabilities"`
 	BuiltIn      bool         `json:"builtIn"`
+	SRN          kernel.SRN   `json:"srn,omitempty"`
 	Version      int          `json:"version"`
 }
 
@@ -175,6 +177,7 @@ type Token struct {
 	CreatedAt    time.Time    `json:"createdAt"`
 	ExpiresAt    *time.Time   `json:"expiresAt,omitempty"`
 	LastUsedAt   *time.Time   `json:"lastUsedAt,omitempty"`
+	SRN          kernel.SRN   `json:"srn,omitempty"`
 }
 
 // TokenInput asks for a token. ExpiresIn 0 means it never expires.
@@ -469,8 +472,6 @@ type Service interface {
 	MyTokens(ctx context.Context) ([]Token, error)
 	CreateMyToken(ctx context.Context, in TokenInput) (Issued, error)
 	RevokeMyToken(ctx context.Context, id string) error
-
-	Permissions
 }
 
 // Admin is what an administrator does. Every call checks the context's
@@ -508,8 +509,6 @@ type Admin interface {
 	CheckProvider(ctx context.Context, id string) (ProviderCheck, error)
 
 	Audit(ctx context.Context, limit int) ([]AuditEntry, error)
-
-	Access
 }
 
 // Errors.

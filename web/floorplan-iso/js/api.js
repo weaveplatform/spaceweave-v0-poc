@@ -47,18 +47,21 @@ export function createApi(fetchImpl = globalThis.fetch, { onSignedOut } = {}) {
     signOut: () => call('session', { method: 'DELETE' }),
     acceptInvitation: (input) => call('invitations/accept', json(input)),
     me: () => call('me'),
-    myPermissions: () => call('me/permissions'),
     myTokens: () => call('me/tokens'),
     createMyToken: (input) => call('me/tokens', json(input)),
     revokeMyToken: (id) => call(`me/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     info: () => call('info'),
+    // Policies: the action catalogue, what the caller may do to one plan,
+    // and the simulator.
+    actions: () => call('actions'),
+    permissions: id => call(`${floorplanPath(id)}/permissions`),
+    simulate: (input) => call('policy-simulator', json(input)),
     list({ limit = 200, cursor } = {}) {
       const query = new URLSearchParams({ limit: String(limit) });
       if (cursor) query.set('cursor', cursor);
       return call(`floorplans?${query}`);
     },
     get: id => call(floorplanPath(id)),
-    permissions: id => call(`${floorplanPath(id)}/permissions`),
     processing: id => call(`${floorplanPath(id)}/processing`),
     artifact: (id, artifact) => call(`${floorplanPath(id)}/artifacts/${encodeURIComponent(artifact)}`),
     upload(file, name = file.name) {

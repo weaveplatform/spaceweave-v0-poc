@@ -205,13 +205,18 @@ func (p productServer) ListFloorplans(
 	if err != nil {
 		return p.failure(err), nil
 	}
-	visible, failed := p.visiblePlans(ctx)
-	if failed != nil {
-		return *failed, nil
-	}
-	entries = slices.DeleteFunc(slices.Clone(entries), func(e api.Entry) bool { return !visible(e.ID) })
+	entries = slices.Clone(entries)
 	slices.SortFunc(entries, func(a, b api.Entry) int { return strings.Compare(a.ID, b.ID) })
-	plans := make([]api.Entry, 0, limit)
+	tree, err := p.placeTree(ctx)
+	if err != nil {
+		return p.failure(err), nil
+	}
+	if entries, err = kernel.Filter(ctx, kernel.ListFloorPlans, entries, func(t kernel.PlaceTree, e api.Entry) kernel.SRN {
+		return t.PlanSRN(e.ID)
+	}); err != nil {
+		return p.failure(err), nil
+	}
+	plans := make([]planOut, 0, limit)
 	next := ""
 	for _, e := range entries {
 		if e.ID <= lastID {
@@ -221,96 +226,47 @@ func (p productServer) ListFloorplans(
 			next = base64.RawURLEncoding.EncodeToString([]byte(plans[len(plans)-1].ID))
 			break
 		}
-		plans = append(plans, productEntry(e))
+		plans = append(plans, planOut{productEntry(e), tree.PlanSRN(e.ID)})
 	}
 	return productJSON(http.StatusOK, struct {
-		Plans      []api.Entry `json:"plans"`
-		NextCursor string      `json:"nextCursor,omitempty"`
+		Plans      []planOut `json:"plans"`
+		NextCursor string    `json:"nextCursor,omitempty"`
 	}{plans, next}), nil
 }
 
-// visiblePlans says which plans the request may see: those on a floor
-// where it holds plans.view, and, for someone holding it across the
-// organisation, those on no floor yet.
-func (p productServer) visiblePlans(ctx context.Context) (func(id string) bool, *productResponse) {
-	scope, err := kernel.ScopesOf(ctx, kernel.PlansView)
-	if err != nil {
-		p.server.log().Error("access unavailable", "err", err)
-		r := productProblem(http.StatusServiceUnavailable, "The floor plans are temporarily unavailable.")
-		return nil, &r
-	}
-	if scope.All {
-		return func(string) bool { return true }, nil
-	}
-	tree, problem := p.placeTree(ctx)
-	if problem != nil {
-		return nil, problem
-	}
-	scope.Tree = tree
-	return func(id string) bool { return scope.Covers(tree.PlanPlace(id)) }, nil
-}
-
-// placeTree is the places plans are held from; without a workplace every
-// plan is on no floor, so held from the organisation.
-func (p productServer) placeTree(ctx context.Context) (kernel.PlaceTree, *productResponse) {
-	if p.server.Workplace == nil {
-		return kernel.PlaceTree{}, nil
-	}
-	places, err := p.server.Workplace.Places(ctx)
-	if err != nil {
-		p.server.log().Error("places unavailable", "err", err)
-		r := productProblem(http.StatusServiceUnavailable, "The floor plans are temporarily unavailable.")
-		return kernel.PlaceTree{}, &r
-	}
-	return places.Kernel(), nil
-}
-
-// planCapabilities are the plan capabilities a page may offer on one plan.
-var planCapabilities = []kernel.Capability{kernel.PlansView, kernel.PlansEdit, kernel.PlansReview}
-
-// GetFloorplanPermissions is what the caller may do with one plan, decided
-// as each request on it would be, so a page shows only the buttons that
-// would work.
-func (p productServer) GetFloorplanPermissions(
-	ctx context.Context,
-	request transport.GetFloorplanPermissionsRequestObject,
-) (transport.GetFloorplanPermissionsResponseObject, error) {
-	if _, err := p.server.Store.Get(request.Id); err != nil {
-		return p.failure(err), nil
-	}
-	tree, problem := p.placeTree(ctx)
-	if problem != nil {
-		return *problem, nil
-	}
-	at := tree.PlanPlace(request.Id)
-	out := []kernel.Capability{}
-	az, scoped := kernel.AuthorizerFrom(ctx)
-	who, _ := kernel.PrincipalFrom(ctx)
-	for _, c := range planCapabilities {
-		if !scoped {
-			if who.Has(c) {
-				out = append(out, c)
-			}
-			continue
-		}
-		// An error refuses: the page hides a button the request would
-		// probably be refused anyway, and the request still decides.
-		if d, err := az.Authorize(ctx, c, at); err == nil && d.Allowed {
-			out = append(out, c)
-		}
-	}
-	return productJSON(http.StatusOK, map[string]any{"capabilities": out}), nil
-}
-
 func (p productServer) GetFloorplan(
-	_ context.Context,
+	ctx context.Context,
 	request transport.GetFloorplanRequestObject,
 ) (transport.GetFloorplanResponseObject, error) {
 	e, err := p.server.Store.Get(request.Id)
 	if err != nil {
 		return p.failure(err), nil
 	}
-	return productJSON(http.StatusOK, productEntry(e)), nil
+	tree, err := p.placeTree(ctx)
+	if err != nil {
+		return p.failure(err), nil
+	}
+	return productJSON(http.StatusOK, planOut{productEntry(e), tree.PlanSRN(e.ID)}), nil
+}
+
+// planOut is a plan as the API sends it: with its SRN, which says where
+// it is in the place tree.
+type planOut struct {
+	api.Entry
+	SRN kernel.SRN `json:"srn,omitempty"`
+}
+
+// placeTree is the place tree plans' SRNs are made from: the request's
+// authorizer's, or the workplace's, or none.
+func (p productServer) placeTree(ctx context.Context) (kernel.PlaceTree, error) {
+	if az, ok := kernel.AuthorizerFrom(ctx); ok {
+		return az.Places(ctx) //nolint:wrapcheck // failure names it
+	}
+	if p.server.Workplace == nil {
+		return kernel.PlaceTree{}, nil
+	}
+	places, err := p.server.Workplace.Places(ctx)
+	return places.Kernel(), err //nolint:wrapcheck // failure names it
 }
 
 func (p productServer) GetFloorplanProcessing(

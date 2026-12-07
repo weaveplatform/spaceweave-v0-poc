@@ -596,8 +596,13 @@ body.layout-editing #review .actions, body.layout-editing #delete-form, body.lay
 
 /* The person menu (js/account.js), and controls hidden from someone who
    lacks the capability they need: <html data-cannot="plans.edit …">. */
-[data-cannot~="plans.edit"] [data-needs="plans.edit"],
-[data-cannot~="plans.review"] [data-needs="plans.review"] { display: none !important; }
+[data-cannot~="floorplans:UploadFloorPlan"] [data-needs="floorplans:UploadFloorPlan"],
+[data-cannot~="floorplans:UpdateFloorPlan"] [data-needs="floorplans:UpdateFloorPlan"],
+[data-cannot~="floorplans:RetraceFloorPlan"] [data-needs="floorplans:RetraceFloorPlan"],
+[data-cannot~="floorplans:ApproveFloorPlan"] [data-needs="floorplans:ApproveFloorPlan"],
+[data-cannot~="floorplans:RejectFloorPlan"] [data-needs="floorplans:RejectFloorPlan"],
+[data-cannot~="floorplans:DeleteFloorPlan"] [data-needs="floorplans:DeleteFloorPlan"] { display: none !important; }
+.plan-srn code { font-size: 0.75rem; word-break: break-all; }
 .account { position: relative; }
 .account-sign-in { color: var(--ink); font-weight: 600; text-decoration: none; padding: 6px 10px; }
 .account-btn { width: 34px; height: 34px; padding: 0; border-radius: 50%; display: grid; place-items: center; }

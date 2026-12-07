@@ -2,42 +2,54 @@
 // can't use it. The server refuses those requests anyway; hiding the
 // controls only spares a person buttons that would fail.
 //
-// <html data-cannot> lists the capabilities the person lacks, and
-// styles.css hides each [data-needs] control whose capability is listed.
-// On a static preview there is no /api/v1/me and nothing is hidden.
-//
-// A role can be held at a site, building or floor rather than everywhere,
-// so what is hidden depends on the plan open: main.js calls showFor
-// whenever it opens one.
+// <html data-cannot> lists the actions the person may not take, and
+// styles.css hides each [data-needs] control whose action is listed. The
+// plan actions are decided on the open plan's SRN (GET
+// /floorplans/{id}/permissions), as the requests themselves will be: a
+// policy may allow editing one floor and not the next. On a static preview
+// there is no /api/v1/me and nothing is hidden.
 import { createApi } from './api.js';
-import { initials, can } from './admin/model.js';
+import { initials, may, sectionsFor } from './admin/model.js';
 
-export const EDITING = ['plans.edit', 'plans.review'];
-
-/** The capabilities of EDITING that me lacks; anonymous viewers lack them all. */
-export const lacking = (me) => EDITING.filter((c) => !can(me, c));
-
-let planApi = null;
-let fallback = [];
-let openPlan = '';
-let asked = 0;
+/** The actions a plan's controls need, decided on that plan. */
+export const PLAN_ACTIONS = [
+  'floorplans:UpdateFloorPlan', 'floorplans:RetraceFloorPlan', 'floorplans:ApproveFloorPlan',
+  'floorplans:RejectFloorPlan', 'floorplans:DeleteFloorPlan',
+];
+/** Every action a control on the page needs; the rules in styles.css name each. */
+export const EDITING = ['floorplans:UploadFloorPlan', ...PLAN_ACTIONS];
 
 /**
- * showFor hides the controls the person can't use on the plan now open,
- * asking the server what they may do with it: a role can be held at one
- * floor and not the next. Until it answers, and for a plan it doesn't
- * know (the built-in examples), what they hold anywhere decides.
+ * The actions of EDITING that me may not take: the plan's from onPlan (what
+ * the permissions route allowed on it) when given, the rest from what me's
+ * policies allow somewhere. Anonymous viewers may take none.
  */
-export async function showFor(planId, doc = document) {
-  openPlan = planId;
-  const ticket = ++asked;
-  doc.documentElement.dataset.cannot = fallback.join(' ');
-  if (!planApi || !planId) return;
+export function lacking(me, onPlan) {
+  const held = new Set(me?.actions ?? []);
+  return EDITING.filter((a) => !(onPlan && PLAN_ACTIONS.includes(a) ? onPlan.includes(a) : held.has(a)));
+}
+
+let who = null;
+let shown = 0;
+
+/**
+ * planOpened decides the open plan's controls on its SRN and shows the
+ * SRN. A plan the server doesn't hold (a built-in example) keeps the
+ * person-wide answer.
+ */
+export async function planOpened(id, doc = document, api = createApi()) {
+  const ticket = ++shown;
+  const srn = doc.querySelector('#plan-srn');
+  if (!who) return;
+  let allowed = null;
   try {
-    const { capabilities } = await planApi.permissions(planId);
-    if (ticket === asked) doc.documentElement.dataset.cannot = EDITING.filter((c) => !capabilities.includes(c)).join(' ');
-  } catch {
-    // Not a server plan, or the server is older: keep the fallback.
+    allowed = await api.permissions(id);
+  } catch { /* not a stored plan, or gone: person-wide */ }
+  if (ticket !== shown) return; // a later plan won
+  doc.documentElement.dataset.cannot = lacking(who, allowed?.actions).join(' ');
+  if (srn) {
+    srn.hidden = !allowed?.srn;
+    srn.replaceChildren(...(allowed?.srn ? ['SRN ', Object.assign(doc.createElement('code'), { textContent: allowed.srn })] : []));
   }
 }
 
@@ -56,10 +68,8 @@ export async function startAccount(doc = document, api = createApi()) {
     }
     return null;
   }
-  fallback = lacking(me);
-  planApi = api;
-  // A plan may have opened while me was on its way.
-  await showFor(openPlan, doc);
+  who = me;
+  doc.documentElement.dataset.cannot = lacking(me).join(' ');
   $('#account').hidden = false;
   const open = $('#account-open');
   open.hidden = false;
@@ -68,8 +78,9 @@ export async function startAccount(doc = document, api = createApi()) {
   open.title = me.name;
   $('#account-name').textContent = me.name;
   $('#account-email').textContent = me.email ?? '';
-  $('#account-admin').hidden = !(can(me, 'places.manage') || can(me, 'identity.manage'));
-  $('#account-tokens').hidden = !can(me, 'tokens.own');
+  // Administration opens on anything beyond the actions reference.
+  $('#account-admin').hidden = !sectionsFor(me).some((s) => s !== 'actions' && s !== 'tokens');
+  $('#account-tokens').hidden = !may(me, 'identity:ListPersonalTokens');
   const menu = $('#account-menu');
   const close = () => { menu.hidden = true; open.setAttribute('aria-expanded', 'false'); };
   open.addEventListener('click', (e) => {

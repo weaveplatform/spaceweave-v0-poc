@@ -26,12 +26,6 @@ func (p productServer) GetPlaces(
 		p.server.log().Error("places unavailable", "err", err)
 		return productProblem(http.StatusServiceUnavailable, "The places are temporarily unavailable."), nil
 	}
-	scope, err := kernel.ScopesOf(ctx, kernel.PlansView)
-	if err != nil {
-		p.server.log().Error("access unavailable", "err", err)
-		return productProblem(http.StatusServiceUnavailable, "The places are temporarily unavailable."), nil
-	}
-	places = places.Within(scope)
 	entries, err := p.server.Store.List()
 	if err != nil {
 		return p.failure(err), nil
@@ -39,6 +33,21 @@ func (p productServer) GetPlaces(
 	approved := map[string]bool{}
 	for _, e := range entries {
 		approved[e.ID] = e.Status == api.Approved
+	}
+	tree := places.Kernel()
+	seen := map[string]bool{}
+	az, deciding := kernel.AuthorizerFrom(ctx)
+	if places, err = places.Visible(ctx, func(pl kernel.Place) bool {
+		f, ok := places.Floor(pl.ID)
+		if pl.Kind != kernel.PlaceFloor || !ok || !approved[f.Current] || !deciding {
+			return false
+		}
+		d, err := az.Authorize(ctx, kernel.GetFloorPlan, tree.PlanSRN(f.Current))
+		seen[f.Current] = err == nil && d.Allowed()
+		return seen[f.Current]
+	}); err != nil {
+		p.server.log().Error("places unavailable", "err", err)
+		return productProblem(http.StatusServiceUnavailable, "The places are temporarily unavailable."), nil
 	}
 	for i, f := range places.Floors {
 		f.Plans = []wpapi.PlanRef{}

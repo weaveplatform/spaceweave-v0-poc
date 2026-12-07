@@ -16,6 +16,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/identity/api"
 	"github.com/weaveplatform/spaceweave/internal/identity/core"
 	"github.com/weaveplatform/spaceweave/internal/identity/store"
+	"github.com/weaveplatform/spaceweave/internal/kernel"
 	"github.com/weaveplatform/spaceweave/internal/platform/sqldb"
 	"github.com/weaveplatform/spaceweave/internal/platform/sqldb/sqldbtest"
 )
@@ -110,9 +111,11 @@ func TestAccPostgres(t *testing.T) {
 		// Each case gets clean tables: the database is shared by the run.
 		k := newKit(t, url)
 		for _, table := range []string{
-			"identity_group_members", "identity_audit", "identity_codes", "identity_tokens", "identity_sessions",
+			"identity_audit", "identity_codes", "identity_tokens", "identity_sessions",
 			"identity_role_assignments", "identity_roles", "identity_settings", "identity_sso_attempts",
-			"identity_links", "identity_providers", "identity_users",
+			"identity_links", "identity_providers", "identity_users", "identity_policies", "identity_policy_versions",
+			"identity_policy_attachments", "identity_inline_policies", "identity_boundaries", "identity_guardrails",
+			"identity_last_accessed",
 		} {
 			if _, err := sqldbOpen(t, url).Exec(t.Context(), "DELETE FROM "+table); err != nil {
 				t.Fatal(err)
@@ -151,9 +154,10 @@ func suite(t *testing.T, open func(*testing.T) *kit) {
 		"password off":     testPasswordSignInOff,
 		"recovery":         testRecovery,
 		"audit and expiry": testAuditAndExpiry,
-		"assignments":      testAssignments,
-		"assignment rules": testAssignmentRules,
 	} {
+		t.Run(name, func(t *testing.T) { test(t, open(t)) })
+	}
+	for name, test := range iamSuite() {
 		t.Run(name, func(t *testing.T) { test(t, open(t)) })
 	}
 }
@@ -473,10 +477,9 @@ func testRoles(t *testing.T, k *kit) {
 		t.Fatalf("second %+v %v", r2, err)
 	}
 	for name, bad := range map[string]api.RoleInput{
-		"no capabilities": {Name: "Empty"},
-		"unknown":         {Name: "U", Capabilities: []api.Capability{"fly"}},
-		"twice":           {Name: "T", Capabilities: []api.Capability{api.PlansView, api.PlansView}},
-		"long":            {Name: "L", Description: strings.Repeat("d", 201), Capabilities: []api.Capability{api.PlansView}},
+		"unknown": {Name: "U", Capabilities: []api.Capability{"fly"}},
+		"twice":   {Name: "T", Capabilities: []api.Capability{api.PlansView, api.PlansView}},
+		"long":    {Name: "L", Description: strings.Repeat("d", 201), Capabilities: []api.Capability{api.PlansView}},
 	} {
 		if _, err := k.m.CreateRole(admin, bad); !errors.Is(err, api.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
@@ -596,8 +599,8 @@ func testTokens(t *testing.T, k *kit) {
 	if _, err := k.m.MyTokens(api.WithPrincipal(ctx, ap)); !errors.Is(err, api.ErrForbidden) {
 		t.Fatalf("application's own tokens: %v", err)
 	}
-	if _, err := k.m.CreateApplicationToken(admin, api.TokenInput{Name: "Nothing"}); !errors.Is(err, api.ErrInvalid) {
-		t.Fatalf("no capabilities: %v", err)
+	if _, err := k.m.CreateApplicationToken(admin, api.TokenInput{Name: "Nothing", Capabilities: []api.Capability{"nope"}}); !errors.Is(err, api.ErrInvalid) {
+		t.Fatalf("unknown capability: %v", err)
 	}
 	apps, err := k.m.ApplicationTokens(admin)
 	if err != nil || len(apps) != 1 || apps[0].CreatedBy == "" {
@@ -829,7 +832,56 @@ func TestUnitClosedDatabase(t *testing.T) {
 			return err
 		},
 		"DropIdP":  func() error { return m.DeleteProvider(admin, "entra", 1) },
-		"CheckIdP": func() error { _, err := m.CheckProvider(admin, "entra"); return err },
+		"Policies": func() error { _, err := m.Policies(admin, api.PolicyQuery{}); return err },
+		"Policy":   func() error { _, err := m.Policy(admin, "Mine"); return err },
+		"NewPolicy": func() error {
+			_, err := m.CreatePolicy(admin, api.PolicyInput{Name: "Mine", Document: readPlans})
+			return err
+		},
+		"DropPolicy":  func() error { return m.DeletePolicy(admin, "Mine") },
+		"Versions":    func() error { _, err := m.PolicyVersions(admin, "Mine"); return err },
+		"Version":     func() error { _, err := m.PolicyVersion(admin, "Mine", "v1"); return err },
+		"NewVersion":  func() error { _, err := m.CreatePolicyVersion(admin, "Mine", readPlans, true); return err },
+		"DropVersion": func() error { return m.DeletePolicyVersion(admin, "Mine", "v2") },
+		"Default":     func() error { _, err := m.SetDefaultPolicyVersion(admin, "Mine", "v1"); return err },
+		"Entities":    func() error { _, err := m.PolicyEntities(admin, "ReadOnlyAccess"); return err },
+		"Permissions": func() error {
+			_, err := m.Permissions(admin, api.PrincipalRef{Type: api.PrincipalUser, ID: "usr_x"})
+			return err
+		},
+		"Attach": func() error {
+			return m.AttachPolicy(admin, api.PrincipalRef{Type: api.PrincipalUser, ID: "usr_x"}, "ReadOnlyAccess")
+		},
+		"Detach": func() error {
+			return m.DetachPolicy(admin, api.PrincipalRef{Type: api.PrincipalUser, ID: "usr_x"}, "ReadOnlyAccess")
+		},
+		"Inline": func() error {
+			_, err := m.PutInlinePolicy(admin, api.PrincipalRef{Type: api.PrincipalUser, ID: "usr_x"}, "Mine", readPlans)
+			return err
+		},
+		"DropInline": func() error {
+			return m.DeleteInlinePolicy(admin, api.PrincipalRef{Type: api.PrincipalUser, ID: "usr_x"}, "Mine")
+		},
+		"Boundary": func() error {
+			return m.PutBoundary(admin, api.PrincipalRef{Type: api.PrincipalUser, ID: "usr_x"}, "ReadOnlyAccess")
+		},
+		"DropBoundary": func() error { return m.DeleteBoundary(admin, api.PrincipalRef{Type: api.PrincipalUser, ID: "usr_x"}) },
+		"Guardrails":   func() error { _, err := m.Guardrails(admin); return err },
+		"Guard": func() error {
+			_, err := m.AttachGuardrail(admin, "FullAccessGuardrail", kernel.OrganisationSRN)
+			return err
+		},
+		"Unguard": func() error { return m.DetachGuardrail(admin, "FullAccessGuardrail", kernel.OrganisationSRN) },
+		"Simulate": func() error {
+			_, err := m.Simulate(admin, api.SimulationInput{Principal: api.PrincipalRef{Type: api.PrincipalUser, ID: "usr_x"}, Actions: []string{"*"}})
+			return err
+		},
+		"Advisor": func() error {
+			_, err := m.LastAccessed(admin, api.PrincipalRef{Type: api.PrincipalUser, ID: "usr_x"})
+			return err
+		},
+		"Authorize": func() error { _, err := m.Authorize(admin, kernel.GetFloorPlan, plan); return err },
+		"CheckIdP":  func() error { _, err := m.CheckProvider(admin, "entra"); return err },
 	} {
 		if err := call(); err == nil {
 			t.Errorf("%s on a closed database", name)

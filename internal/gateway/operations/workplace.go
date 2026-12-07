@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	plans "github.com/weaveplatform/spaceweave/internal/floorplans/api"
-	"github.com/weaveplatform/spaceweave/internal/kernel"
 	operator "github.com/weaveplatform/spaceweave/internal/platform/gen/operator"
 	"github.com/weaveplatform/spaceweave/internal/platform/httpkit"
 	wp "github.com/weaveplatform/spaceweave/internal/workplace/api"
@@ -35,11 +34,10 @@ func (s *Server) GetOperatorPlaces(
 	if err != nil {
 		return nil, placeFailure(err)
 	}
-	scope, err := kernel.ScopesOf(ctx, kernel.PlacesManage)
-	if err != nil {
+	if p, err = p.Visible(ctx, nil); err != nil {
 		return nil, placeFailure(err)
 	}
-	out, err := as[operator.Places](p.Within(scope).Tree())
+	out, err := as[operator.Places](p.Tree())
 	return operator.GetOperatorPlaces200JSONResponse(out), err
 }
 
