@@ -30,7 +30,7 @@ var (
 )
 
 // Client exposes generated wire clients and convenience methods. One token
-// serves both APIs: what it may do is decided by the capabilities of the
+// serves both APIs: what it may do is decided by the policies of the
 // person or application it belongs to.
 type Client struct {
 	API      *api.ClientWithResponses

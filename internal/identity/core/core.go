@@ -59,41 +59,21 @@ func BuiltInRoles() []api.Role {
 	roles := []api.Role{
 		{
 			ID: api.RoleAdministrator, Name: "Administrator", BuiltIn: true, Version: 1,
-			Description:  "Everything, including people, roles and sign-in",
-			Capabilities: slices.Clone(api.Capabilities),
+			Description: "Everything, including people, groups, policies and sign-in",
 		},
 		{
 			ID: api.RoleEditor, Name: "Editor", BuiltIn: true, Version: 1,
-			Description:  "Upload, lay out and review floor plans",
-			Capabilities: []api.Capability{api.PlansView, api.PlansEdit, api.PlansReview, api.TokensOwn},
+			Description: "Upload, lay out and review floor plans",
 		},
 		{
 			ID: api.RoleViewer, Name: "Viewer", BuiltIn: true, Version: 1,
-			Description:  "See approved floor plans",
-			Capabilities: []api.Capability{api.PlansView},
+			Description: "See floor plans and places",
 		},
 	}
 	for i := range roles {
 		roles[i].SRN = kernel.IdentitySRN(kernel.ResGroup, roles[i].ID)
 	}
 	return roles
-}
-
-// Effective is every capability the roles grant, in the canonical order.
-func Effective(roles []api.Role) []api.Capability {
-	held := map[api.Capability]bool{}
-	for _, r := range roles {
-		for _, c := range r.Capabilities {
-			held[c] = true
-		}
-	}
-	out := []api.Capability{}
-	for _, c := range api.Capabilities {
-		if held[c] {
-			out = append(out, c)
-		}
-	}
-	return out
 }
 
 // Email folds an address so two spellings of one mailbox are one person.
@@ -181,41 +161,17 @@ func CheckRole(in api.RoleInput, others []api.Role) []string {
 	}
 	for _, o := range others {
 		if strings.EqualFold(o.Name, strings.TrimSpace(in.Name)) {
-			p = append(p, fmt.Sprintf("a role is already called %q", o.Name))
+			p = append(p, fmt.Sprintf("a group is already called %q", o.Name))
 		}
-	}
-	return append(p, CheckCapabilities(in.Capabilities)...)
-}
-
-// CheckCapabilities lists unknown or repeated capabilities.
-func CheckCapabilities(cs []api.Capability) []string {
-	var p []string
-	seen := map[api.Capability]bool{}
-	for _, c := range cs {
-		switch {
-		case !slices.Contains(api.Capabilities, c):
-			p = append(p, fmt.Sprintf("capability %q does not exist", c))
-		case seen[c]:
-			p = append(p, fmt.Sprintf("capability %q is listed twice", c))
-		}
-		seen[c] = true
 	}
 	return p
 }
 
 // CheckToken lists what is wrong with a token request.
-func CheckToken(in api.TokenInput, kind api.TokenKind) []string {
+func CheckToken(in api.TokenInput) []string {
 	p := checkName("name", in.Name, MaxTokenName)
 	if in.ExpiresIn < 0 || in.ExpiresIn > MaxTokenLifetime {
 		p = append(p, "a token lasts at most 366 days")
-	}
-	switch kind {
-	case api.TokenApplication:
-		p = append(p, CheckCapabilities(in.Capabilities)...) // policies can be attached instead
-	default:
-		if len(in.Capabilities) > 0 {
-			p = append(p, "a personal token has its owner's capabilities; it takes none of its own")
-		}
 	}
 	return p
 }

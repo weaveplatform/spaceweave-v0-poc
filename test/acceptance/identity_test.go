@@ -87,8 +87,10 @@ func send(t *testing.T, base string, c call) reply {
 // personal token of theirs.
 func claim(t *testing.T, base string) string {
 	t.Helper()
-	r := send(t, base, call{method: "POST", path: "/api/v1/setup", guard: true,
-		body: `{"code":"` + setupCode + `","name":"Ada Admin","email":"admin@example.test","password":"` + adminPassword + `"}`})
+	r := send(t, base, call{
+		method: "POST", path: "/api/v1/setup", guard: true,
+		body: `{"code":"` + setupCode + `","name":"Ada Admin","email":"admin@example.test","password":"` + adminPassword + `"}`,
+	})
 	if r.status != http.StatusCreated || r.cookie() == "" {
 		t.Fatalf("setup: %s", r)
 	}
@@ -98,8 +100,10 @@ func claim(t *testing.T, base string) string {
 // personalToken is a new personal token made with a session.
 func personalToken(t *testing.T, base, cookie, name string) string {
 	t.Helper()
-	r := send(t, base, call{method: "POST", path: "/api/v1/me/tokens", cookie: cookie, guard: true,
-		body: `{"name":"` + name + `"}`})
+	r := send(t, base, call{
+		method: "POST", path: "/api/v1/me/tokens", cookie: cookie, guard: true,
+		body: `{"name":"` + name + `"}`,
+	})
 	var issued struct{ Secret string }
 	if r.status != http.StatusCreated || json.Unmarshal(r.body, &issued) != nil || issued.Secret == "" {
 		t.Fatalf("token: %s", r)
@@ -107,15 +111,29 @@ func personalToken(t *testing.T, base, cookie, name string) string {
 	return issued.Secret
 }
 
-// applicationToken is a new application token with the capabilities.
-func applicationToken(t *testing.T, base, adminToken string, capabilities ...string) string {
+// applicationToken is a new application token with the managed policies
+// attached.
+func applicationToken(t *testing.T, base, adminToken string, policies ...string) string {
 	t.Helper()
-	caps, _ := json.Marshal(capabilities)
-	r := send(t, base, call{method: "POST", path: "/operator/v1/application-tokens", token: adminToken,
-		body: fmt.Sprintf(`{"name":"acceptance","capabilities":%s}`, caps)})
-	var issued struct{ Secret string }
+	r := send(t, base, call{
+		method: "POST", path: "/operator/v1/application-tokens", token: adminToken,
+		body: `{"name":"acceptance"}`,
+	})
+	var issued struct {
+		Secret string
+		Token  struct{ ID string }
+	}
 	if r.status != http.StatusCreated || json.Unmarshal(r.body, &issued) != nil || issued.Secret == "" {
 		t.Fatalf("application token: %s", r)
+	}
+	for _, p := range policies {
+		a := send(t, base, call{
+			method: "PUT", token: adminToken,
+			path: "/operator/v1/principals/token/" + issued.Token.ID + "/attached-policies/" + p,
+		})
+		if a.status != http.StatusNoContent {
+			t.Fatalf("attach %s: %s", p, a)
+		}
 	}
 	return issued.Secret
 }
@@ -125,16 +143,20 @@ func applicationToken(t *testing.T, base, adminToken string, capabilities ...str
 func invite(t *testing.T, base, adminToken, email string, roles ...string) string {
 	t.Helper()
 	rs, _ := json.Marshal(roles)
-	r := send(t, base, call{method: "POST", path: "/operator/v1/users", token: adminToken,
-		body: fmt.Sprintf(`{"email":%q,"name":"Test %s","roles":%s}`, email, roles[0], rs)})
+	r := send(t, base, call{
+		method: "POST", path: "/operator/v1/users", token: adminToken,
+		body: fmt.Sprintf(`{"email":%q,"name":"Test %s","roles":%s}`, email, roles[0], rs),
+	})
 	var invited struct {
 		Invitation struct{ Code string }
 	}
 	if r.status != http.StatusCreated || json.Unmarshal(r.body, &invited) != nil {
 		t.Fatalf("invite: %s", r)
 	}
-	r = send(t, base, call{method: "POST", path: "/api/v1/invitations/accept", guard: true,
-		body: fmt.Sprintf(`{"code":%q,"password":%q}`, invited.Invitation.Code, adminPassword)})
+	r = send(t, base, call{
+		method: "POST", path: "/api/v1/invitations/accept", guard: true,
+		body: fmt.Sprintf(`{"code":%q,"password":%q}`, invited.Invitation.Code, adminPassword),
+	})
 	if r.status != http.StatusOK || r.cookie() == "" {
 		t.Fatalf("accept: %s", r)
 	}

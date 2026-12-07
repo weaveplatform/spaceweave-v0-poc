@@ -17,42 +17,6 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
-// Defines values for ApplicationTokenRequestCapabilities.
-const (
-	ApplicationTokenRequestCapabilitiesBrandingManage ApplicationTokenRequestCapabilities = "branding.manage"
-	ApplicationTokenRequestCapabilitiesIdentityManage ApplicationTokenRequestCapabilities = "identity.manage"
-	ApplicationTokenRequestCapabilitiesPlacesManage   ApplicationTokenRequestCapabilities = "places.manage"
-	ApplicationTokenRequestCapabilitiesPlansEdit      ApplicationTokenRequestCapabilities = "plans.edit"
-	ApplicationTokenRequestCapabilitiesPlansReview    ApplicationTokenRequestCapabilities = "plans.review"
-	ApplicationTokenRequestCapabilitiesPlansView      ApplicationTokenRequestCapabilities = "plans.view"
-	ApplicationTokenRequestCapabilitiesSystemView     ApplicationTokenRequestCapabilities = "system.view"
-	ApplicationTokenRequestCapabilitiesTokensOwn      ApplicationTokenRequestCapabilities = "tokens.own"
-)
-
-// Valid indicates whether the value is a known member of the ApplicationTokenRequestCapabilities enum.
-func (e ApplicationTokenRequestCapabilities) Valid() bool {
-	switch e {
-	case ApplicationTokenRequestCapabilitiesBrandingManage:
-		return true
-	case ApplicationTokenRequestCapabilitiesIdentityManage:
-		return true
-	case ApplicationTokenRequestCapabilitiesPlacesManage:
-		return true
-	case ApplicationTokenRequestCapabilitiesPlansEdit:
-		return true
-	case ApplicationTokenRequestCapabilitiesPlansReview:
-		return true
-	case ApplicationTokenRequestCapabilitiesPlansView:
-		return true
-	case ApplicationTokenRequestCapabilitiesSystemView:
-		return true
-	case ApplicationTokenRequestCapabilitiesTokensOwn:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for AttachedPolicyType.
 const (
 	AttachedPolicyTypeCustomerManaged   AttachedPolicyType = "customer-managed"
@@ -110,36 +74,21 @@ func (e BrandingSource) Valid() bool {
 	}
 }
 
-// Defines values for CapabilityInfoId.
+// Defines values for GroupMemberStatus.
 const (
-	CapabilityInfoIdBrandingManage CapabilityInfoId = "branding.manage"
-	CapabilityInfoIdIdentityManage CapabilityInfoId = "identity.manage"
-	CapabilityInfoIdPlacesManage   CapabilityInfoId = "places.manage"
-	CapabilityInfoIdPlansEdit      CapabilityInfoId = "plans.edit"
-	CapabilityInfoIdPlansReview    CapabilityInfoId = "plans.review"
-	CapabilityInfoIdPlansView      CapabilityInfoId = "plans.view"
-	CapabilityInfoIdSystemView     CapabilityInfoId = "system.view"
-	CapabilityInfoIdTokensOwn      CapabilityInfoId = "tokens.own"
+	GroupMemberStatusActive   GroupMemberStatus = "active"
+	GroupMemberStatusDisabled GroupMemberStatus = "disabled"
+	GroupMemberStatusInvited  GroupMemberStatus = "invited"
 )
 
-// Valid indicates whether the value is a known member of the CapabilityInfoId enum.
-func (e CapabilityInfoId) Valid() bool {
+// Valid indicates whether the value is a known member of the GroupMemberStatus enum.
+func (e GroupMemberStatus) Valid() bool {
 	switch e {
-	case CapabilityInfoIdBrandingManage:
+	case GroupMemberStatusActive:
 		return true
-	case CapabilityInfoIdIdentityManage:
+	case GroupMemberStatusDisabled:
 		return true
-	case CapabilityInfoIdPlacesManage:
-		return true
-	case CapabilityInfoIdPlansEdit:
-		return true
-	case CapabilityInfoIdPlansReview:
-		return true
-	case CapabilityInfoIdPlansView:
-		return true
-	case CapabilityInfoIdSystemView:
-		return true
-	case CapabilityInfoIdTokensOwn:
+	case GroupMemberStatusInvited:
 		return true
 	default:
 		return false
@@ -308,78 +257,6 @@ func (e ProviderInputVendor) Valid() bool {
 	}
 }
 
-// Defines values for RoleCapabilities.
-const (
-	RoleCapabilitiesBrandingManage RoleCapabilities = "branding.manage"
-	RoleCapabilitiesIdentityManage RoleCapabilities = "identity.manage"
-	RoleCapabilitiesPlacesManage   RoleCapabilities = "places.manage"
-	RoleCapabilitiesPlansEdit      RoleCapabilities = "plans.edit"
-	RoleCapabilitiesPlansReview    RoleCapabilities = "plans.review"
-	RoleCapabilitiesPlansView      RoleCapabilities = "plans.view"
-	RoleCapabilitiesSystemView     RoleCapabilities = "system.view"
-	RoleCapabilitiesTokensOwn      RoleCapabilities = "tokens.own"
-)
-
-// Valid indicates whether the value is a known member of the RoleCapabilities enum.
-func (e RoleCapabilities) Valid() bool {
-	switch e {
-	case RoleCapabilitiesBrandingManage:
-		return true
-	case RoleCapabilitiesIdentityManage:
-		return true
-	case RoleCapabilitiesPlacesManage:
-		return true
-	case RoleCapabilitiesPlansEdit:
-		return true
-	case RoleCapabilitiesPlansReview:
-		return true
-	case RoleCapabilitiesPlansView:
-		return true
-	case RoleCapabilitiesSystemView:
-		return true
-	case RoleCapabilitiesTokensOwn:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for RoleInputCapabilities.
-const (
-	RoleInputCapabilitiesBrandingManage RoleInputCapabilities = "branding.manage"
-	RoleInputCapabilitiesIdentityManage RoleInputCapabilities = "identity.manage"
-	RoleInputCapabilitiesPlacesManage   RoleInputCapabilities = "places.manage"
-	RoleInputCapabilitiesPlansEdit      RoleInputCapabilities = "plans.edit"
-	RoleInputCapabilitiesPlansReview    RoleInputCapabilities = "plans.review"
-	RoleInputCapabilitiesPlansView      RoleInputCapabilities = "plans.view"
-	RoleInputCapabilitiesSystemView     RoleInputCapabilities = "system.view"
-	RoleInputCapabilitiesTokensOwn      RoleInputCapabilities = "tokens.own"
-)
-
-// Valid indicates whether the value is a known member of the RoleInputCapabilities enum.
-func (e RoleInputCapabilities) Valid() bool {
-	switch e {
-	case RoleInputCapabilitiesBrandingManage:
-		return true
-	case RoleInputCapabilitiesIdentityManage:
-		return true
-	case RoleInputCapabilitiesPlacesManage:
-		return true
-	case RoleInputCapabilitiesPlansEdit:
-		return true
-	case RoleInputCapabilitiesPlansReview:
-		return true
-	case RoleInputCapabilitiesPlansView:
-		return true
-	case RoleInputCapabilitiesSystemView:
-		return true
-	case RoleInputCapabilitiesTokensOwn:
-		return true
-	default:
-		return false
-	}
-}
-
 // Defines values for StorageBackend.
 const (
 	Azure StorageBackend = "azure"
@@ -398,42 +275,6 @@ func (e StorageBackend) Valid() bool {
 	case Gcs:
 		return true
 	case S3:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for TokenCapabilities.
-const (
-	TokenCapabilitiesBrandingManage TokenCapabilities = "branding.manage"
-	TokenCapabilitiesIdentityManage TokenCapabilities = "identity.manage"
-	TokenCapabilitiesPlacesManage   TokenCapabilities = "places.manage"
-	TokenCapabilitiesPlansEdit      TokenCapabilities = "plans.edit"
-	TokenCapabilitiesPlansReview    TokenCapabilities = "plans.review"
-	TokenCapabilitiesPlansView      TokenCapabilities = "plans.view"
-	TokenCapabilitiesSystemView     TokenCapabilities = "system.view"
-	TokenCapabilitiesTokensOwn      TokenCapabilities = "tokens.own"
-)
-
-// Valid indicates whether the value is a known member of the TokenCapabilities enum.
-func (e TokenCapabilities) Valid() bool {
-	switch e {
-	case TokenCapabilitiesBrandingManage:
-		return true
-	case TokenCapabilitiesIdentityManage:
-		return true
-	case TokenCapabilitiesPlacesManage:
-		return true
-	case TokenCapabilitiesPlansEdit:
-		return true
-	case TokenCapabilitiesPlansReview:
-		return true
-	case TokenCapabilitiesPlansView:
-		return true
-	case TokenCapabilitiesSystemView:
-		return true
-	case TokenCapabilitiesTokensOwn:
 		return true
 	default:
 		return false
@@ -832,15 +673,10 @@ type AccessSettingsInput struct {
 
 // ApplicationTokenRequest defines model for ApplicationTokenRequest.
 type ApplicationTokenRequest struct {
-	Capabilities []ApplicationTokenRequestCapabilities `json:"capabilities"`
-
 	// ExpiresInDays Days until it stops working; 0 or absent never.
 	ExpiresInDays *int   `json:"expiresInDays,omitempty"`
 	Name          string `json:"name"`
 }
-
-// ApplicationTokenRequestCapabilities defines model for ApplicationTokenRequest.Capabilities.
-type ApplicationTokenRequestCapabilities string
 
 // AttachedPolicy A managed policy as a principal holds it.
 type AttachedPolicy struct {
@@ -995,15 +831,6 @@ type BuildingInput struct {
 	Name string `json:"name"`
 }
 
-// CapabilityInfo defines model for CapabilityInfo.
-type CapabilityInfo struct {
-	Description string           `json:"description"`
-	Id          CapabilityInfoId `json:"id"`
-}
-
-// CapabilityInfoId defines model for CapabilityInfo.Id.
-type CapabilityInfoId string
-
 // DefaultVersionInput The version to put in force.
 type DefaultVersionInput struct {
 	Version string `json:"version"`
@@ -1042,6 +869,29 @@ type FloorInput struct {
 type FloorPlanRef struct {
 	AssignedAt time.Time `json:"assignedAt"`
 	Id         string    `json:"id"`
+}
+
+// GroupMember A person in a group.
+type GroupMember struct {
+	// AddedAt When they joined; absent if that was not recorded.
+	AddedAt *time.Time        `json:"addedAt,omitempty"`
+	Email   string            `json:"email"`
+	Id      string            `json:"id"`
+	Name    string            `json:"name"`
+	Status  GroupMemberStatus `json:"status"`
+}
+
+// GroupMemberStatus defines model for GroupMember.Status.
+type GroupMemberStatus string
+
+// GroupMemberList A group's people, by name.
+type GroupMemberList struct {
+	Members []GroupMember `json:"members"`
+}
+
+// GroupMembersInput The people to add.
+type GroupMembersInput struct {
+	UserIds []string `json:"userIds"`
 }
 
 // GroupRole defines model for GroupRole.
@@ -1391,34 +1241,31 @@ type ProviderList struct {
 
 // Role defines model for Role.
 type Role struct {
-	BuiltIn      bool               `json:"builtIn"`
-	Capabilities []RoleCapabilities `json:"capabilities"`
-	Description  *string            `json:"description,omitempty"`
-	Id           string             `json:"id"`
-	Name         string             `json:"name"`
+	BuiltIn     bool    `json:"builtIn"`
+	Description *string `json:"description,omitempty"`
+	Id          string  `json:"id"`
+
+	// MemberCount How many people are in it.
+	MemberCount *int   `json:"memberCount,omitempty"`
+	Name        string `json:"name"`
+
+	// Policies The names of the managed policies attached to it.
+	Policies *[]string `json:"policies,omitempty"`
 
 	// Srn Its Spaceweave resource name, as policies name it.
 	Srn     *string `json:"srn,omitempty"`
 	Version int     `json:"version"`
 }
 
-// RoleCapabilities defines model for Role.Capabilities.
-type RoleCapabilities string
-
 // RoleInput defines model for RoleInput.
 type RoleInput struct {
-	Capabilities []RoleInputCapabilities `json:"capabilities"`
-	Description  *string                 `json:"description,omitempty"`
-	Name         string                  `json:"name"`
+	Description *string `json:"description,omitempty"`
+	Name        string  `json:"name"`
 }
-
-// RoleInputCapabilities defines model for RoleInput.Capabilities.
-type RoleInputCapabilities string
 
 // RoleList defines model for RoleList.
 type RoleList struct {
-	Capabilities []CapabilityInfo `json:"capabilities"`
-	Roles        []Role           `json:"roles"`
+	Roles []Role `json:"roles"`
 }
 
 // Runtime defines model for Runtime.
@@ -1490,11 +1337,9 @@ type StorageBackend string
 
 // Token An issued token. Its secret is shown only when it is issued.
 type Token struct {
-	// Capabilities An application token's; a personal token acts with its owner's.
-	Capabilities *[]TokenCapabilities `json:"capabilities,omitempty"`
-	CreatedAt    time.Time            `json:"createdAt"`
-	CreatedBy    string               `json:"createdBy"`
-	ExpiresAt    *time.Time           `json:"expiresAt,omitempty"`
+	CreatedAt time.Time  `json:"createdAt"`
+	CreatedBy string     `json:"createdBy"`
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 
 	// Hint The secret's first characters, to tell tokens apart.
 	Hint       string     `json:"hint"`
@@ -1507,9 +1352,6 @@ type Token struct {
 	// Srn Its Spaceweave resource name, as policies name it.
 	Srn *string `json:"srn,omitempty"`
 }
-
-// TokenCapabilities defines model for Token.Capabilities.
-type TokenCapabilities string
 
 // TokenKind defines model for Token.Kind.
 type TokenKind string
@@ -1775,6 +1617,9 @@ type CreateFloorJSONRequestBody = FloorInput
 // UpdateFloorJSONRequestBody defines body for UpdateFloor for application/json ContentType.
 type UpdateFloorJSONRequestBody = FloorInput
 
+// AddGroupMembersJSONRequestBody defines body for AddGroupMembers for application/json ContentType.
+type AddGroupMembersJSONRequestBody = GroupMembersInput
+
 // AttachGuardrailJSONRequestBody defines body for AttachGuardrail for application/json ContentType.
 type AttachGuardrailJSONRequestBody = GuardrailInput
 
@@ -1925,13 +1770,13 @@ type ClientInterface interface {
 	// CreateApplicationTokenWithBody performs a POST /application-tokens (the `CreateApplicationToken` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Issues a token with exactly the capabilities given; it never acts as a person. Needs identity.manage.
+	// Issues an application token. It never acts as a person and may do only what the policies attached to it allow. Needs identity:CreateApplicationToken.
 	CreateApplicationTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateApplicationToken performs a POST /application-tokens (the `CreateApplicationToken` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
-	// Issues a token with exactly the capabilities given; it never acts as a person. Needs identity.manage.
+	// Issues an application token. It never acts as a person and may do only what the policies attached to it allow. Needs identity:CreateApplicationToken.
 	CreateApplicationToken(ctx context.Context, body CreateApplicationTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RevokeApplicationToken performs a DELETE /application-tokens/{tokenId} (the `RevokeApplicationToken` operationId) request.
@@ -2032,6 +1877,28 @@ type ClientInterface interface {
 	//
 	// Assigns a floor plan to the floor as a revision, if it isn't already, and with current=true makes it the plan people see (it must be approved). 404 for an unknown plan; 409 when it is on another floor. Changes are refused with 409 when basedOn is stale or the record is in use, and with 422 listing every problem when a value is invalid.
 	AssignFloorPlan(ctx context.Context, floorId string, planId string, params *AssignFloorPlanParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListGroupMembers performs a GET /groups/{groupId}/members (the `ListGroupMembers` operationId) request.
+	//
+	// A group's people, by name, with when each joined if that is recorded. Needs identity:GetGroup.
+	ListGroupMembers(ctx context.Context, groupId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddGroupMembersWithBody performs a POST /groups/{groupId}/members (the `AddGroupMembers` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Adds people to a group, up to 100 at a time; anyone already in it is left as they are. Each addition is audited. Needs identity:AddUserToGroup.
+	AddGroupMembersWithBody(ctx context.Context, groupId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddGroupMembers performs a POST /groups/{groupId}/members (the `AddGroupMembers` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Adds people to a group, up to 100 at a time; anyone already in it is left as they are. Each addition is audited. Needs identity:AddUserToGroup.
+	AddGroupMembers(ctx context.Context, groupId string, body AddGroupMembersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveGroupMember performs a DELETE /groups/{groupId}/members/{userId} (the `RemoveGroupMember` operationId) request.
+	//
+	// Takes a person out of a group, audited. Removing the last active administrator from Administrator is refused (409). Needs identity:RemoveUserFromGroup.
+	RemoveGroupMember(ctx context.Context, groupId string, userId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListGuardrails performs a GET /guardrails (the `ListGuardrails` operationId) request.
 	//
@@ -2228,7 +2095,7 @@ type ClientInterface interface {
 
 	// GetLastAccessed performs a GET /principals/{principalType}/{principalId}/last-accessed (the `GetLastAccessed` operationId) request.
 	//
-	// When the person or token last had each action allowed: the access advisor. Needs identity:GetServiceLastAccessedDetails.
+	// When the person or token last had each action allowed. For a group, when any member last had each action its policies allow. Needs identity:GetServiceLastAccessedDetails.
 	GetLastAccessed(ctx context.Context, principalType GetLastAccessedParamsPrincipalType, principalId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPrincipalPermissions performs a GET /principals/{principalType}/{principalId}/permissions (the `GetPrincipalPermissions` operationId) request.
@@ -2255,7 +2122,7 @@ type ClientInterface interface {
 
 	// ListRoles performs a GET /roles (the `ListRoles` operationId) request.
 	//
-	// The built-in roles, then custom ones, and every capability. Needs identity.manage.
+	// Every user group, built-in first, with how many people are in it and the managed policies attached to it. Needs identity:ListGroups.
 	ListRoles(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateRoleWithBody performs a POST /roles (the `CreateRole` operationId) request,
@@ -2438,7 +2305,7 @@ func (c *Client) ListApplicationTokens(ctx context.Context, reqEditors ...Reques
 // CreateApplicationTokenWithBody performs a POST /application-tokens (the `CreateApplicationToken` operationId) request,
 // with any type of body and a specified content type.
 //
-// Issues a token with exactly the capabilities given; it never acts as a person. Needs identity.manage.
+// Issues an application token. It never acts as a person and may do only what the policies attached to it allow. Needs identity:CreateApplicationToken.
 func (c *Client) CreateApplicationTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateApplicationTokenRequestWithBody(c.Server, contentType, body)
 	if err != nil {
@@ -2454,7 +2321,7 @@ func (c *Client) CreateApplicationTokenWithBody(ctx context.Context, contentType
 // CreateApplicationToken performs a POST /application-tokens (the `CreateApplicationToken` operationId) request.
 // Takes a body of the `application/json` content type.
 //
-// Issues a token with exactly the capabilities given; it never acts as a person. Needs identity.manage.
+// Issues an application token. It never acts as a person and may do only what the policies attached to it allow. Needs identity:CreateApplicationToken.
 func (c *Client) CreateApplicationToken(ctx context.Context, body CreateApplicationTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateApplicationTokenRequest(c.Server, body)
 	if err != nil {
@@ -2736,6 +2603,68 @@ func (c *Client) UnassignFloorPlan(ctx context.Context, floorId string, planId s
 // Assigns a floor plan to the floor as a revision, if it isn't already, and with current=true makes it the plan people see (it must be approved). 404 for an unknown plan; 409 when it is on another floor. Changes are refused with 409 when basedOn is stale or the record is in use, and with 422 listing every problem when a value is invalid.
 func (c *Client) AssignFloorPlan(ctx context.Context, floorId string, planId string, params *AssignFloorPlanParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAssignFloorPlanRequest(c.Server, floorId, planId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListGroupMembers performs a GET /groups/{groupId}/members (the `ListGroupMembers` operationId) request.
+//
+// A group's people, by name, with when each joined if that is recorded. Needs identity:GetGroup.
+func (c *Client) ListGroupMembers(ctx context.Context, groupId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListGroupMembersRequest(c.Server, groupId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddGroupMembersWithBody performs a POST /groups/{groupId}/members (the `AddGroupMembers` operationId) request,
+// with any type of body and a specified content type.
+//
+// Adds people to a group, up to 100 at a time; anyone already in it is left as they are. Each addition is audited. Needs identity:AddUserToGroup.
+func (c *Client) AddGroupMembersWithBody(ctx context.Context, groupId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddGroupMembersRequestWithBody(c.Server, groupId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddGroupMembers performs a POST /groups/{groupId}/members (the `AddGroupMembers` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Adds people to a group, up to 100 at a time; anyone already in it is left as they are. Each addition is audited. Needs identity:AddUserToGroup.
+func (c *Client) AddGroupMembers(ctx context.Context, groupId string, body AddGroupMembersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddGroupMembersRequest(c.Server, groupId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveGroupMember performs a DELETE /groups/{groupId}/members/{userId} (the `RemoveGroupMember` operationId) request.
+//
+// Takes a person out of a group, audited. Removing the last active administrator from Administrator is refused (409). Needs identity:RemoveUserFromGroup.
+func (c *Client) RemoveGroupMember(ctx context.Context, groupId string, userId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveGroupMemberRequest(c.Server, groupId, userId)
 	if err != nil {
 		return nil, err
 	}
@@ -3291,7 +3220,7 @@ func (c *Client) PutPrincipalPolicy(ctx context.Context, principalType PutPrinci
 
 // GetLastAccessed performs a GET /principals/{principalType}/{principalId}/last-accessed (the `GetLastAccessed` operationId) request.
 //
-// When the person or token last had each action allowed: the access advisor. Needs identity:GetServiceLastAccessedDetails.
+// When the person or token last had each action allowed. For a group, when any member last had each action its policies allow. Needs identity:GetServiceLastAccessedDetails.
 func (c *Client) GetLastAccessed(ctx context.Context, principalType GetLastAccessedParamsPrincipalType, principalId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetLastAccessedRequest(c.Server, principalType, principalId)
 	if err != nil {
@@ -3368,7 +3297,7 @@ func (c *Client) PutPermissionsBoundary(ctx context.Context, principalType PutPe
 
 // ListRoles performs a GET /roles (the `ListRoles` operationId) request.
 //
-// The built-in roles, then custom ones, and every capability. Needs identity.manage.
+// Every user group, built-in first, with how many people are in it and the managed policies attached to it. Needs identity:ListGroups.
 func (c *Client) ListRoles(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListRolesRequest(c.Server)
 	if err != nil {
@@ -4584,6 +4513,128 @@ func NewAssignFloorPlanRequest(server string, floorId string, planId string, par
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListGroupMembersRequest constructs an http.Request for the ListGroupMembers method
+func NewListGroupMembersRequest(server string, groupId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "groupId", groupId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/groups/%s/members", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddGroupMembersRequest calls the generic AddGroupMembers builder with application/json body
+func NewAddGroupMembersRequest(server string, groupId string, body AddGroupMembersJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddGroupMembersRequestWithBody(server, groupId, "application/json", bodyReader)
+}
+
+// NewAddGroupMembersRequestWithBody constructs an http.Request for the AddGroupMembers method, with any body, and a specified content type
+func NewAddGroupMembersRequestWithBody(server string, groupId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "groupId", groupId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/groups/%s/members", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRemoveGroupMemberRequest constructs an http.Request for the RemoveGroupMember method
+func NewRemoveGroupMemberRequest(server string, groupId string, userId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "groupId", groupId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "userId", userId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/groups/%s/members/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -6685,7 +6736,7 @@ type ClientWithResponsesInterface interface {
 	// CreateApplicationTokenWithBodyWithResponse performs a POST /application-tokens (the `CreateApplicationToken` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Issues a token with exactly the capabilities given; it never acts as a person. Needs identity.manage.
+	// Issues an application token. It never acts as a person and may do only what the policies attached to it allow. Needs identity:CreateApplicationToken.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	CreateApplicationTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateApplicationTokenResponse, error)
@@ -6693,7 +6744,7 @@ type ClientWithResponsesInterface interface {
 	// CreateApplicationTokenWithResponse performs a POST /application-tokens (the `CreateApplicationToken` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Issues a token with exactly the capabilities given; it never acts as a person. Needs identity.manage.
+	// Issues an application token. It never acts as a person and may do only what the policies attached to it allow. Needs identity:CreateApplicationToken.
 	CreateApplicationTokenWithResponse(ctx context.Context, body CreateApplicationTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateApplicationTokenResponse, error)
 
 	// RevokeApplicationTokenWithResponse performs a DELETE /application-tokens/{tokenId} (the `RevokeApplicationToken` operationId) request.
@@ -6822,6 +6873,34 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	AssignFloorPlanWithResponse(ctx context.Context, floorId string, planId string, params *AssignFloorPlanParams, reqEditors ...RequestEditorFn) (*AssignFloorPlanResponse, error)
+
+	// ListGroupMembersWithResponse performs a GET /groups/{groupId}/members (the `ListGroupMembers` operationId) request.
+	//
+	// A group's people, by name, with when each joined if that is recorded. Needs identity:GetGroup.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ListGroupMembersWithResponse(ctx context.Context, groupId string, reqEditors ...RequestEditorFn) (*ListGroupMembersResponse, error)
+
+	// AddGroupMembersWithBodyWithResponse performs a POST /groups/{groupId}/members (the `AddGroupMembers` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Adds people to a group, up to 100 at a time; anyone already in it is left as they are. Each addition is audited. Needs identity:AddUserToGroup.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	AddGroupMembersWithBodyWithResponse(ctx context.Context, groupId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddGroupMembersResponse, error)
+
+	// AddGroupMembersWithResponse performs a POST /groups/{groupId}/members (the `AddGroupMembers` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Adds people to a group, up to 100 at a time; anyone already in it is left as they are. Each addition is audited. Needs identity:AddUserToGroup.
+	AddGroupMembersWithResponse(ctx context.Context, groupId string, body AddGroupMembersJSONRequestBody, reqEditors ...RequestEditorFn) (*AddGroupMembersResponse, error)
+
+	// RemoveGroupMemberWithResponse performs a DELETE /groups/{groupId}/members/{userId} (the `RemoveGroupMember` operationId) request.
+	//
+	// Takes a person out of a group, audited. Removing the last active administrator from Administrator is refused (409). Needs identity:RemoveUserFromGroup.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	RemoveGroupMemberWithResponse(ctx context.Context, groupId string, userId string, reqEditors ...RequestEditorFn) (*RemoveGroupMemberResponse, error)
 
 	// ListGuardrailsWithResponse performs a GET /guardrails (the `ListGuardrails` operationId) request.
 	//
@@ -7070,7 +7149,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetLastAccessedWithResponse performs a GET /principals/{principalType}/{principalId}/last-accessed (the `GetLastAccessed` operationId) request.
 	//
-	// When the person or token last had each action allowed: the access advisor. Needs identity:GetServiceLastAccessedDetails.
+	// When the person or token last had each action allowed. For a group, when any member last had each action its policies allow. Needs identity:GetServiceLastAccessedDetails.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	GetLastAccessedWithResponse(ctx context.Context, principalType GetLastAccessedParamsPrincipalType, principalId string, reqEditors ...RequestEditorFn) (*GetLastAccessedResponse, error)
@@ -7105,7 +7184,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListRolesWithResponse performs a GET /roles (the `ListRoles` operationId) request.
 	//
-	// The built-in roles, then custom ones, and every capability. Needs identity.manage.
+	// Every user group, built-in first, with how many people are in it and the managed policies attached to it. Needs identity:ListGroups.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	ListRolesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListRolesResponse, error)
@@ -9222,6 +9301,332 @@ func (r AssignFloorPlanResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AssignFloorPlanResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListGroupMembersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GroupMemberList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *Problem
+	// ApplicationproblemJSON415 the response for an HTTP 415 `application/problem+json` response
+	ApplicationproblemJSON415 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListGroupMembersResponse) GetJSON200() *GroupMemberList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListGroupMembersResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListGroupMembersResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListGroupMembersResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListGroupMembersResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ListGroupMembersResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r ListGroupMembersResponse) GetApplicationproblemJSON413() *Problem {
+	return r.ApplicationproblemJSON413
+}
+
+// GetApplicationproblemJSON415 returns the response for an HTTP 415 `application/problem+json` response
+func (r ListGroupMembersResponse) GetApplicationproblemJSON415() *Problem {
+	return r.ApplicationproblemJSON415
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ListGroupMembersResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ListGroupMembersResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ListGroupMembersResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ListGroupMembersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListGroupMembersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListGroupMembersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListGroupMembersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddGroupMembersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *GroupMemberList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *Problem
+	// ApplicationproblemJSON415 the response for an HTTP 415 `application/problem+json` response
+	ApplicationproblemJSON415 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AddGroupMembersResponse) GetJSON200() *GroupMemberList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AddGroupMembersResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r AddGroupMembersResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AddGroupMembersResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AddGroupMembersResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AddGroupMembersResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r AddGroupMembersResponse) GetApplicationproblemJSON413() *Problem {
+	return r.ApplicationproblemJSON413
+}
+
+// GetApplicationproblemJSON415 returns the response for an HTTP 415 `application/problem+json` response
+func (r AddGroupMembersResponse) GetApplicationproblemJSON415() *Problem {
+	return r.ApplicationproblemJSON415
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r AddGroupMembersResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r AddGroupMembersResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r AddGroupMembersResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r AddGroupMembersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddGroupMembersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddGroupMembersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddGroupMembersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveGroupMemberResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *Problem
+	// ApplicationproblemJSON415 the response for an HTTP 415 `application/problem+json` response
+	ApplicationproblemJSON415 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RemoveGroupMemberResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r RemoveGroupMemberResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r RemoveGroupMemberResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RemoveGroupMemberResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RemoveGroupMemberResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r RemoveGroupMemberResponse) GetApplicationproblemJSON413() *Problem {
+	return r.ApplicationproblemJSON413
+}
+
+// GetApplicationproblemJSON415 returns the response for an HTTP 415 `application/problem+json` response
+func (r RemoveGroupMemberResponse) GetApplicationproblemJSON415() *Problem {
+	return r.ApplicationproblemJSON415
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RemoveGroupMemberResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r RemoveGroupMemberResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RemoveGroupMemberResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveGroupMemberResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveGroupMemberResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveGroupMemberResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveGroupMemberResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -14090,7 +14495,7 @@ func (c *ClientWithResponses) ListApplicationTokensWithResponse(ctx context.Cont
 // CreateApplicationTokenWithBodyWithResponse performs a POST /application-tokens (the `CreateApplicationToken` operationId) request,
 // with any type of body and a specified content type.
 //
-// Issues a token with exactly the capabilities given; it never acts as a person. Needs identity.manage.
+// Issues an application token. It never acts as a person and may do only what the policies attached to it allow. Needs identity:CreateApplicationToken.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) CreateApplicationTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateApplicationTokenResponse, error) {
@@ -14104,7 +14509,7 @@ func (c *ClientWithResponses) CreateApplicationTokenWithBodyWithResponse(ctx con
 // CreateApplicationTokenWithResponse performs a POST /application-tokens (the `CreateApplicationToken` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Issues a token with exactly the capabilities given; it never acts as a person. Needs identity.manage.
+// Issues an application token. It never acts as a person and may do only what the policies attached to it allow. Needs identity:CreateApplicationToken.
 func (c *ClientWithResponses) CreateApplicationTokenWithResponse(ctx context.Context, body CreateApplicationTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateApplicationTokenResponse, error) {
 	rsp, err := c.CreateApplicationToken(ctx, body, reqEditors...)
 	if err != nil {
@@ -14346,6 +14751,58 @@ func (c *ClientWithResponses) AssignFloorPlanWithResponse(ctx context.Context, f
 		return nil, err
 	}
 	return ParseAssignFloorPlanResponse(rsp)
+}
+
+// ListGroupMembersWithResponse performs a GET /groups/{groupId}/members (the `ListGroupMembers` operationId) request.
+//
+// A group's people, by name, with when each joined if that is recorded. Needs identity:GetGroup.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ListGroupMembersWithResponse(ctx context.Context, groupId string, reqEditors ...RequestEditorFn) (*ListGroupMembersResponse, error) {
+	rsp, err := c.ListGroupMembers(ctx, groupId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListGroupMembersResponse(rsp)
+}
+
+// AddGroupMembersWithBodyWithResponse performs a POST /groups/{groupId}/members (the `AddGroupMembers` operationId) request,
+// with any type of body and a specified content type.
+//
+// Adds people to a group, up to 100 at a time; anyone already in it is left as they are. Each addition is audited. Needs identity:AddUserToGroup.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) AddGroupMembersWithBodyWithResponse(ctx context.Context, groupId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddGroupMembersResponse, error) {
+	rsp, err := c.AddGroupMembersWithBody(ctx, groupId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddGroupMembersResponse(rsp)
+}
+
+// AddGroupMembersWithResponse performs a POST /groups/{groupId}/members (the `AddGroupMembers` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Adds people to a group, up to 100 at a time; anyone already in it is left as they are. Each addition is audited. Needs identity:AddUserToGroup.
+func (c *ClientWithResponses) AddGroupMembersWithResponse(ctx context.Context, groupId string, body AddGroupMembersJSONRequestBody, reqEditors ...RequestEditorFn) (*AddGroupMembersResponse, error) {
+	rsp, err := c.AddGroupMembers(ctx, groupId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddGroupMembersResponse(rsp)
+}
+
+// RemoveGroupMemberWithResponse performs a DELETE /groups/{groupId}/members/{userId} (the `RemoveGroupMember` operationId) request.
+//
+// Takes a person out of a group, audited. Removing the last active administrator from Administrator is refused (409). Needs identity:RemoveUserFromGroup.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) RemoveGroupMemberWithResponse(ctx context.Context, groupId string, userId string, reqEditors ...RequestEditorFn) (*RemoveGroupMemberResponse, error) {
+	rsp, err := c.RemoveGroupMember(ctx, groupId, userId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveGroupMemberResponse(rsp)
 }
 
 // ListGuardrailsWithResponse performs a GET /guardrails (the `ListGuardrails` operationId) request.
@@ -14805,7 +15262,7 @@ func (c *ClientWithResponses) PutPrincipalPolicyWithResponse(ctx context.Context
 
 // GetLastAccessedWithResponse performs a GET /principals/{principalType}/{principalId}/last-accessed (the `GetLastAccessed` operationId) request.
 //
-// When the person or token last had each action allowed: the access advisor. Needs identity:GetServiceLastAccessedDetails.
+// When the person or token last had each action allowed. For a group, when any member last had each action its policies allow. Needs identity:GetServiceLastAccessedDetails.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) GetLastAccessedWithResponse(ctx context.Context, principalType GetLastAccessedParamsPrincipalType, principalId string, reqEditors ...RequestEditorFn) (*GetLastAccessedResponse, error) {
@@ -14870,7 +15327,7 @@ func (c *ClientWithResponses) PutPermissionsBoundaryWithResponse(ctx context.Con
 
 // ListRolesWithResponse performs a GET /roles (the `ListRoles` operationId) request.
 //
-// The built-in roles, then custom ones, and every capability. Needs identity.manage.
+// Every user group, built-in first, with how many people are in it and the managed policies attached to it. Needs identity:ListGroups.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) ListRolesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListRolesResponse, error) {
@@ -16781,6 +17238,290 @@ func ParseAssignFloorPlanResponse(rsp *http.Response) (*AssignFloorPlanResponse,
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON415 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListGroupMembersResponse parses an HTTP response from a ListGroupMembersWithResponse call
+func ParseListGroupMembersResponse(rsp *http.Response) (*ListGroupMembersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListGroupMembersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GroupMemberList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON415 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddGroupMembersResponse parses an HTTP response from a AddGroupMembersWithResponse call
+func ParseAddGroupMembersResponse(rsp *http.Response) (*AddGroupMembersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddGroupMembersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GroupMemberList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON415 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveGroupMemberResponse parses an HTTP response from a RemoveGroupMemberWithResponse call
+func ParseRemoveGroupMemberResponse(rsp *http.Response) (*RemoveGroupMemberResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveGroupMemberResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest Problem

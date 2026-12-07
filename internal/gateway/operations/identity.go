@@ -102,15 +102,11 @@ func (s *Server) ResetUserPassword(
 	return operator.ResetUserPassword200JSONResponse(out), err
 }
 
-// ListRoles is every role and every capability.
+// ListRoles is every group, with its member count and attached policies.
 func (s *Server) ListRoles(ctx context.Context, _ operator.ListRolesRequestObject) (operator.ListRolesResponseObject, error) {
 	out, err := admin[operator.RoleList](ctx, s, false, func(struct{}) (any, error) {
 		roles, err := s.Identity.Roles(ctx)
-		caps := make([]map[string]string, len(idapi.Capabilities))
-		for i, c := range idapi.Capabilities {
-			caps[i] = map[string]string{"id": string(c), "description": c.Describe()}
-		}
-		return map[string]any{"roles": roles, "capabilities": caps}, err //nolint:wrapcheck // admin answers it
+		return map[string]any{"roles": roles}, err //nolint:wrapcheck // admin answers it
 	})
 	return operator.ListRoles200JSONResponse(out), err
 }
@@ -137,6 +133,41 @@ func (s *Server) DeleteRole(ctx context.Context, req operator.DeleteRoleRequestO
 		return struct{}{}, s.Identity.DeleteRole(ctx, req.RoleId, req.Params.BasedOn)
 	})
 	return operator.DeleteRole204Response{}, err
+}
+
+// ListGroupMembers is a group's people.
+func (s *Server) ListGroupMembers(
+	ctx context.Context,
+	req operator.ListGroupMembersRequestObject,
+) (operator.ListGroupMembersResponseObject, error) {
+	out, err := admin[operator.GroupMemberList](ctx, s, false, func(struct{}) (any, error) {
+		ms, err := s.Identity.Members(ctx, req.GroupId)
+		return map[string]any{"members": ms}, err //nolint:wrapcheck // admin answers it
+	})
+	return operator.ListGroupMembers200JSONResponse(out), err
+}
+
+// AddGroupMembers puts people in a group.
+func (s *Server) AddGroupMembers(
+	ctx context.Context,
+	req operator.AddGroupMembersRequestObject,
+) (operator.AddGroupMembersResponseObject, error) {
+	out, err := admin[operator.GroupMemberList](ctx, s, true, func(in operator.GroupMembersInput) (any, error) {
+		ms, err := s.Identity.AddMembers(ctx, req.GroupId, in.UserIds)
+		return map[string]any{"members": ms}, err //nolint:wrapcheck // admin answers it
+	})
+	return operator.AddGroupMembers200JSONResponse(out), err
+}
+
+// RemoveGroupMember takes a person out of a group.
+func (s *Server) RemoveGroupMember(
+	ctx context.Context,
+	req operator.RemoveGroupMemberRequestObject,
+) (operator.RemoveGroupMemberResponseObject, error) {
+	_, err := admin[struct{}](ctx, s, false, func(struct{}) (any, error) {
+		return struct{}{}, s.Identity.RemoveMember(ctx, req.GroupId, req.UserId)
+	})
+	return operator.RemoveGroupMember204Response{}, err
 }
 
 func settingsOf(in idapi.Settings) operator.AccessSettings {
@@ -217,9 +248,6 @@ func (s *Server) CreateApplicationToken(
 ) (operator.CreateApplicationTokenResponseObject, error) {
 	out, err := admin[operator.IssuedToken](ctx, s, true, func(in operator.ApplicationTokenRequest) (any, error) {
 		t := idapi.TokenInput{Name: in.Name}
-		for _, c := range in.Capabilities {
-			t.Capabilities = append(t.Capabilities, idapi.Capability(c))
-		}
 		if in.ExpiresInDays != nil {
 			t.ExpiresIn = time.Duration(*in.ExpiresInDays) * 24 * time.Hour
 		}

@@ -22,7 +22,7 @@ import {
   indexPlaces, trail, floorsOfPlans, unassigned, revisions, nextOrdinal, statusGroup, placePath,
   summarise, searchPlaces, planFacets, filterPlans, checkSiteStep,
   checkOrganisation, checkSite, checkBuilding, checkFloor, siteInput, explain,
-  initials, sectionsFor, homeFor, may, detailOf, DETAIL_PAGES, policyStarter, checkPolicyName, jsonProblem, prettyPolicy,
+  initials, sectionsFor, homeFor, may, detailOf, detailHref, parseRoute, routeHash, candidates, memberCountText, activeMembers, advisorRows, DETAIL_PAGES, policyStarter, checkPolicyName, jsonProblem, prettyPolicy,
   FINDING_TONES, FINDING_LABELS, blocking, OUTCOMES, reasonText, viaText, POLICY_TYPES, POLICY_KINDS, filterPolicies,
   filterActions, servicesOf, checkSimulation, simulationInput, MAX_POLICY_DESCRIPTION, MAX_POLICY_VERSIONS, checkInvite, checkRole, checkToken, tokenInput, checkSettings,
   tokenState, USER_TONES, roleNames, MAX_EMAIL, MAX_ROLE_NAME, MAX_DESCRIPTION, MAX_TOKEN_NAME, MAX_TOKEN_DAYS,
@@ -274,7 +274,7 @@ const PLACE_PAGES = new Set(['overview', 'organisation', 'plans']);
 const ACCESS_PAGES = new Set(['users', 'groups', 'api-tokens', 'policies', 'guardrails', 'simulator', 'sso', 'sign-in', 'audit', 'tokens', 'actions']);
 
 function readRoute() {
-  const [id = '', tab = ''] = decodeURIComponent(location.hash.slice(1)).split('/');
+  const { id, tab } = parseRoute(location.hash);
   const allowed = new Set(sectionsFor(state.me));
   const home = homeFor(state.me);
   let target = id || home;
@@ -292,7 +292,7 @@ function readRoute() {
 }
 
 function go(id, tab = '') {
-  const hash = `#${id}${tab ? `/${tab}` : ''}`;
+  const hash = routeHash(id, tab);
   if (location.hash === hash) render();
   else location.hash = hash;
 }
@@ -312,7 +312,7 @@ window.addEventListener('hashchange', async () => {
 // ---- render
 
 const ACCESS_VIEWS = {
-  users: () => usersPage(), groups: () => rolesPage(), 'api-tokens': () => appTokensPage(),
+  users: () => usersPage(), groups: () => groupsPage(), 'api-tokens': () => appTokensPage(),
   policies: () => policiesPage(), guardrails: () => guardrailsPage(), simulator: () => simulatorPage(), actions: () => actionsPage(),
   sso: () => ssoPage(), 'sign-in': () => signInPage(), audit: () => auditPage(), tokens: () => myTokensPage(),
 };
@@ -713,7 +713,7 @@ function table(heads, rows) {
     h('tbody', {}, rows));
 }
 const num = (n) => h('span', { class: 'num-cell', text: String(n) });
-function row(id, cells, { href = `#${id}`, cls = '' } = {}) {
+function row(id, cells, { href = routeHash(id), cls = '' } = {}) {
   const tr = h('tr', { class: `link ${cls}`.trim(), onclick: (e) => { if (!e.target.closest('a,button')) location.assign(href); } },
     cells.map((c) => h('td', { class: c?.classList?.contains('num-cell') ? 'num' : null }, c)));
   return tr;
@@ -1101,15 +1101,6 @@ const capitalised = (p) => p[0].toUpperCase() + p.slice(1);
 const badge = (label, tone) => h('span', { class: 'adm-badge' }, h('span', { class: `dot ${tone}` }), label);
 const chips = (items) => h('div', { class: 'adm-chips' }, items.map((t) => h('span', { class: 'adm-chip', text: t })));
 
-/** Capability checkboxes from GET /roles' list; checked are ticked. */
-function capabilityChoices(name, checked = []) {
-  const caps = state.access.roles?.capabilities ?? [];
-  return h('fieldset', { class: 'adm-checks' }, h('legend', { text: 'Capabilities' }),
-    caps.map((c) => h('label', { class: 'adm-check' },
-      h('input', { type: 'checkbox', name, value: c.id, checked: checked.includes(c.id) ? true : null }),
-      h('span', {}, h('code', { text: c.id }), h('small', { text: c.description })))));
-}
-
 function roleChoices(checked = [], { name = 'roles', legend = 'Groups' } = {}) {
   return h('fieldset', { class: 'adm-checks' }, h('legend', { text: legend }),
     (state.access.roles?.roles ?? []).map((r) => h('label', { class: 'adm-check' },
@@ -1159,7 +1150,6 @@ function usersPage() {
     [['', 'Everyone'], ['active', 'Active'], ['invited', 'Invited'], ['disabled', 'Disabled']].map(([v, t]) => h('option', { value: v, text: t, selected: a.status === v ? true : null })));
   const self = (u) => u.id === state.me.id;
   const actions = (u) => moreMenu([
-    { label: 'Permissions', icon: 'doc', onclick: () => go(`user.${u.id}`) },
     { label: 'Change groups', icon: 'shield', onclick: () => userRolesDialog(u) },
     u.status !== 'invited' && { label: 'Reset password', icon: 'lock', onclick: () => resetDialog(u) },
     u.status === 'disabled'
@@ -1169,8 +1159,8 @@ function usersPage() {
   const list = page.users.length
     ? table(['User', 'Groups', 'Status', 'Last signed in', ''], page.users.map((u) => h('tr', {},
       h('td', {}, h('div', { class: 'adm-name' }, h('span', { class: 'adm-avatar sm', 'aria-hidden': 'true', text: initials(u.name || u.email) }),
-        h('div', {}, h('a', { href: `#user.${u.id}`, text: u.name + (self(u) ? ' (you)' : '') }), h('span', { class: 'sub', text: u.email })))),
-      h('td', { text: roleNames(u.roles, roles).join(', ') || 'None' }),
+        h('div', {}, h('a', { href: detailHref('user', u.id), text: u.name + (self(u) ? ' (you)' : '') }), h('span', { class: 'sub', text: u.email })))),
+      h('td', {}, groupLinks(u.roles, roles)),
       h('td', {}, badge(capitalised(u.status), USER_TONES[u.status] ?? '')),
       h('td', { text: u.lastSignInAt ? when(u.lastSignInAt) : 'Never' }),
       h('td', {}, h('div', { class: 'row-actions' }, actions(u))))))
@@ -1179,6 +1169,13 @@ function usersPage() {
     title: 'People', actions: [search, status, btn('Invite person', { kind: 'primary', icon: 'plus', onclick: inviteDialog })],
     body: [card({ title: page.total === page.users.length ? plural(page.total, 'person').replace('persons', 'people') : `${page.users.length} of ${page.total} people` }, list)],
   };
+}
+
+/** groupLinks lists group ids as links to each group's page, by name. */
+function groupLinks(ids, roles) {
+  if (!ids?.length) return 'None';
+  return h('span', { class: 'adm-links' }, ids.flatMap((g, i) => [i ? ', ' : null,
+    h('a', { href: detailHref('group', g), text: roleNames([g], roles)[0] ?? g })]).filter(Boolean));
 }
 
 function inviteDialog() {
@@ -1236,37 +1233,37 @@ function userRolesDialog(u) {
   });
 }
 
-// Roles
+// User groups
 
-function rolesPage() {
+function groupsPage() {
   const list = state.access.roles?.roles ?? [];
-  const describe = new Map((state.access.roles?.capabilities ?? []).map((c) => [c.id, c.description]));
   return {
     title: 'User groups', actions: [btn('Create group', { kind: 'primary', icon: 'plus', onclick: () => roleDialog() })],
-    body: [h('p', { class: 'adm-muted adm-lead', text: 'A group\'s members hold its policies. Attach managed policies or write inline ones on its Permissions page; the capabilities ticked here are a shorthand for an inline policy named Capabilities. The built-in groups\' policies can\'t be detached.' }),
-      h('div', { class: 'adm-role-grid' }, list.map((r) => card({
-        title: r.name, icon: 'shield',
-        actions: r.builtIn ? [linkBtn('Permissions', `#group.${r.id}`, 'doc'), h('span', { class: 'adm-badge', text: 'Built in' })]
-          : [linkBtn('Permissions', `#group.${r.id}`, 'doc'), moreMenu([{ label: 'Edit group', icon: 'pencil', onclick: () => roleDialog(r) },
-            { label: 'Delete group', icon: 'trash', danger: true, onclick: () => confirmDialog(r.name, 'group', () => run(() => state.client.deleteRole(r.id, r.version), `${r.name} is deleted.`), null, 'People who hold it lose what it allows. This can\'t be undone.') }])],
-      }, r.description ? h('p', { class: 'adm-muted', style: 'margin:0', text: r.description }) : null,
-      h('ul', { class: 'adm-caps' }, r.capabilities.map((c) => h('li', { title: describe.get(c) ?? '' }, icon('check', { size: 14 }), h('code', { text: c }), h('small', { text: describe.get(c) ?? '' })))))))],
+    body: [h('p', { class: 'adm-muted adm-lead', text: 'Everyone in a group holds the policies attached to it. Open a group to manage its members and permissions. The built-in groups can\'t be renamed or deleted.' }),
+      h('div', { class: 'adm-role-grid' }, list.map((r) => h('a', { class: 'adm-card adm-group-card', href: detailHref('group', r.id) },
+        h('header', { class: 'adm-card-head' }, h('h2', {}, icon('users', { size: 18 }), r.name),
+          r.builtIn ? h('span', { class: 'adm-badge', text: 'Built-in' }) : null),
+        h('div', { class: 'adm-card-body' },
+          r.description ? h('p', { class: 'adm-muted', style: 'margin:0', text: r.description }) : null,
+          h('p', { class: 'adm-group-count', style: 'margin:0' }, icon('users', { size: 14 }), memberCountText(r.memberCount)),
+          r.policies?.length ? chips(r.policies) : h('p', { class: 'adm-muted', style: 'margin:0', text: 'No policies attached' })))))],
   };
 }
 
+/** roleDialog creates a group, then opens it, or renames one. */
 function roleDialog(role) {
   const others = (state.access.roles?.roles ?? []).filter((r) => r.id !== role?.id);
   dialog({
-    title: role ? `Edit ${role.name}` : 'Create group', submit: role ? 'Save group' : 'Create group',
-    body: [field('Name', input('name', role?.name ?? '', { required: true, maxlength: MAX_ROLE_NAME, placeholder: 'Facilities' })),
-      field('Description', input('description', role?.description ?? '', { maxlength: MAX_DESCRIPTION }), { optional: true }),
-      capabilityChoices('capabilities', role?.capabilities ?? [])],
-    onSubmit: async (v, form) => {
-      const capabilities = new FormData(form).getAll('capabilities');
-      const found = checkRole({ ...v, capabilities }, others);
+    title: role ? `Rename ${role.name}` : 'Create group', submit: role ? 'Save' : 'Create group',
+    body: [role ? null : h('p', { text: 'You can add people and attach policies once it is made.' }),
+      field('Name', input('name', role?.name ?? '', { required: true, maxlength: MAX_ROLE_NAME, placeholder: 'Facilities' })),
+      field('Description', input('description', role?.description ?? '', { maxlength: MAX_DESCRIPTION, placeholder: 'Runs the London offices' }), { optional: true })],
+    onSubmit: async (v) => {
+      const found = checkRole(v, others);
       if (found.length) return found;
-      const body = { name: v.name.trim(), capabilities, ...(v.description.trim() ? { description: v.description.trim() } : {}) };
+      const body = { name: v.name.trim(), ...(v.description.trim() ? { description: v.description.trim() } : {}) };
       const done = await run(() => (role ? state.client.updateRole(role.id, role.version, body) : state.client.createRole(body)), `${body.name} is saved.`);
+      if (done && !role) go(`group/${done.id}`);
       return done ? [] : false;
     },
   });
@@ -1275,12 +1272,12 @@ function roleDialog(role) {
 // Tokens: an application's (API tokens) and the signed-in person's own.
 
 function tokenTable(tokens, revoke, { application = false } = {}) {
-  return table(['Token', application ? 'Capabilities' : 'Created', 'Last used', 'Expires', ''], tokens.map((t) => {
+  return table(['Token', 'Created', 'Last used', 'Expires', ''], tokens.map((t) => {
     const st = tokenState(t);
     return h('tr', {},
       h('td', {}, h('div', { class: 'adm-name' }, h('span', { class: 'adm-name-icon' }, icon('key', { size: 16 })),
-        h('div', {}, application ? h('a', { href: `#token.${t.id}`, text: t.name }) : h('strong', { text: t.name, style: 'font-weight:500' }), h('span', { class: 'sub' }, h('code', { text: `${t.hint}…` }))))),
-      h('td', {}, application ? chips(t.capabilities ?? []) : when(t.createdAt)),
+        h('div', {}, application ? h('a', { href: detailHref('token', t.id), text: t.name }) : h('strong', { text: t.name, style: 'font-weight:500' }), h('span', { class: 'sub' }, h('code', { text: `${t.hint}…` }))))),
+      h('td', {}, when(t.createdAt)),
       h('td', {}, t.lastUsedAt ? when(t.lastUsedAt) : badge(st.label, st.tone)),
       h('td', {}, t.expiresAt ? (st.label === 'Expired' ? badge('Expired', 'bad') : when(t.expiresAt)) : 'Never'),
       h('td', {}, h('div', { class: 'row-actions' }, btn('Revoke', { small: true, kind: 'ghost-danger', onclick: () => revoke(t) }))));
@@ -1292,13 +1289,11 @@ function tokenDialog({ title, lead, application, create }) {
     title, submit: 'Create token',
     body: [h('p', { text: lead }),
       field('Name', input('name', '', { required: true, maxlength: MAX_TOKEN_NAME, placeholder: application ? 'Nightly import' : 'My laptop' }), { hint: 'What it is for, so you know which to revoke.' }),
-      field('Expires after (days)', input('days', '90', { type: 'number', min: 1, max: MAX_TOKEN_DAYS, step: 1 }), { optional: true, hint: 'Leave it blank for a token that works until it is revoked.' }),
-      application ? capabilityChoices('capabilities', []) : null],
-    onSubmit: async (v, form) => {
-      const values = { ...v, capabilities: new FormData(form).getAll('capabilities') };
-      const found = checkToken(values, { application });
+      field('Expires after (days)', input('days', '90', { type: 'number', min: 1, max: MAX_TOKEN_DAYS, step: 1 }), { optional: true, hint: 'Leave it blank for a token that works until it is revoked.' })],
+    onSubmit: async (v) => {
+      const found = checkToken(v);
       if (found.length) return found;
-      const issued = await run(() => create(tokenInput(values, { application })), (r) => `${r.token.name} is created.`);
+      const issued = await run(() => create(tokenInput(v)), (r) => `${r.token.name} is created.`);
       if (!issued) return false;
       setTimeout(() => secretDialog({
         title: `${issued.token.name} is ready`, label: 'Token', secret: issued.secret,
@@ -1317,12 +1312,12 @@ function appTokensPage() {
   const tokens = state.access.tokens ?? [];
   const create = () => tokenDialog({
     title: 'New API token', application: true, create: (b) => state.client.createApplicationToken(b),
-    lead: 'An application token acts as itself, not as any person. Tick capabilities for a quick inline policy, or attach policies and a permissions boundary on its Permissions page afterwards.',
+    lead: 'An application token acts as itself, not as any person. It can do nothing until you attach policies to it on its page.',
   });
   return {
     title: 'Application tokens', actions: [btn('New API token', { kind: 'primary', icon: 'plus', onclick: create })],
     body: [card({}, tokens.length ? tokenTable(tokens, (t) => revokeToken(t, (id) => state.client.revokeApplicationToken(id)), { application: true })
-      : empty({ icon: 'key', title: 'No API tokens', text: 'Scripts and integrations use an API token, with only the capabilities they need.', actions: [btn('New API token', { kind: 'primary', icon: 'plus', onclick: create })], bare: true }))],
+      : empty({ icon: 'key', title: 'No API tokens', text: 'Scripts and integrations use an API token, with only the permissions they need.', actions: [btn('New API token', { kind: 'primary', icon: 'plus', onclick: create })], bare: true }))],
   };
 }
 
@@ -1330,7 +1325,7 @@ function myTokensPage() {
   const tokens = state.access.mine ?? [];
   const create = () => tokenDialog({
     title: 'New personal token', create: (b) => api.createMyToken(b),
-    lead: 'A personal token acts as you, with your roles, for spaceweavectl and your own scripts. It stops working if you are disabled.',
+    lead: 'A personal token acts as you, with your permissions, for spaceweavectl and your own scripts. It stops working if you are disabled.',
   });
   return {
     title: 'Your tokens', actions: [btn('New token', { kind: 'primary', icon: 'plus', onclick: create })],
@@ -1648,7 +1643,7 @@ function auditPage() {
 const PRINCIPAL_NOUNS = { user: 'User', group: 'User group', token: 'Application token' };
 const PRINCIPAL_SECTIONS = { user: ['users', 'People'], group: ['groups', 'User groups'], token: ['api-tokens', 'Application tokens'] };
 const groupNames = () => new Map((state.access.roles?.roles ?? []).map((r) => [r.id, r.name]));
-const policyLink = (id, name = id) => h('a', { href: `#policy.${id}`, text: name });
+const policyLink = (id, name = id) => h('a', { href: detailHref('policy', id), text: name });
 const srnCode = (srn) => h('code', { class: 'adm-mono', text: srn });
 
 async function loadDetail({ kind, id }) {
@@ -1665,13 +1660,18 @@ async function loadDetail({ kind, id }) {
     client.permissions(kind, id),
     client.lastAccessed(kind, id).catch(() => ({ accessed: [] })),
     client.roles().then((r) => { state.access.roles = r; }).catch(() => {}),
+    kind === 'group' ? client.groupMembers(id).then((m) => { iam.members = m.members; }) : null,
+    kind === 'user' ? client.user(id).then((u) => { iam.user = u; }) : null,
   ]);
   iam.permissions = perms;
   iam.accessed = seen.accessed;
 }
 
 function detailPage(detail) {
-  return detail.kind === 'policy' ? policyPage() : principalPage(detail);
+  if (detail.kind === 'policy') return policyPage();
+  if (detail.kind === 'group') return groupPage(detail.id);
+  if (detail.kind === 'user') return userPage(detail.id);
+  return principalPage(detail);
 }
 
 /** The JSON editor: a textarea whose findings come from the server's validation as you type. */
@@ -1724,63 +1724,178 @@ async function sendDocument(send, done) {
   }
 }
 
-// Users, groups and application tokens: each one's Permissions tab.
+// Users, groups and application tokens: their Permissions and Access
+// advisor tabs, and the pages that hold them.
 
+/** simulateAs opens the policy simulator with this principal chosen. */
+function simulateAs(kind, id) {
+  const last = state.iam.simInput ?? { actions: 'floorplans:*', resources: '', currentTime: '', authMethod: '' };
+  state.iam.simInput = { ...last, principal: `${kind}:${id}` };
+  go('simulator');
+}
+
+function permissionsBody(kind, id) {
+  const perms = state.iam.permissions;
+  const names = groupNames();
+  const direct = (via) => via === 'direct';
+  const managed = perms.attached.map((p) => h('tr', {},
+    h('td', {}, policyLink(p.id, p.name)),
+    h('td', { text: POLICY_TYPES[p.type] ?? p.type }),
+    h('td', { text: viaText(p.via, names) }),
+    h('td', {}, h('div', { class: 'row-actions' }, direct(p.via) && !p.fixed
+      ? btn('Detach', { small: true, kind: 'ghost-danger', onclick: () => confirmDialog(p.name, 'policy', () => run(() => state.client.detachPolicy(kind, id, p.id), `${p.name} is detached.`), null, `${perms.name} loses what ${p.name} allows. The policy itself is kept.`, 'Detach') })
+      : p.fixed ? h('small', { class: 'adm-muted', text: 'Built-in' }) : null))));
+  const inline = perms.inline.map((p) => h('tr', {},
+    h('td', {}, h('strong', { text: p.name, style: 'font-weight:500' })),
+    h('td', { text: 'Inline' }),
+    h('td', { text: viaText(p.via, names) }),
+    h('td', {}, h('div', { class: 'row-actions' },
+      btn(direct(p.via) ? 'Edit' : 'View', { small: true, onclick: () => inlineDialog(kind, id, p, !direct(p.via)) }),
+      direct(p.via) ? btn('Delete', { small: true, kind: 'ghost-danger', onclick: () => confirmDialog(p.name, 'inline policy', () => run(() => state.client.deleteInlinePolicy(kind, id, p.name), `${p.name} is deleted.`), null, `An inline policy belongs to ${perms.name} alone; deleting it can't be undone.`) }) : null))));
+  const rows = [...managed, ...inline];
+  const out = [
+    card({ title: `Permissions policies (${rows.length})`, icon: 'doc', actions: [
+      btn('Attach policies', { icon: 'plus', onclick: () => attachDialog(kind, id, perms) }),
+      btn('Add inline policy', { icon: 'pencil', onclick: () => inlineDialog(kind, id) })] },
+    h('p', { class: 'adm-muted', style: 'margin:0', text: kind === 'group'
+      ? 'Everyone in the group holds these. A request is allowed only if one of a person\'s policies allows it, nothing denies it, and their permissions boundary and the guardrails allow it too.'
+      : 'A request is allowed only if one of these allows it, nothing denies it, and the permissions boundary and guardrails allow it too.' }),
+    rows.length ? table(['Policy', 'Type', 'Attached', ''], rows)
+      : empty({ icon: 'doc', title: 'No permissions', text: 'Everything is denied until a policy allows it. Attach a managed policy, or add an inline one.', bare: true })),
+  ];
+  if (kind !== 'group') {
+    out.push(card({ title: 'Permissions boundary', icon: 'shield', actions: [
+      btn(perms.boundary ? 'Change boundary' : 'Set boundary', { onclick: () => boundaryDialog(kind, id, perms) }),
+      perms.boundary ? btn('Remove boundary', { kind: 'ghost-danger', onclick: () => confirmDialog(perms.boundary.name, 'boundary', () => run(() => state.client.deleteBoundary(kind, id), 'The boundary is removed.'), null, `${perms.name}'s policies alone decide again.`, 'Remove') }) : null] },
+    h('p', { class: 'adm-muted', style: 'margin:0', text: 'A boundary is the most this one may do: its policies grant nothing beyond it. It grants nothing on its own.' }),
+    perms.boundary ? h('p', {}, policyLink(perms.boundary.id, perms.boundary.name), ' · ', srnCode(perms.boundary.srn)) : h('p', { class: 'adm-muted', text: 'Not set.' })));
+  }
+  out.push(card({ title: `Actions allowed somewhere (${perms.actions.length})`, icon: 'check', actions: [
+    btn('Test in the policy simulator', { icon: 'check', onclick: () => simulateAs(kind, id) })] },
+  h('p', { class: 'adm-muted', style: 'margin:0', text: 'What some policy allows on some resource, before the boundary, guardrails and each request\'s resource and conditions. The policy simulator decides one request exactly.' }),
+  perms.actions.length ? h('details', {}, h('summary', { text: 'Show actions' }), chips(perms.actions)) : h('p', { class: 'adm-muted', text: 'None.' })));
+  return out;
+}
+
+const ADVISOR_TEXT = {
+  user: 'When this person last used each action, newest first. Times are updated at most once a minute. Use it to find permissions nobody needs.',
+  token: 'When this token last used each action, newest first. Times are updated at most once a minute. Use it to find permissions nobody needs.',
+  group: 'When anyone in the group last used each action its policies allow, newest first. Use is recorded per person, not per policy, so a member may have used an action through another of their groups or policies. Actions nobody has used aren\'t listed.',
+};
+
+function advisorBody(kind) {
+  const rows = advisorRows(state.iam.accessed ?? []);
+  return [card({ title: 'Access advisor', icon: 'history' },
+    h('p', { class: 'adm-muted', style: 'margin:0', text: ADVISOR_TEXT[kind] }),
+    rows.length ? table(['Service', 'Action', 'Last used'], rows.flatMap((r) => r.actions.map((a, i) => h('tr', {},
+      h('td', { text: i ? '' : r.service }), h('td', {}, h('code', { text: a.action })), h('td', { text: when(a.at) })))))
+      : empty({ icon: 'history', title: 'Nothing used yet', text: kind === 'group' ? 'Actions appear here once a member has used one the group allows.' : 'Actions appear here once they have been used.', bare: true }))];
+}
+
+/** principalPage is an application token's page. */
 function principalPage({ kind, id }) {
   const perms = state.iam.permissions;
   const [section, sectionTitle] = PRINCIPAL_SECTIONS[kind];
   const tabs = [['permissions', 'Permissions'], ['advisor', 'Access advisor']];
   const tab = pickTab(tabs);
-  const names = groupNames();
-  const direct = (via) => via === 'direct';
-  const bounded = kind !== 'group';
+  return {
+    title: perms.name, srn: perms.srn, crumbs: [[sectionTitle, `#${section}`]], tabs, tab,
+    body: tab === 'advisor' ? advisorBody(kind) : permissionsBody(kind, id),
+  };
+}
+
+function groupPage(id) {
+  const perms = state.iam.permissions;
+  const group = (state.access.roles?.roles ?? []).find((r) => r.id === id) ?? { id, name: perms.name, builtIn: true };
+  const members = state.iam.members ?? [];
+  const tabs = [['members', `Members (${members.length})`], ['permissions', 'Permissions'], ['advisor', 'Access advisor']];
+  const tab = pickTab(tabs);
+  const lead = h('p', { class: 'adm-muted adm-lead', text: group.description || 'No description.' });
   let body;
-  if (tab === 'advisor') {
-    const seen = state.iam.accessed ?? [];
-    body = [card({ title: 'Last accessed' },
-      h('p', { class: 'adm-muted', style: 'margin:0', text: 'When each action was last allowed, updated at most once a minute. Use it to find and remove permissions nobody uses.' }),
-      seen.length ? table(['Service', 'Action', 'Last accessed'], seen.map((a) => h('tr', {},
-        h('td', { text: a.service }), h('td', {}, h('code', { text: a.action })), h('td', { text: when(a.at) }))))
-        : empty({ icon: 'history', title: 'Nothing recorded yet', text: 'Actions appear here once they have been allowed.', bare: true }))];
+  if (tab === 'members') {
+    const lastAdmin = id === 'administrator' && activeMembers(members) <= 1;
+    body = [lead, card({ title: 'Members', icon: 'users', actions: [btn('Add people', { kind: 'primary', icon: 'plus', onclick: () => addPeopleDialog(group, members) })] },
+      members.length ? table(['Name', 'Email', 'Status', 'Added', ''], members.map((m) => {
+        const protectedAdmin = lastAdmin && m.status === 'active';
+        return h('tr', {},
+          h('td', {}, h('a', { href: detailHref('user', m.id), text: m.name + (m.id === state.me.id ? ' (you)' : '') })),
+          h('td', { text: m.email }),
+          h('td', {}, badge(capitalised(m.status), USER_TONES[m.status] ?? '')),
+          h('td', { text: m.addedAt ? when(m.addedAt) : 'Not recorded' }),
+          h('td', {}, h('div', { class: 'row-actions' }, btn('Remove', {
+            small: true, kind: 'ghost-danger', disabled: protectedAdmin,
+            title: protectedAdmin ? 'Someone must always be able to manage access. Add another administrator first.' : undefined,
+            onclick: () => confirmDialog(m.name, 'member', () => run(() => state.client.removeGroupMember(id, m.id), `${m.name} is removed from ${group.name}.`),
+              null, `${m.name} loses everything ${group.name}'s policies allow, unless another of their groups allows it too.`, 'Remove'),
+          }))));
+      }))
+        : empty({ icon: 'users', title: 'No members', text: 'Add people to give them what this group\'s policies allow.', bare: true }))];
+  } else if (tab === 'permissions') {
+    body = [lead, ...permissionsBody('group', id)];
   } else {
-    const managed = perms.attached.map((p) => h('tr', {},
-      h('td', {}, policyLink(p.id, p.name)),
-      h('td', { text: POLICY_TYPES[p.type] ?? p.type }),
-      h('td', { text: viaText(p.via, names) }),
-      h('td', {}, h('div', { class: 'row-actions' }, direct(p.via) && !p.fixed
-        ? btn('Detach', { small: true, kind: 'ghost-danger', onclick: () => confirmDialog(p.name, 'policy', () => run(() => state.client.detachPolicy(kind, id, p.id), `${p.name} is detached.`), null, `${perms.name} loses what ${p.name} allows. The policy itself is kept.`, 'Detach') })
-        : p.fixed ? h('small', { class: 'adm-muted', text: 'Built in' }) : null))));
-    const inline = perms.inline.map((p) => h('tr', {},
-      h('td', {}, h('strong', { text: p.name, style: 'font-weight:500' })),
-      h('td', { text: 'Customer inline' }),
-      h('td', { text: viaText(p.via, names) }),
-      h('td', {}, h('div', { class: 'row-actions' },
-        btn(direct(p.via) && p.name !== 'Capabilities' ? 'Edit' : 'View', { small: true, onclick: () => inlineDialog(kind, id, p, !(direct(p.via) && p.name !== 'Capabilities')) }),
-        direct(p.via) && p.name !== 'Capabilities' ? btn('Remove', { small: true, kind: 'ghost-danger', onclick: () => confirmDialog(p.name, 'inline policy', () => run(() => state.client.deleteInlinePolicy(kind, id, p.name), `${p.name} is removed.`), null, 'An inline policy belongs to this one principal; removing it deletes it.', 'Remove') }) : null))));
-    const rows = [...managed, ...inline];
-    body = [
-      card({ title: `Permissions policies (${rows.length})`, icon: 'doc', actions: [
-        btn('Add permissions', { icon: 'plus', onclick: () => attachDialog(kind, id, perms) }),
-        btn('Create inline policy', { icon: 'pencil', onclick: () => inlineDialog(kind, id) })] },
-      h('p', { class: 'adm-muted', style: 'margin:0', text: 'A request is allowed only if one of these allows it, no statement denies it, and the permissions boundary and guardrails above it allow it too.' }),
-      rows.length ? table(['Policy name', 'Type', 'Attached via', ''], rows)
-        : empty({ icon: 'doc', title: 'No permissions', text: 'Everything is denied until a policy allows it. Attach a managed policy, or write an inline one.', bare: true })),
-      bounded ? card({ title: 'Permissions boundary', icon: 'shield', actions: [
-        btn(perms.boundary ? 'Change boundary' : 'Set boundary', { onclick: () => boundaryDialog(kind, id, perms) }),
-        perms.boundary ? btn('Remove boundary', { kind: 'ghost-danger', onclick: () => confirmDialog(perms.boundary.name, 'boundary', () => run(() => state.client.deleteBoundary(kind, id), 'The boundary is removed.'), null, `${perms.name}'s policies alone decide again.`, 'Remove') }) : null] },
-      h('p', { class: 'adm-muted', style: 'margin:0', text: 'A boundary is the most this principal may do: its policies grant nothing beyond it. It grants nothing on its own.' }),
-      perms.boundary ? h('p', {}, policyLink(perms.boundary.id, perms.boundary.name), ' · ', srnCode(perms.boundary.srn)) : h('p', { class: 'adm-muted', text: 'Not set.' })) : null,
-      card({ title: `Actions allowed somewhere (${perms.actions.length})`, icon: 'check' },
-        h('p', { class: 'adm-muted', style: 'margin:0', text: 'What some identity policy allows on some resource, before the boundary, guardrails and each request\'s resource and conditions. The policy simulator decides one request exactly.' }),
-        perms.actions.length ? h('details', {}, h('summary', { text: 'Show actions' }), chips(perms.actions)) : h('p', { class: 'adm-muted', text: 'None.' })),
-    ];
-    if (kind === 'user' && perms.groups?.length) {
-      body.splice(1, 0, card({ title: 'Groups', icon: 'users' }, chips(perms.groups.map((g) => names.get(g) ?? g))));
-    }
+    body = [lead, ...advisorBody('group')];
   }
   return {
-    title: perms.name, srn: perms.srn, crumbs: [[sectionTitle, `#${section}`]], tabs, tab, body,
-    actions: [linkBtn('Simulate', `#simulator`, 'check')],
+    title: group.name, srn: perms.srn, crumbs: [['User groups', '#groups']], tabs, tab, body,
+    actions: group.builtIn ? [h('span', { class: 'adm-badge', text: 'Built-in' })] : [
+      btn('Rename', { icon: 'pencil', onclick: () => roleDialog(group) }),
+      btn('Delete', { icon: 'trash', kind: 'ghost-danger', onclick: () => confirmDialog(group.name, 'group', async () => {
+        if (await run(() => state.client.deleteRole(group.id, group.version), `${group.name} is deleted.`)) go('groups');
+      }, null, `Its ${memberCountText(members.length)} lose everything it allows, and its inline policies are deleted. This can't be undone.`) }),
+    ],
+  };
+}
+
+/** addPeopleDialog searches active people not in the group and adds those ticked. */
+function addPeopleDialog(group, members) {
+  const list = h('div', { class: 'adm-checks adm-picker', role: 'group', 'aria-label': 'People' }, h('p', { class: 'adm-muted', text: 'Loading people…' }));
+  const picked = new Set();
+  let everyone = [];
+  const show = (query) => {
+    const found = candidates(everyone, members, query);
+    list.replaceChildren(...(found.length ? found.map((u) => h('label', { class: 'adm-check' },
+      h('input', { type: 'checkbox', name: 'userIds', value: u.id, checked: picked.has(u.id) ? true : null,
+        onchange: (e) => { if (e.target.checked) picked.add(u.id); else picked.delete(u.id); } }),
+      h('span', {}, h('strong', { text: u.name, style: 'font-weight:500' }), h('small', { text: u.email }))))
+      : [h('p', { class: 'adm-muted', text: everyone.length ? 'No one else matches. Only active people who aren\'t in the group are listed.' : 'Everyone active is already in the group.' })]));
+  };
+  const search = h('input', { type: 'search', placeholder: 'Search by name or email', 'aria-label': 'Search people', autocomplete: 'off',
+    oninput: (e) => show(e.target.value), onkeydown: (e) => { if (e.key === 'Enter') e.preventDefault(); } });
+  dialog({
+    title: `Add people to ${group.name}`, submit: 'Add',
+    body: [h('label', { class: 'adm-search-box' }, icon('search', { size: 16 }), search), list],
+    onSubmit: async () => {
+      if (!picked.size) return ['choose at least one person'];
+      const n = picked.size;
+      return (await run(() => state.client.addGroupMembers(group.id, [...picked]), `${n === 1 ? '1 person is' : `${n} people are`} added to ${group.name}.`)) ? [] : false;
+    },
+  });
+  state.client.users({ status: 'active', count: 200 }).then((p) => { everyone = p.users; show(search.value); })
+    .catch((err) => list.replaceChildren(h('p', { class: 'adm-muted', text: explain(err).message })));
+}
+
+function userPage(id) {
+  const perms = state.iam.permissions;
+  const u = state.iam.user ?? { id, name: perms.name, roles: perms.groups ?? [] };
+  const roles = state.access.roles?.roles ?? [];
+  const tabs = [['groups', `Groups (${u.roles.length})`], ['permissions', 'Permissions'], ['advisor', 'Access advisor']];
+  const tab = pickTab(tabs);
+  const change = btn('Change groups', { icon: 'shield', onclick: () => userRolesDialog(u) });
+  let body;
+  if (tab === 'groups') {
+    const held = u.roles.map((g) => roles.find((r) => r.id === g) ?? { id: g, name: g, policies: [] });
+    body = [card({ title: 'Groups', icon: 'users', actions: [change] },
+      h('p', { class: 'adm-muted', style: 'margin:0', text: `${u.name} holds every policy attached to these groups.` }),
+      held.length ? table(['Group', 'Description', 'Policies'], held.map((g) => row(`group/${g.id}`, [
+        h('a', { href: detailHref('group', g.id), text: g.name }), h('span', { class: 'adm-muted', text: g.description ?? '' }),
+        g.policies?.length ? chips(g.policies) : h('span', { class: 'adm-muted', text: 'None' })])))
+        : empty({ icon: 'users', title: 'In no groups', text: 'They can do only what their own policies allow.', bare: true }))];
+  } else {
+    body = tab === 'advisor' ? advisorBody('user') : permissionsBody('user', id);
+  }
+  return {
+    title: u.name, srn: perms.srn, crumbs: [['People', '#users']], tabs, tab, body,
+    actions: [u.email ? h('span', { class: 'adm-muted', text: u.email }) : null, u.status ? badge(capitalised(u.status), USER_TONES[u.status] ?? '') : null].filter(Boolean),
   };
 }
 
@@ -1828,7 +1943,7 @@ function inlineDialog(kind, id, existing, readOnly = false) {
       : field('Policy name', input('name', '', { required: true, maxlength: 128, placeholder: 'EditFloorL3' }), { hint: 'Letters, digits and +=,.@_-.' }),
     editor.el],
     onSubmit: async (v) => {
-      const found = [...checkPolicyName(v.name, { inline: true }), jsonProblem(v.document)].filter(Boolean);
+      const found = [...checkPolicyName(v.name), jsonProblem(v.document)].filter(Boolean);
       if (found.length) return found;
       return (await sendDocument(() => state.client.putInlinePolicy(kind, id, v.name.trim(), v.document), `${v.name.trim()} is saved.`)) === true ? [] : false;
     },
@@ -1850,7 +1965,7 @@ function policiesPage() {
       btn('Create policy', { kind: 'primary', icon: 'plus', onclick: createPolicyDialog })],
     body: [h('p', { class: 'adm-muted adm-lead', text: 'A policy is a JSON document of statements, each allowing or denying actions on resources named by SRN, under conditions. Spaceweave managed policies can\'t be changed; customer managed ones keep up to five versions, one of them the default.' }),
       card({ title: `${list.length} of ${(iam.policies ?? []).length} policies` }, list.length
-        ? table(['Policy name', 'Type', 'Used as', 'Attached entities', 'Description'], list.map((p) => row(`policy.${p.id}`, [
+        ? table(['Policy name', 'Type', 'Used as', 'Attached entities', 'Description'], list.map((p) => row(`policy/${p.id}`, [
           named('doc', p.name), POLICY_TYPES[p.type], POLICY_KINDS[p.kind] ?? p.kind, num(p.attachmentCount), h('span', { class: 'adm-muted', text: p.description })])))
         : empty({ icon: 'doc', title: 'No policies match', text: 'Clear the filters.', bare: true }))],
   };
@@ -1875,7 +1990,7 @@ function createPolicyDialog() {
         ...(v.description.trim() ? { description: v.description.trim() } : {}) }), `${v.name.trim()} is created.`);
       if (Array.isArray(made)) return made;
       if (!made) return false;
-      go(`policy.${made.id}`);
+      go(`policy/${made.id}`);
       return [];
     },
   });
@@ -1903,7 +2018,7 @@ function policyPage() {
   } else if (tab === 'entities') {
     body = [card({ title: 'Entities attached' }, iam.entities.length
       ? table(['Name', 'Type', 'Used as'], iam.entities.map((e) => {
-        const href = e.principal ? `#${e.principal.type}.${e.principal.id}` : '#guardrails';
+        const href = e.principal ? detailHref(e.principal.type, e.principal.id) : '#guardrails';
         return row(href.slice(1), [h('a', { href, text: e.name }), e.principal ? PRINCIPAL_NOUNS[e.principal.type] : 'Place', e.target ? [e.as, ' on ', srnCode(e.target)] : e.as], { href });
       }))
       : empty({ icon: 'users', title: 'Not attached', text: 'Attach it from a user, group or token\'s Permissions tab, or as a guardrail.', bare: true }))];

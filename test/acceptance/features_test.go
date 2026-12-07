@@ -242,7 +242,7 @@ func (w *featureWorld) token(role string) string {
 		return t
 	}
 	if role == "viewer" {
-		w.tokens[role] = applicationToken(w.t, w.server.base, w.tokens["administrator"], "plans.view")
+		w.tokens[role] = applicationToken(w.t, w.server.base, w.tokens["administrator"], "ViewOnlyAccess")
 	} else {
 		w.tokens[role] = personalToken(w.t, w.server.base, w.session(role), role)
 	}

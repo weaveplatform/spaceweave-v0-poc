@@ -60,22 +60,6 @@ func fromMS(v sql.NullInt64) *time.Time {
 	return &t
 }
 
-func caps(cs []api.Capability) string {
-	s := make([]string, len(cs))
-	for i, c := range cs {
-		s[i] = string(c)
-	}
-	return strings.Join(s, " ")
-}
-
-func parseCaps(s string) []api.Capability {
-	out := []api.Capability{}
-	for f := range strings.FieldsSeq(s) {
-		out = append(out, api.Capability(f))
-	}
-	return out
-}
-
 func flag(b bool) int {
 	if b {
 		return 1
@@ -280,28 +264,114 @@ func (s *Store) RolesOf(ctx context.Context, userID string) ([]string, error) {
 	return out, wrap("read roles", rows.Err())
 }
 
-// SetRoles replaces the roles a person holds.
-func (s *Store) SetRoles(ctx context.Context, userID string, roles []string) error {
+// SetRoles replaces the roles a person holds. Roles they keep keep their
+// origin and when they were added; new ones are added at now.
+func (s *Store) SetRoles(ctx context.Context, userID string, roles []string, now time.Time) error {
 	return s.Tx(ctx, func(ctx context.Context) error {
-		if _, err := s.db.Exec(ctx, "DELETE FROM identity_role_assignments "+
-			"WHERE principal_type = 'user' AND principal_id = ?", userID); err != nil {
-			return wrap("set roles", err)
+		held, err := s.assignments(ctx, userID)
+		if err != nil {
+			return err
+		}
+		for role := range held {
+			if !slices.Contains(roles, role) {
+				if err := s.RemoveMember(ctx, role, userID); err != nil {
+					return err
+				}
+			}
 		}
 		for _, r := range roles {
-			if _, err := s.db.Exec(ctx, "INSERT INTO identity_role_assignments "+
-				"(principal_type, principal_id, role_id, scope, origin) VALUES ('user', ?, ?, 'org', ?)",
-				userID, r, originDirect); err != nil {
-				return wrap("set roles", err)
+			if _, ok := held[r]; ok {
+				continue
+			}
+			if err := s.addMember(ctx, r, userID, originDirect, now); err != nil {
+				return err
 			}
 		}
 		return nil
 	})
 }
 
+func (s *Store) addMember(ctx context.Context, role, userID, origin string, now time.Time) error {
+	_, err := s.db.Exec(ctx, "INSERT INTO identity_role_assignments "+
+		"(principal_type, principal_id, role_id, scope, origin, added_at) VALUES ('user', ?, ?, 'org', ?, ?)",
+		userID, role, origin, ms(now))
+	return wrap("add member", err)
+}
+
+// AddMember puts a person in a group; it does nothing if they are in it.
+func (s *Store) AddMember(ctx context.Context, role, userID string, now time.Time) error {
+	return s.Tx(ctx, func(ctx context.Context) error {
+		held, err := s.assignments(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if _, ok := held[role]; ok {
+			return nil
+		}
+		return s.addMember(ctx, role, userID, originDirect, now)
+	})
+}
+
+// RemoveMember takes a person out of a group; ErrNotFound if they weren't in it.
+func (s *Store) RemoveMember(ctx context.Context, role, userID string) error {
+	res, err := s.db.Exec(ctx, "DELETE FROM identity_role_assignments WHERE principal_type = 'user' "+
+		"AND principal_id = ? AND role_id = ?", userID, role)
+	return s.existed(res, err, "remove member")
+}
+
+// Member is a person in a group, and when they joined if that is known.
+type Member struct {
+	UserRecord
+
+	AddedAt *time.Time
+}
+
+// Members are a group's people, by name.
+func (s *Store) Members(ctx context.Context, role string) ([]Member, error) {
+	rows, err := s.db.Query(ctx, "SELECT u.id, u.email, u.name, u.status, a.added_at FROM identity_role_assignments a "+
+		"JOIN identity_users u ON a.principal_type = 'user' AND u.id = a.principal_id "+
+		"WHERE a.role_id = ? ORDER BY lower(u.name), u.id", role)
+	if err != nil {
+		return nil, wrap("list members", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []Member{}
+	for rows.Next() {
+		var m Member
+		var at sql.NullInt64
+		if err := rows.Scan(&m.ID, &m.Email, &m.Name, &m.Status, &at); err != nil {
+			return nil, wrap("list members", err)
+		}
+		m.AddedAt = fromMS(at)
+		out = append(out, m)
+	}
+	return out, wrap("list members", rows.Err())
+}
+
+// MemberCounts are how many people each group has, by group id.
+func (s *Store) MemberCounts(ctx context.Context) (map[string]int, error) {
+	rows, err := s.db.Query(ctx, "SELECT role_id, count(*) FROM identity_role_assignments "+
+		"WHERE principal_type = 'user' GROUP BY role_id")
+	if err != nil {
+		return nil, wrap("count members", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]int{}
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, wrap("count members", err)
+		}
+		out[id] = n
+	}
+	return out, wrap("count members", rows.Err())
+}
+
 // SyncRoles makes a person's provider-given roles exactly roles: those
 // no longer given go, unless an administrator gave them too, and new ones
 // are added. It reports whether anything changed.
-func (s *Store) SyncRoles(ctx context.Context, userID string, roles []string) (bool, error) {
+func (s *Store) SyncRoles(ctx context.Context, userID string, roles []string, now time.Time) (bool, error) {
 	changed := false
 	err := s.Tx(ctx, func(ctx context.Context) error {
 		held, err := s.assignments(ctx, userID)
@@ -321,10 +391,8 @@ func (s *Store) SyncRoles(ctx context.Context, userID string, roles []string) (b
 			if _, ok := held[role]; ok {
 				continue
 			}
-			if _, err := s.db.Exec(ctx, "INSERT INTO identity_role_assignments "+
-				"(principal_type, principal_id, role_id, scope, origin) VALUES ('user', ?, ?, 'org', ?)",
-				userID, role, originIdP); err != nil {
-				return wrap("sync roles", err)
+			if err := s.addMember(ctx, role, userID, originIdP, now); err != nil {
+				return err
 			}
 			changed = true
 		}
@@ -368,7 +436,7 @@ func (s *Store) HoldersOf(ctx context.Context, roleID string) (int, error) {
 
 // Roles is the custom roles, by name.
 func (s *Store) Roles(ctx context.Context) ([]api.Role, error) {
-	rows, err := s.db.Query(ctx, "SELECT id, name, description, capabilities, version FROM identity_roles ORDER BY name_key")
+	rows, err := s.db.Query(ctx, "SELECT id, name, description, version FROM identity_roles ORDER BY name_key")
 	if err != nil {
 		return nil, wrap("list roles", err)
 	}
@@ -376,11 +444,9 @@ func (s *Store) Roles(ctx context.Context) ([]api.Role, error) {
 	out := []api.Role{}
 	for rows.Next() {
 		var r api.Role
-		var cs string
-		if err := rows.Scan(&r.ID, &r.Name, &r.Description, &cs, &r.Version); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.Description, &r.Version); err != nil {
 			return nil, wrap("list roles", err)
 		}
-		r.Capabilities = parseCaps(cs)
 		r.SRN = kernel.IdentitySRN(kernel.ResGroup, r.ID)
 		out = append(out, r)
 	}
@@ -389,17 +455,18 @@ func (s *Store) Roles(ctx context.Context) ([]api.Role, error) {
 
 // CreateRole adds a custom role; ErrConflict when its id or name is taken.
 func (s *Store) CreateRole(ctx context.Context, r api.Role, now time.Time) error {
+	// capabilities is a retired column, kept empty.
 	_, err := s.db.Exec(ctx, "INSERT INTO identity_roles (id, name, name_key, description, capabilities, "+
-		"created_at, version) VALUES (?, ?, ?, ?, ?, ?, 1)",
-		r.ID, r.Name, strings.ToLower(r.Name), r.Description, caps(r.Capabilities), ms(now))
+		"created_at, version) VALUES (?, ?, ?, ?, '', ?, 1)",
+		r.ID, r.Name, strings.ToLower(r.Name), r.Description, ms(now))
 	return wrap("create role", err)
 }
 
 // SaveRole changes a custom role if it is still at basedOn.
 func (s *Store) SaveRole(ctx context.Context, r api.Role, basedOn int) error {
 	res, err := s.db.Exec(ctx, "UPDATE identity_roles SET name = ?, name_key = ?, description = ?, "+
-		"capabilities = ?, version = version + 1 WHERE id = ? AND version = ?",
-		r.Name, strings.ToLower(r.Name), r.Description, caps(r.Capabilities), r.ID, basedOn)
+		"version = version + 1 WHERE id = ? AND version = ?",
+		r.Name, strings.ToLower(r.Name), r.Description, r.ID, basedOn)
 	return s.versioned(res, err, "save role")
 }
 
@@ -478,22 +545,17 @@ type TokenRecord struct {
 }
 
 //nolint:gosec // column names, not a credential
-const tokenColumns = "id, digest, kind, name, hint, owner_id, capabilities, created_by, created_at, expires_at, last_used_at"
+const tokenColumns = "id, digest, kind, name, hint, owner_id, created_by, created_at, expires_at, last_used_at"
 
 func scanToken(row interface{ Scan(...any) error }) (TokenRecord, error) {
 	var (
 		t             TokenRecord
 		owner         sql.NullString
-		cs            string
 		created       int64
 		expires, used sql.NullInt64
 	)
-	err := row.Scan(&t.ID, &t.Digest, &t.Kind, &t.Name, &t.Hint, &owner, &cs, &t.CreatedBy, &created, &expires, &used)
+	err := row.Scan(&t.ID, &t.Digest, &t.Kind, &t.Name, &t.Hint, &owner, &t.CreatedBy, &created, &expires, &used)
 	t.OwnerID = owner.String
-	t.Capabilities = parseCaps(cs)
-	if t.Kind == api.TokenPersonal {
-		t.Capabilities = nil
-	}
 	t.CreatedAt = time.UnixMilli(created).UTC()
 	t.ExpiresAt, t.LastUsedAt = fromMS(expires), fromMS(used)
 	t.SRN = kernel.IdentitySRN(kernel.ResToken, t.ID)
@@ -506,9 +568,9 @@ func (s *Store) CreateToken(ctx context.Context, t TokenRecord) error {
 	if t.OwnerID != "" {
 		owner = t.OwnerID
 	}
-	_, err := s.db.Exec(ctx, "INSERT INTO identity_tokens ("+tokenColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
-		t.ID, t.Digest, t.Kind, t.Name, t.Hint, owner, caps(t.Capabilities), t.CreatedBy, ms(t.CreatedAt),
-		nullMS(t.ExpiresAt))
+	// capabilities is a retired column, kept empty.
+	_, err := s.db.Exec(ctx, "INSERT INTO identity_tokens ("+tokenColumns+", capabilities) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '')",
+		t.ID, t.Digest, t.Kind, t.Name, t.Hint, owner, t.CreatedBy, ms(t.CreatedAt), nullMS(t.ExpiresAt))
 	return wrap("create token", err)
 }
 

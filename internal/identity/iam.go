@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -499,25 +500,18 @@ func (m *Module) Permissions(ctx context.Context, ref api.PrincipalRef) (api.Per
 		return api.Permissions{}, err
 	}
 	groups := []string{}
-	var caps []api.Capability
-	switch ref.Type {
-	case api.PrincipalUser:
+	if ref.Type == api.PrincipalUser {
 		g, err := m.st.RolesOf(ctx, ref.ID)
 		if err != nil {
 			return api.Permissions{}, err //nolint:wrapcheck // the store names it
 		}
 		groups = g
-	case api.PrincipalToken:
-		ts, _ := m.st.Tokens(ctx, api.TokenApplication, "")
-		if i := slices.IndexFunc(ts, func(t api.Token) bool { return t.ID == ref.ID }); i >= 0 {
-			caps = ts[i].Capabilities
-		}
 	}
 	self := ref
 	if ref.Type == api.PrincipalGroup {
 		groups, self = []string{ref.ID}, api.PrincipalRef{}
 	}
-	ps, err := m.heldPolicies(ctx, self, groups, caps)
+	ps, err := m.heldPolicies(ctx, self, groups)
 	if err != nil {
 		return api.Permissions{}, err
 	}
@@ -640,8 +634,8 @@ func (m *Module) PutInlinePolicy(ctx context.Context, ref api.PrincipalRef, name
 	out := api.InlinePolicy{Name: name, Document: document, UpdatedAt: m.clock(), Via: "direct"}
 	err := m.changePrincipal(ctx, kernel.PutInlinePolicy, ref, "policy.inline.put", name, func(ctx context.Context) error {
 		var problems []string
-		if !policyName.MatchString(name) || name == "Capabilities" {
-			problems = append(problems, "an inline policy's name is 1 to 128 letters, digits and +=,.@_-, and not Capabilities")
+		if !policyName.MatchString(name) {
+			problems = append(problems, "an inline policy's name is 1 to 128 letters, digits and +=,.@_-")
 		}
 		if err := invalid(problems); err != nil {
 			return err
@@ -785,7 +779,7 @@ func (m *Module) simulated(ctx context.Context, ref api.PrincipalRef, method str
 		return m.principal(ctx, u, api.Via(method))
 	case api.PrincipalGroup:
 		// A group is simulated as a member holding nothing else.
-		ps, err := m.heldPolicies(ctx, api.PrincipalRef{}, []string{ref.ID}, nil)
+		ps, err := m.heldPolicies(ctx, api.PrincipalRef{}, []string{ref.ID})
 		if err != nil {
 			return api.Principal{}, err
 		}
@@ -800,7 +794,7 @@ func (m *Module) simulated(ctx context.Context, ref api.PrincipalRef, method str
 		if i < 0 {
 			return api.Principal{}, api.ErrNotFound
 		}
-		ps, err := m.heldPolicies(ctx, ref, nil, ts[i].Capabilities)
+		ps, err := m.heldPolicies(ctx, ref, nil)
 		if err != nil {
 			return api.Principal{}, err
 		}
@@ -886,7 +880,52 @@ func (m *Module) LastAccessed(ctx context.Context, ref api.PrincipalRef) ([]api.
 	if _, err := m.must(ctx, kernel.GetLastAccessed, ref.SRN()); err != nil {
 		return nil, err
 	}
-	return m.st.LastAccessed(ctx, ref) //nolint:wrapcheck // the store names it
+	if ref.Type != api.PrincipalGroup {
+		return m.st.LastAccessed(ctx, ref) //nolint:wrapcheck // the store names it
+	}
+	return m.groupLastAccessed(ctx, ref.ID)
+}
+
+// groupLastAccessed is, for each action the group's policies allow, when
+// any member last had it allowed. Access is recorded per person, not per
+// policy, so a member may have been allowed it by another of their
+// policies; the admin page says so.
+func (m *Module) groupLastAccessed(ctx context.Context, id string) ([]api.LastAccess, error) {
+	if err := m.groupExists(ctx, id); err != nil {
+		return nil, err
+	}
+	ps, err := m.heldPolicies(ctx, api.PrincipalRef{}, []string{id})
+	if err != nil {
+		return nil, err
+	}
+	allowed := policy.Coarse(ps)
+	members, err := m.st.Members(ctx, id)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the store names it
+	}
+	newest := map[kernel.Action]api.LastAccess{}
+	for _, u := range members {
+		seen, err := m.st.LastAccessed(ctx, api.PrincipalRef{Type: api.PrincipalUser, ID: u.ID})
+		if err != nil {
+			return nil, err //nolint:wrapcheck // the store names it
+		}
+		for _, a := range seen {
+			if !slices.Contains(allowed, a.Action) {
+				continue
+			}
+			if was, ok := newest[a.Action]; !ok || a.At.After(was.At) {
+				newest[a.Action] = a
+			}
+		}
+	}
+	out := slices.Collect(maps.Values(newest))
+	slices.SortFunc(out, func(a, b api.LastAccess) int {
+		if c := b.At.Compare(a.At); c != 0 {
+			return c
+		}
+		return strings.Compare(string(a.Action), string(b.Action))
+	})
+	return out, nil
 }
 
 // jsonIndent is a document as an administrator reads it.

@@ -219,13 +219,6 @@ func tokenOf(t idapi.Token) transport.Token {
 	if t.OwnerID != "" {
 		out.OwnerId = &t.OwnerID
 	}
-	if t.Capabilities != nil {
-		caps := make([]transport.TokenCapabilities, len(t.Capabilities))
-		for i, c := range t.Capabilities {
-			caps[i] = transport.TokenCapabilities(c)
-		}
-		out.Capabilities = &caps
-	}
 	return out
 }
 

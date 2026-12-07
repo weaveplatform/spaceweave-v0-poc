@@ -126,22 +126,35 @@ type UserPage struct {
 	Total int    `json:"total"`
 }
 
-// Role is a named set of capabilities. Built-in roles can't be changed.
+// Role is a user group: its members hold the policies attached to it.
+// Built-in groups can't be renamed or deleted.
 type Role struct {
-	ID           string       `json:"id"`
-	Name         string       `json:"name"`
-	Description  string       `json:"description,omitempty"`
-	Capabilities []Capability `json:"capabilities"`
-	BuiltIn      bool         `json:"builtIn"`
-	SRN          kernel.SRN   `json:"srn,omitempty"`
-	Version      int          `json:"version"`
+	ID          string     `json:"id"`
+	Name        string     `json:"name"`
+	Description string     `json:"description,omitempty"`
+	BuiltIn     bool       `json:"builtIn"`
+	SRN         kernel.SRN `json:"srn,omitempty"`
+	Version     int        `json:"version"`
+	// MemberCount and Policies (the names of its attached managed
+	// policies) are filled in by the group list.
+	MemberCount int      `json:"memberCount"`
+	Policies    []string `json:"policies"`
 }
 
-// RoleInput is what an administrator sets on a custom role.
+// RoleInput is what an administrator sets on a custom group.
 type RoleInput struct {
-	Name         string       `json:"name"`
-	Description  string       `json:"description,omitempty"`
-	Capabilities []Capability `json:"capabilities"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+}
+
+// GroupMember is a person in a group. AddedAt is unknown for memberships
+// made before it was recorded.
+type GroupMember struct {
+	ID      string     `json:"id"`
+	Name    string     `json:"name"`
+	Email   string     `json:"email"`
+	Status  Status     `json:"status"`
+	AddedAt *time.Time `json:"addedAt,omitempty"`
 }
 
 // Built-in role ids.
@@ -169,22 +182,18 @@ type Token struct {
 	// token a leaked or logged secret is.
 	Hint string `json:"hint"`
 	// OwnerID is the person a personal token acts as.
-	OwnerID string `json:"ownerId,omitempty"`
-	// Capabilities are an application token's; a personal token has its
-	// owner's.
-	Capabilities []Capability `json:"capabilities,omitempty"`
-	CreatedBy    string       `json:"createdBy"`
-	CreatedAt    time.Time    `json:"createdAt"`
-	ExpiresAt    *time.Time   `json:"expiresAt,omitempty"`
-	LastUsedAt   *time.Time   `json:"lastUsedAt,omitempty"`
-	SRN          kernel.SRN   `json:"srn,omitempty"`
+	OwnerID    string     `json:"ownerId,omitempty"`
+	CreatedBy  string     `json:"createdBy"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	ExpiresAt  *time.Time `json:"expiresAt,omitempty"`
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+	SRN        kernel.SRN `json:"srn,omitempty"`
 }
 
 // TokenInput asks for a token. ExpiresIn 0 means it never expires.
 type TokenInput struct {
-	Name         string        `json:"name"`
-	ExpiresIn    time.Duration `json:"-"`
-	Capabilities []Capability  `json:"capabilities,omitempty"`
+	Name      string        `json:"name"`
+	ExpiresIn time.Duration `json:"-"`
 }
 
 // Issued is a new token and its secret.
@@ -490,6 +499,11 @@ type Admin interface {
 	CreateRole(ctx context.Context, in RoleInput) (Role, error)
 	UpdateRole(ctx context.Context, id string, basedOn int, in RoleInput) (Role, error)
 	DeleteRole(ctx context.Context, id string, basedOn int) error
+	// Members are a group's people; AddMembers and RemoveMember change
+	// them, refusing to remove the last active administrator.
+	Members(ctx context.Context, groupID string) ([]GroupMember, error)
+	AddMembers(ctx context.Context, groupID string, userIDs []string) ([]GroupMember, error)
+	RemoveMember(ctx context.Context, groupID, userID string) error
 
 	Settings(ctx context.Context) (Settings, error)
 	UpdateSettings(ctx context.Context, basedOn int, in Settings) (Settings, error)

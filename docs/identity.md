@@ -38,9 +38,8 @@ request is decided and the policy grammar, is in
 
 The built-in groups have managed policies attached that can't be detached:
 Administrator has `AdministratorAccess`, Editor has `FloorPlansFullAccess` and
-`PersonalTokensAccess`, and Viewer has `ViewOnlyAccess`. A group's or a
-token's ticked capabilities (`plans.view`, `places.manage` and the rest) are a
-shorthand for an inline policy named `Capabilities`. Someone a request isn't
+`PersonalTokensAccess`, and Viewer has `ViewOnlyAccess`. A new group or
+application token can do nothing until policies are attached to it. Someone a request isn't
 allowed for is answered 403; someone not signed in, 401, or a browser is sent
 to `/login.html`.
 
@@ -50,6 +49,17 @@ gives a code the person chooses a password with at `/accept.html`; the admin
 page also gives a link that fills it in. A
 disabled person's sessions end and their tokens stop working at once. The last
 active administrator can't be disabled or lose the role.
+
+Each group has its own page (**User groups**, then the group): its
+**Members**, with when each joined; its **Permissions**, the managed and
+inline policies everyone in it holds; and its **Access advisor**, when any
+member last used each action the group's policies allow. **Add people**
+adds several active people at once. Each addition and removal is audited
+(`group.member.add`, `group.member.remove`), and taking the last active
+administrator out of Administrator is refused. The API is
+`GET` and `POST /operator/v1/groups/{groupId}/members` (`{"userIds": [...]}`)
+and `DELETE /operator/v1/groups/{groupId}/members/{userId}`. Each person has
+a page too, with their **Groups**, **Permissions** and **Access advisor**.
 
 Sign-in is required by default. Turning on **anonymous viewing** in the access
 settings lets anyone see approved floor plans, and nothing else.

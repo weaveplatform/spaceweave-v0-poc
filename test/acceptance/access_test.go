@@ -173,4 +173,33 @@ func TestAccPolicies(t *testing.T) {
 		sim.Results[0].Decision.Reasons[0].Policy != "DenyPlanDeletion" {
 		t.Fatalf("simulate Priya deleting: %s", r)
 	}
+
+	// Membership: taking Priya out of London facilities takes London away
+	// from her at once; putting her back returns it. Both are audited.
+	members := "/operator/v1/groups/london-facilities/members"
+	var list struct{ Members []struct{ ID string } }
+	if r := send(t, v.base, call{method: "GET", path: members, cookie: sam}); r.status != http.StatusOK ||
+		json.Unmarshal(r.body, &list) != nil || len(list.Members) != 1 || list.Members[0].ID != me.ID {
+		t.Fatalf("London facilities members: %s", r)
+	}
+	if r := send(t, v.base, call{method: "DELETE", path: members + "/" + me.ID, cookie: sam, guard: true}); r.status != http.StatusNoContent {
+		t.Fatalf("remove Priya: %s", r)
+	}
+	if r := send(t, v.base, call{method: "GET", path: "/api/v1/floorplans", cookie: priya}); r.status != http.StatusForbidden {
+		t.Fatalf("Priya out of the group lists plans: %s", r)
+	}
+	if r := send(t, v.base, call{
+		method: "POST", path: members, cookie: sam, guard: true,
+		body: fmt.Sprintf(`{"userIds":[%q]}`, me.ID),
+	}); r.status != http.StatusOK {
+		t.Fatalf("add Priya: %s", r)
+	}
+	if got := listed(call{cookie: priya}); got != "london-g london-l3" {
+		t.Fatalf("Priya back in the group sees %q", got)
+	}
+	r = send(t, v.base, call{method: "GET", path: "/operator/v1/audit?limit=50", cookie: sam})
+	if r.status != http.StatusOK || !strings.Contains(string(r.body), "group.member.remove") ||
+		!strings.Contains(string(r.body), "group.member.add") {
+		t.Fatalf("audit: %s", r)
+	}
 }

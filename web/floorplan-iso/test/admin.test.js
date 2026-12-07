@@ -215,7 +215,7 @@ test('the site wizard checks each step on its own', () => {
 });
 
 import {
-  can, may, initials, sectionsFor, homeFor, detailOf, policyStarter, checkPolicyName, jsonProblem, prettyPolicy, blocking,
+  can, may, initials, sectionsFor, homeFor, detailOf, detailHref, parseRoute, routeHash, candidates, memberCountText, activeMembers, advisorRows, policyStarter, checkPolicyName, jsonProblem, prettyPolicy, blocking,
   reasonText, viaText, filterPolicies, filterActions, servicesOf, lines, checkSimulation, simulationInput, checkInvite, checkRole, checkToken, tokenInput, checkSettings,
   tokenState, roleNames, MAX_TOKEN_DAYS,
   splitList, issuerProblem, checkProvider, providerInput, providerState, ENTRA_ISSUER,
@@ -241,10 +241,60 @@ test('sections follow the actions some policy allows', () => {
 });
 
 test('detail pages are addressed by kind and id', () => {
-  assert.deepEqual(detailOf('user.usr_1'), { kind: 'user', id: 'usr_1' });
-  assert.deepEqual(detailOf('policy.A.b'), { kind: 'policy', id: 'A.b' });
+  assert.deepEqual(detailOf('user/usr_1'), { kind: 'user', id: 'usr_1' });
+  assert.deepEqual(detailOf('policy/A.b'), { kind: 'policy', id: 'A.b' });
   assert.equal(detailOf('users'), null);
-  assert.equal(detailOf('site.x'), null);
+  assert.equal(detailOf('group/'), null);
+  assert.equal(detailOf('site/x'), null);
+  assert.equal(detailOf(undefined), null);
+  assert.equal(detailHref('group', 'london facilities'), '#group/london%20facilities');
+  assert.equal(detailHref('user', 'usr_1', 'advisor'), '#user/usr_1/advisor');
+});
+
+test('addresses split into a page and its tab', () => {
+  assert.deepEqual(parseRoute('#group/editor/members'), { id: 'group/editor', tab: 'members' });
+  assert.deepEqual(parseRoute('#group/london%20facilities'), { id: 'group/london facilities', tab: '' });
+  assert.deepEqual(parseRoute('#users/x'), { id: 'users', tab: 'x' });
+  assert.deepEqual(parseRoute('#group'), { id: 'group', tab: '' });
+  assert.deepEqual(parseRoute(''), { id: '', tab: '' });
+  assert.deepEqual(parseRoute('#user/%E0%A4%A'), { id: 'user/%E0%A4%A', tab: '' });
+  assert.equal(routeHash('group/editor', 'advisor'), '#group/editor/advisor');
+  assert.equal(routeHash('users'), '#users');
+  assert.equal(routeHash('site-1', 'plans'), '#site-1/plans');
+  for (const hash of ['#user/usr_1/groups', '#policies', '#group/a%20b']) {
+    const { id, tab } = parseRoute(hash);
+    assert.equal(routeHash(id, tab), hash);
+  }
+});
+
+test('group members: who can be added, and the words for them', () => {
+  const users = [
+    { id: 'u1', name: 'Sam Patel', email: 'sam@acme.example', status: 'active' },
+    { id: 'u2', name: 'Priya Shah', email: 'priya@acme.example', status: 'active' },
+    { id: 'u3', name: 'Raj', email: 'raj@acme.example', status: 'invited' },
+    { id: 'u4', name: 'Mia', email: 'mia@acme.example', status: 'active' },
+  ];
+  const members = [{ id: 'u1', status: 'active' }, { id: 'u5', status: 'disabled' }];
+  assert.deepEqual(candidates(users, members).map((u) => u.id), ['u2', 'u4']);
+  assert.deepEqual(candidates(users, members, ' PRIYA ').map((u) => u.id), ['u2']);
+  assert.deepEqual(candidates(users, members, 'mia@').map((u) => u.id), ['u4']);
+  assert.deepEqual(candidates(users, [], 'nobody'), []);
+  assert.equal(memberCountText(0), '0 members');
+  assert.equal(memberCountText(1), '1 member');
+  assert.equal(memberCountText(3), '3 members');
+  assert.equal(memberCountText(undefined), '0 members');
+  assert.equal(activeMembers(members), 1);
+});
+
+test('the access advisor groups actions by service, newest first', () => {
+  const rows = advisorRows([
+    { service: 'floorplans', action: 'floorplans:GetFloorPlan', at: '2026-12-01T10:00:00Z' },
+    { service: 'identity', action: 'identity:ListUsers', at: '2026-12-02T10:00:00Z' },
+    { service: 'floorplans', action: 'floorplans:ListFloorPlans', at: '2026-12-03T10:00:00Z' },
+  ], ['places']);
+  assert.deepEqual(rows.map((r) => [r.service, r.last, r.actions.length]), [
+    ['floorplans', '2026-12-03T10:00:00Z', 2], ['identity', '2026-12-02T10:00:00Z', 1], ['places', null, 0]]);
+  assert.deepEqual(advisorRows([]), []);
 });
 
 test('policy documents are checked as the server checks them', () => {
@@ -255,7 +305,7 @@ test('policy documents are checked as the server checks them', () => {
   assert.deepEqual(checkPolicyName('London.Facilities'), []);
   assert.deepEqual(checkPolicyName(''), ['enter a name']);
   assert.match(checkPolicyName('bad name')[0], /letters, digits/);
-  assert.match(checkPolicyName('Capabilities', { inline: true })[0], /Capabilities/);
+  assert.deepEqual(checkPolicyName('Capabilities'), []);
   assert.equal(jsonProblem('{}'), '');
   assert.match(jsonProblem('{'), /isn't valid JSON/);
   assert.equal(prettyPolicy('{"a":1}'), '{\n  "a": 1\n}');
@@ -277,7 +327,7 @@ test('decisions and holdings read as IAM says them', () => {
   assert.equal(viaText('inline'), 'Inline');
   assert.equal(viaText('setting'), 'Sign-in setting');
   assert.equal(viaText('group:g1', groups), 'Group London facilities');
-  assert.equal(viaText('group:g2:inline', groups), 'Group g2 (its capabilities)');
+  assert.equal(viaText('group:g2:inline', groups), 'Group g2 (inline)');
 });
 
 test('policies and actions filter as the console does', () => {
@@ -321,15 +371,14 @@ test('initials come from a name, or an email', () => {
 test('access forms check what the server checks', () => {
   assert.deepEqual(checkInvite({ name: 'Ada', email: 'ada@example.com', roles: ['viewer'] }), []);
   assert.deepEqual(checkInvite({ name: ' ', email: 'ada', roles: [] }), ['enter a name', 'enter an email address, such as alex@example.com', 'choose at least one role']);
-  assert.deepEqual(checkRole({ name: 'Facilities', description: '', capabilities: ['plans.view'] }, [{ name: 'Editor' }]), []);
-  assert.deepEqual(checkRole({ name: ' editor ', description: 'x'.repeat(201), capabilities: [] }, [{ name: 'Editor' }]),
+  assert.deepEqual(checkRole({ name: 'Facilities', description: '' }, [{ name: 'Editor' }]), []);
+  assert.deepEqual(checkRole({ name: ' editor ', description: 'x'.repeat(201) }, [{ name: 'Editor' }]),
     ['the description must be at most 200 characters', 'another group has that name']);
   assert.deepEqual(checkToken({ name: 'Laptop', days: '' }), []);
   assert.deepEqual(checkToken({ name: 'Laptop', days: String(MAX_TOKEN_DAYS + 1) }), [`a token lasts from 1 to ${MAX_TOKEN_DAYS} days, or leave it blank for no end`]);
-  assert.deepEqual(checkToken({ name: 'Import', days: '30', capabilities: [] }, { application: true }), []);
-  assert.deepEqual(tokenInput({ name: ' Laptop ', days: '', capabilities: ['x'] }), { name: 'Laptop' });
-  assert.deepEqual(tokenInput({ name: 'Import', days: '30', capabilities: ['plans.view'] }, { application: true }),
-    { name: 'Import', expiresInDays: 30, capabilities: ['plans.view'] });
+  assert.deepEqual(checkToken({ name: 'Import', days: '30' }), []);
+  assert.deepEqual(tokenInput({ name: ' Laptop ', days: '' }), { name: 'Laptop' });
+  assert.deepEqual(tokenInput({ name: 'Import', days: '30' }), { name: 'Import', expiresInDays: 30 });
   assert.deepEqual(checkSettings({ sessionIdleMinutes: '480', sessionMaxHours: '168' }), []);
   assert.deepEqual(checkSettings({ sessionIdleMinutes: '4', sessionMaxHours: '0' }),
     ['a session lasts from 1 hour to 90 days in all', 'an idle session lasts at least 5 minutes']);
@@ -358,11 +407,15 @@ test('the admin client reaches the access routes and reports a 401', async () =>
   await c.updateUser('u 1', 3, { status: 'disabled' });
   await c.resetPassword('u1');
   await c.roles();
-  await c.createRole({ name: 'R', capabilities: [] });
-  await c.updateRole('r1', 2, { name: 'R', capabilities: [] });
+  await c.user('u1');
+  await c.createRole({ name: 'R' });
+  await c.updateRole('r1', 2, { name: 'R', description: 'D' });
   assert.equal(await c.deleteRole('r1', 2), null);
+  await c.groupMembers('g 1');
+  await c.addGroupMembers('g1', ['u1', 'u2']);
+  assert.equal(await c.removeGroupMember('g1', 'u1'), null);
   await c.applicationTokens();
-  await c.createApplicationToken({ name: 'T', capabilities: ['plans.view'] });
+  await c.createApplicationToken({ name: 'T' });
   await c.revokeApplicationToken('t1');
   await c.accessSettings();
   await c.updateAccessSettings(4, { anonymousViewing: true, sessionIdleMinutes: 60, sessionMaxHours: 24 });
@@ -374,11 +427,15 @@ test('the admin client reaches the access routes and reports a 401', async () =>
     'PATCH /operator/v1/users/u%201?basedOn=3 {"status":"disabled"}',
     'POST /operator/v1/users/u1/password-reset',
     'GET /operator/v1/roles',
-    'POST /operator/v1/roles {"name":"R","capabilities":[]}',
-    'PUT /operator/v1/roles/r1?basedOn=2 {"name":"R","capabilities":[]}',
+    'GET /operator/v1/users/u1',
+    'POST /operator/v1/roles {"name":"R"}',
+    'PUT /operator/v1/roles/r1?basedOn=2 {"name":"R","description":"D"}',
     'DELETE /operator/v1/roles/r1?basedOn=2',
+    'GET /operator/v1/groups/g%201/members',
+    'POST /operator/v1/groups/g1/members {"userIds":["u1","u2"]}',
+    'DELETE /operator/v1/groups/g1/members/u1',
     'GET /operator/v1/application-tokens',
-    'POST /operator/v1/application-tokens {"name":"T","capabilities":["plans.view"]}',
+    'POST /operator/v1/application-tokens {"name":"T"}',
     'DELETE /operator/v1/application-tokens/t1',
     'GET /operator/v1/access-settings',
     'PUT /operator/v1/access-settings?basedOn=4 {"anonymousViewing":true,"sessionIdleMinutes":60,"sessionMaxHours":24}',

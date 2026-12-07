@@ -49,6 +49,7 @@ export function createAdminClient(fetchImpl = globalThis.fetch, { onSignedOut } 
 
     // Access: people, roles, application tokens, single sign-on and the sign-in settings.
     users: ({ q, status, start, count } = {}) => call('users', { query: { q, status, start, count } }),
+    user: (id) => call(`users/${seg(id)}`),
     inviteUser: (input) => call('users', { method: 'POST', body: input }),
     updateUser: (id, basedOn, input) => call(`users/${seg(id)}`, { method: 'PATCH', basedOn, body: input }),
     resetPassword: (id) => call(`users/${seg(id)}/password-reset`, { method: 'POST' }),
@@ -56,6 +57,9 @@ export function createAdminClient(fetchImpl = globalThis.fetch, { onSignedOut } 
     createRole: (input) => call('roles', { method: 'POST', body: input }),
     updateRole: (id, basedOn, input) => call(`roles/${seg(id)}`, { method: 'PUT', basedOn, body: input }),
     deleteRole: (id, basedOn) => call(`roles/${seg(id)}`, { method: 'DELETE', basedOn }),
+    groupMembers: (id) => call(`groups/${seg(id)}/members`),
+    addGroupMembers: (id, userIds) => call(`groups/${seg(id)}/members`, { method: 'POST', body: { userIds } }),
+    removeGroupMember: (id, userId) => call(`groups/${seg(id)}/members/${seg(userId)}`, { method: 'DELETE' }),
     applicationTokens: () => call('application-tokens'),
     createApplicationToken: (input) => call('application-tokens', { method: 'POST', body: input }),
     revokeApplicationToken: (id) => call(`application-tokens/${seg(id)}`, { method: 'DELETE' }),
