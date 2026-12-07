@@ -3,11 +3,13 @@ package identity_test
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/weaveplatform/spaceweave/internal/identity"
 	"github.com/weaveplatform/spaceweave/internal/identity/api"
 	"github.com/weaveplatform/spaceweave/internal/kernel"
 )
@@ -34,6 +36,7 @@ func iamSuite() map[string]func(*testing.T, *kit) {
 		"iam attachments": testAttachments,
 		"iam guardrails":  testGuardrails,
 		"iam simulator":   testSimulator,
+		"group members":   testMembers,
 	}
 }
 
@@ -189,8 +192,8 @@ func testAttachments(t *testing.T, k *kit) {
 	is(t, "attach to a thing", k.m.AttachPolicy(admin, api.PrincipalRef{Type: "thing", ID: "x"}, "ReadOnlyAccess"), api.ErrNotFound)
 	ok(t, "attach", k.m.AttachPolicy(admin, raj, "FloorPlansFullAccess"))
 	ok(t, "attach again", k.m.AttachPolicy(admin, raj, "FloorPlansFullAccess"))
-	_, err = k.m.PutInlinePolicy(admin, raj, "Capabilities", readPlans)
-	is(t, "reserved name", err, api.ErrInvalid)
+	_, err = k.m.PutInlinePolicy(admin, raj, "no spaces", readPlans)
+	is(t, "bad name", err, api.ErrInvalid)
 	_, err = k.m.PutInlinePolicy(admin, raj, "Mine", `{"Version":"2026-12-01","Statement":[{"Effect":"Allow","Action":"x:Y","Resource":"*"}]}`)
 	is(t, "bad inline", err, api.ErrInvalid)
 	in, err := k.m.PutInlinePolicy(admin, raj, "OwnTokens",
@@ -246,14 +249,16 @@ func testAttachments(t *testing.T, k *kit) {
 	is(t, "detach gone", k.m.DetachPolicy(admin, raj, "FloorPlansFullAccess"), api.ErrNotFound)
 	is(t, "detach built in", k.m.DetachPolicy(admin, api.PrincipalRef{Type: api.PrincipalGroup, ID: "administrator"}, "AdministratorAccess"), api.ErrConflict)
 
-	// Groups: a custom group's capabilities and attached policies reach
-	// its members; an application token holds policies of its own.
-	g, err := k.m.CreateRole(admin, api.RoleInput{Name: "Leads", Capabilities: []api.Capability{api.PlansReview}})
+	// Groups: a custom group's attached and inline policies reach its
+	// members; an application token holds policies of its own.
+	g, err := k.m.CreateRole(admin, api.RoleInput{Name: "Leads"})
 	ok(t, "group", err)
 	gref := api.PrincipalRef{Type: api.PrincipalGroup, ID: g.ID}
 	ok(t, "attach group", k.m.AttachPolicy(admin, gref, "ViewOnlyAccess"))
 	_, err = k.m.PutInlinePolicy(admin, gref, "Extra", readPlans)
 	ok(t, "group inline", err)
+	_, err = k.m.PutInlinePolicy(admin, gref, "Approve", `{"Version":"2026-12-01","Statement":[{"Effect":"Allow","Action":"floorplans:ApproveFloorPlan","Resource":"*"}]}`)
+	ok(t, "group inline approve", err)
 	gp, err := k.m.Permissions(admin, gref)
 	if err != nil || len(gp.Attached) != 1 || len(gp.Inline) != 2 || gp.Attached[0].Via != "direct" {
 		t.Fatalf("group permissions %+v %v", gp, err)
@@ -373,8 +378,9 @@ func testSimulator(t *testing.T, k *kit) {
 	if err != nil || !group.Results[0].Decision.Allowed() || group.Results[0].Resource != "*" {
 		t.Fatalf("group %+v %v", group, err)
 	}
-	app, err := k.m.CreateApplicationToken(admin, api.TokenInput{Name: "Kiosk", Capabilities: []api.Capability{api.PlansView}})
+	app, err := k.m.CreateApplicationToken(admin, api.TokenInput{Name: "Kiosk"})
 	ok(t, "token", err)
+	ok(t, "token policy", k.m.AttachPolicy(admin, api.PrincipalRef{Type: api.PrincipalToken, ID: app.Token.ID}, "ReadOnlyAccess"))
 	tok, err := k.m.Simulate(admin, api.SimulationInput{
 		Principal: api.PrincipalRef{Type: api.PrincipalToken, ID: app.Token.ID},
 		Actions:   []string{"floorplans:GetFloorPlan"}, AuthMethod: "session",
@@ -397,4 +403,158 @@ func testSimulator(t *testing.T, k *kit) {
 	is(t, "no token", err, api.ErrNotFound)
 	_, err = k.m.Simulate(api.WithPrincipal(t.Context(), s.Principal), api.SimulationInput{Principal: mia, Actions: []string{"*"}})
 	is(t, "mia simulates", err, api.ErrForbidden)
+}
+
+func testMembers(t *testing.T, k *kit) {
+	admin := k.setUp(t)
+	bob, _ := k.invite(t, admin, "bob@example.com", api.RoleEditor)
+	k.invite(t, admin, "cat@example.com")
+	bobID, catID := k.user(t, admin, "bob@example.com").ID, k.user(t, admin, "cat@example.com").ID
+	adaID := k.user(t, admin, "ada@example.com").ID
+
+	g, err := k.m.CreateRole(admin, api.RoleInput{Name: "Leads", Description: "Run the floors"})
+	ok(t, "group", err)
+	if g.SRN == "" || g.MemberCount != 0 {
+		t.Fatalf("new group %+v", g)
+	}
+	ms, err := k.m.Members(admin, g.ID)
+	if err != nil || len(ms) != 0 {
+		t.Fatalf("no members %+v %v", ms, err)
+	}
+	_, err = k.m.Members(admin, "nope")
+	is(t, "members of nothing", err, api.ErrNotFound)
+
+	// Several at once; a repeat and someone already in it change nothing.
+	ms, err = k.m.AddMembers(admin, g.ID, []string{catID, bobID, catID})
+	if err != nil || len(ms) != 2 || ms[0].ID != bobID || ms[0].AddedAt == nil || ms[1].Status != api.StatusActive {
+		t.Fatalf("add %+v %v", ms, err)
+	}
+	ms, err = k.m.AddMembers(admin, g.ID, []string{bobID})
+	if err != nil || len(ms) != 2 {
+		t.Fatalf("add again %+v %v", ms, err)
+	}
+	_, err = k.m.AddMembers(admin, g.ID, nil)
+	is(t, "add nobody", err, api.ErrInvalid)
+	_, err = k.m.AddMembers(admin, g.ID, make([]string, identity.MaxAddMembers+1))
+	is(t, "add too many", err, api.ErrInvalid)
+	_, err = k.m.AddMembers(admin, g.ID, []string{"usr_nobody"})
+	is(t, "add unknown", err, api.ErrInvalid)
+	_, err = k.m.AddMembers(admin, "nope", []string{bobID})
+	is(t, "add to nothing", err, api.ErrNotFound)
+	_, err = k.m.AddMembers(bob, g.ID, []string{bobID})
+	is(t, "editor adds", err, api.ErrForbidden)
+	if u := k.user(t, admin, "bob@example.com"); !slices.Equal(u.Roles, []string{api.RoleEditor, g.ID}) {
+		t.Fatalf("bob's groups %v", u.Roles)
+	}
+
+	// The list counts members and names the attached policies.
+	ok(t, "attach", k.m.AttachPolicy(admin, api.PrincipalRef{Type: api.PrincipalGroup, ID: g.ID}, "ViewOnlyAccess"))
+	gs, err := k.m.Roles(admin)
+	i := slices.IndexFunc(gs, func(r api.Role) bool { return r.ID == g.ID })
+	if err != nil || i < 0 || gs[i].MemberCount != 2 || !slices.Equal(gs[i].Policies, []string{"ViewOnlyAccess"}) ||
+		gs[0].MemberCount != 1 || !slices.Equal(gs[0].Policies, []string{"AdministratorAccess"}) {
+		t.Fatalf("groups %+v %v", gs, err)
+	}
+
+	// The group's access advisor: what members did that its policies allow.
+	for _, act := range []kernel.Action{kernel.GetFloorPlan, kernel.UpdateFloorPlan} {
+		if d, err := k.m.Authorize(bob, act, plan); err != nil || !d.Allowed() {
+			t.Fatalf("bob %s: %+v %v", act, d, err)
+		}
+	}
+	seen, err := k.m.LastAccessed(admin, api.PrincipalRef{Type: api.PrincipalGroup, ID: g.ID})
+	if err != nil || len(seen) != 1 || seen[0].Action != kernel.GetFloorPlan {
+		t.Fatalf("group advisor %+v %v", seen, err)
+	}
+	_, err = k.m.LastAccessed(admin, api.PrincipalRef{Type: api.PrincipalGroup, ID: "nope"})
+	is(t, "advisor of nothing", err, api.ErrNotFound)
+
+	// Changing someone's groups keeps when they joined the ones they keep.
+	before := ms[0].AddedAt
+	k.advance(time.Hour)
+	u := k.user(t, admin, "bob@example.com")
+	roles := []string{g.ID}
+	if _, err := k.m.UpdateUser(admin, u.ID, u.Version, api.UserUpdate{Roles: &roles}); err != nil {
+		t.Fatal(err)
+	}
+	ms, _ = k.m.Members(admin, g.ID)
+	if !ms[0].AddedAt.Equal(*before) {
+		t.Fatalf("joined %v, was %v", ms[0].AddedAt, before)
+	}
+
+	ok(t, "remove", k.m.RemoveMember(admin, g.ID, catID))
+	is(t, "remove again", k.m.RemoveMember(admin, g.ID, catID), api.ErrNotFound)
+	is(t, "remove nobody", k.m.RemoveMember(admin, g.ID, "usr_nobody"), api.ErrNotFound)
+	is(t, "remove from nothing", k.m.RemoveMember(admin, "nope", catID), api.ErrNotFound)
+	is(t, "editor removes", k.m.RemoveMember(bob, g.ID, bobID), api.ErrForbidden)
+
+	// Someone must always be able to manage access.
+	err = k.m.RemoveMember(admin, api.RoleAdministrator, adaID)
+	is(t, "last administrator", err, api.ErrConflict)
+	if !strings.Contains(err.Error(), "last active administrator") {
+		t.Fatalf("message %q", err)
+	}
+	_, err = k.m.AddMembers(admin, api.RoleAdministrator, []string{catID})
+	ok(t, "second administrator", err)
+	ok(t, "remove an administrator", k.m.RemoveMember(admin, api.RoleAdministrator, adaID))
+
+	// admin still holds the administrator's policies it was signed in with.
+	trail, err := k.m.Audit(admin, 0)
+	ok(t, "audit", err)
+	var adds, removes int
+	for _, e := range trail {
+		switch e.Action {
+		case "group.member.add":
+			adds++
+		case "group.member.remove":
+			removes++
+		}
+	}
+	if adds != 3 || removes != 2 {
+		t.Fatalf("audited %d adds and %d removes", adds, removes)
+	}
+}
+
+// TestUnitMembersOnABrokenTable: each group-membership call reports a
+// table it can't read or write rather than answering with a partial list
+// or a change half made.
+func TestUnitMembersOnABrokenTable(t *testing.T) {
+	for _, table := range []string{
+		"identity_roles", "identity_role_assignments", "identity_policy_versions",
+		"identity_policy_attachments", "identity_last_accessed", "identity_audit",
+	} {
+		t.Run(table, func(t *testing.T) {
+			url := "sqlite:" + filepath.Join(t.TempDir(), "identity.db")
+			k := newKit(t, url)
+			admin := k.setUp(t)
+			k.invite(t, admin, "bob@example.com", api.RoleEditor)
+			bob := k.user(t, admin, "bob@example.com").ID
+			g, err := k.m.CreateRole(admin, api.RoleInput{Name: "Leads"})
+			ok(t, "group", err)
+			_, err = k.m.AddMembers(admin, g.ID, []string{bob})
+			ok(t, "add", err)
+			if _, err := sqldbOpen(t, url).Exec(t.Context(), "DROP TABLE "+table); err != nil {
+				t.Fatal(err)
+			}
+			failed := 0
+			for _, err := range []error{
+				func() error { _, err := k.m.Roles(admin); return err }(),
+				func() error { _, err := k.m.Members(admin, g.ID); return err }(),
+				func() error { _, err := k.m.AddMembers(admin, api.RoleViewer, []string{bob}); return err }(),
+				// Before RemoveMember, so the group still has someone in it.
+				func() error {
+					_, err := k.m.LastAccessed(admin, api.PrincipalRef{Type: api.PrincipalGroup, ID: g.ID})
+					return err
+				}(),
+				k.m.RemoveMember(admin, g.ID, bob),
+			} {
+				if err != nil {
+					failed++
+				}
+			}
+			if failed == 0 {
+				t.Fatalf("nothing noticed %s was gone", table)
+			}
+		})
+	}
 }

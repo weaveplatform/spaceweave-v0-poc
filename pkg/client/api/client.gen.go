@@ -164,34 +164,34 @@ func (e FileRole) Valid() bool {
 
 // Defines values for MeCapabilities.
 const (
-	MeCapabilitiesBrandingManage MeCapabilities = "branding.manage"
-	MeCapabilitiesIdentityManage MeCapabilities = "identity.manage"
-	MeCapabilitiesPlacesManage   MeCapabilities = "places.manage"
-	MeCapabilitiesPlansEdit      MeCapabilities = "plans.edit"
-	MeCapabilitiesPlansReview    MeCapabilities = "plans.review"
-	MeCapabilitiesPlansView      MeCapabilities = "plans.view"
-	MeCapabilitiesSystemView     MeCapabilities = "system.view"
-	MeCapabilitiesTokensOwn      MeCapabilities = "tokens.own"
+	BrandingManage MeCapabilities = "branding.manage"
+	IdentityManage MeCapabilities = "identity.manage"
+	PlacesManage   MeCapabilities = "places.manage"
+	PlansEdit      MeCapabilities = "plans.edit"
+	PlansReview    MeCapabilities = "plans.review"
+	PlansView      MeCapabilities = "plans.view"
+	SystemView     MeCapabilities = "system.view"
+	TokensOwn      MeCapabilities = "tokens.own"
 )
 
 // Valid indicates whether the value is a known member of the MeCapabilities enum.
 func (e MeCapabilities) Valid() bool {
 	switch e {
-	case MeCapabilitiesBrandingManage:
+	case BrandingManage:
 		return true
-	case MeCapabilitiesIdentityManage:
+	case IdentityManage:
 		return true
-	case MeCapabilitiesPlacesManage:
+	case PlacesManage:
 		return true
-	case MeCapabilitiesPlansEdit:
+	case PlansEdit:
 		return true
-	case MeCapabilitiesPlansReview:
+	case PlansReview:
 		return true
-	case MeCapabilitiesPlansView:
+	case PlansView:
 		return true
-	case MeCapabilitiesSystemView:
+	case SystemView:
 		return true
-	case MeCapabilitiesTokensOwn:
+	case TokensOwn:
 		return true
 	default:
 		return false
@@ -306,42 +306,6 @@ func (e StorageInfoBackend) Valid() bool {
 	case Gcs:
 		return true
 	case S3:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for TokenCapabilities.
-const (
-	TokenCapabilitiesBrandingManage TokenCapabilities = "branding.manage"
-	TokenCapabilitiesIdentityManage TokenCapabilities = "identity.manage"
-	TokenCapabilitiesPlacesManage   TokenCapabilities = "places.manage"
-	TokenCapabilitiesPlansEdit      TokenCapabilities = "plans.edit"
-	TokenCapabilitiesPlansReview    TokenCapabilities = "plans.review"
-	TokenCapabilitiesPlansView      TokenCapabilities = "plans.view"
-	TokenCapabilitiesSystemView     TokenCapabilities = "system.view"
-	TokenCapabilitiesTokensOwn      TokenCapabilities = "tokens.own"
-)
-
-// Valid indicates whether the value is a known member of the TokenCapabilities enum.
-func (e TokenCapabilities) Valid() bool {
-	switch e {
-	case TokenCapabilitiesBrandingManage:
-		return true
-	case TokenCapabilitiesIdentityManage:
-		return true
-	case TokenCapabilitiesPlacesManage:
-		return true
-	case TokenCapabilitiesPlansEdit:
-		return true
-	case TokenCapabilitiesPlansReview:
-		return true
-	case TokenCapabilitiesPlansView:
-		return true
-	case TokenCapabilitiesSystemView:
-		return true
-	case TokenCapabilitiesTokensOwn:
 		return true
 	default:
 		return false
@@ -1319,11 +1283,9 @@ type StorageInfoBackend string
 
 // Token An issued token. Its secret is shown only when it is issued.
 type Token struct {
-	// Capabilities An application token's; a personal token acts with its owner's.
-	Capabilities *[]TokenCapabilities `json:"capabilities,omitempty"`
-	CreatedAt    time.Time            `json:"createdAt"`
-	CreatedBy    string               `json:"createdBy"`
-	ExpiresAt    *time.Time           `json:"expiresAt,omitempty"`
+	CreatedAt time.Time  `json:"createdAt"`
+	CreatedBy string     `json:"createdBy"`
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 
 	// Hint The secret's first characters, to tell tokens apart.
 	Hint       string     `json:"hint"`
@@ -1336,9 +1298,6 @@ type Token struct {
 	// Srn Its Spaceweave resource name, as policies name it.
 	Srn *string `json:"srn,omitempty"`
 }
-
-// TokenCapabilities defines model for Token.Capabilities.
-type TokenCapabilities string
 
 // TokenKind defines model for Token.Kind.
 type TokenKind string

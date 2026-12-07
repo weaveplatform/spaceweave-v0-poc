@@ -314,12 +314,62 @@ export const homeFor = (me) => sectionsFor(me).find((s) => !['places', 'actions'
 /** The kinds of detail page, by the prefix of their address, and the section each belongs to. */
 export const DETAIL_PAGES = { user: 'users', group: 'groups', token: 'api-tokens', policy: 'policies' };
 
-/** detailOf reads "user.usr_1" as { kind: 'user', id: 'usr_1' }; null for a section. */
+/** detailOf reads "group/editor" as { kind: 'group', id: 'editor' }; null for a section. */
 export function detailOf(route) {
-  const dot = route.indexOf('.');
-  if (dot < 0) return null;
-  const kind = route.slice(0, dot);
-  return DETAIL_PAGES[kind] ? { kind, id: route.slice(dot + 1) } : null;
+  const [kind, id] = (route ?? '').split('/');
+  return DETAIL_PAGES[kind] && id ? { kind, id } : null;
+}
+
+/** detailHref is a detail page's address, optionally on a tab. */
+export const detailHref = (kind, id, tab = '') => `#${kind}/${encodeURIComponent(id)}${tab ? `/${tab}` : ''}`;
+
+/**
+ * parseRoute splits an address after the # into the page and its tab:
+ * "users/x" is the users section on tab x, "group/editor/members" the
+ * editor group's page on its members tab.
+ */
+export function parseRoute(hash) {
+  const parts = (hash ?? '').replace(/^#/, '').split('/').map((p) => { try { return decodeURIComponent(p); } catch { return p; } });
+  if (DETAIL_PAGES[parts[0]] && parts[1]) return { id: `${parts[0]}/${parts[1]}`, tab: parts[2] ?? '' };
+  return { id: parts[0] ?? '', tab: parts[1] ?? '' };
+}
+
+/** routeHash is the address for a page and tab, the inverse of parseRoute. */
+export function routeHash(id, tab = '') {
+  const d = detailOf(id);
+  return d ? detailHref(d.kind, d.id, tab) : `#${id}${tab ? `/${tab}` : ''}`;
+}
+
+/**
+ * candidates are the people who can be added to a group: active, not in
+ * it already, and matching the search on name or email.
+ */
+export function candidates(users, members, query = '') {
+  const inGroup = new Set(members.map((m) => m.id));
+  const q = query.trim().toLowerCase();
+  return users.filter((u) => u.status === 'active' && !inGroup.has(u.id)
+    && (!q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)));
+}
+
+/** memberCountText is how many people a group has, in words. */
+export const memberCountText = (n) => (n === 1 ? '1 member' : `${n ?? 0} members`);
+
+/** activeMembers is how many of a group's members are active: the last active administrator can't be removed. */
+export const activeMembers = (members) => members.filter((m) => m.status === 'active').length;
+
+/**
+ * advisorRows groups last-accessed records by service, newest first,
+ * with every service an attached policy names but nobody has used.
+ */
+export function advisorRows(accessed, services = []) {
+  const by = new Map(services.map((s) => [s, []]));
+  for (const a of accessed) {
+    if (!by.has(a.service)) by.set(a.service, []);
+    by.get(a.service).push(a);
+  }
+  return [...by].map(([service, actions]) => ({
+    service, actions, last: actions.reduce((m, a) => (!m || a.at > m ? a.at : m), null),
+  })).sort((a, b) => (b.last ?? '').localeCompare(a.last ?? '') || a.service.localeCompare(b.service));
 }
 
 export const POLICY_VERSION = '2026-12-01';
@@ -338,11 +388,10 @@ export function policyStarter(kind = 'identity') {
 }
 
 /** Problems with a policy's name, in the server's words. */
-export function checkPolicyName(name, { inline = false } = {}) {
+export function checkPolicyName(name) {
   const v = (name ?? '').trim();
   if (!v) return ['enter a name'];
   if (!POLICY_NAME.test(v)) return [`the name may have letters, digits and +=,.@_- only, up to ${MAX_POLICY_NAME}`];
-  if (inline && v === 'Capabilities') return ['Capabilities is the name of the policy a group\'s capabilities make; choose another'];
   return [];
 }
 
@@ -393,7 +442,7 @@ export function viaText(via, groupNames = new Map()) {
   if (via === 'setting') return 'Sign-in setting';
   const [, id, inline] = via.split(':');
   const name = groupNames.get(id) ?? id;
-  return inline ? `Group ${name} (its capabilities)` : `Group ${name}`;
+  return inline ? `Group ${name} (inline)` : `Group ${name}`;
 }
 
 export const POLICY_TYPES = { 'spaceweave-managed': 'Spaceweave managed', 'customer-managed': 'Customer managed' };
@@ -454,7 +503,6 @@ export function checkInvite({ name, email, roles }) {
   ];
 }
 
-// A group's capabilities are optional: its policies can be attached instead.
 export function checkRole({ name, description }, others = []) {
   const out = [...checkText('a name', name, MAX_ROLE_NAME), ...checkText('the description', description, MAX_DESCRIPTION, { required: false })];
   if (others.some((r) => r.name.trim().toLowerCase() === (name ?? '').trim().toLowerCase())) out.push('another group has that name');
@@ -462,7 +510,6 @@ export function checkRole({ name, description }, others = []) {
 }
 
 /** days is the form's text: blank for a token that never expires. */
-// A token's capabilities are optional too, for the same reason.
 export function checkToken({ name, days }) {
   const out = checkText('a name', name, MAX_TOKEN_NAME);
   if (days !== '' && days != null) {
@@ -473,11 +520,10 @@ export function checkToken({ name, days }) {
 }
 
 /** A token form's values as the API's request. */
-export function tokenInput({ name, days, capabilities }, { application = false } = {}) {
+export function tokenInput({ name, days }) {
   return {
     name: name.trim(),
     ...(days !== '' && days != null ? { expiresInDays: Number(days) } : {}),
-    ...(application ? { capabilities } : {}),
   };
 }
 

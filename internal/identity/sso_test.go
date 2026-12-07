@@ -277,7 +277,7 @@ func testSSORoles(t *testing.T, k *kit) {
 
 	// A role a provider gives can't be deleted from under it.
 	daveAdmin := api.WithPrincipal(t.Context(), dave.Principal)
-	r, err := k.m.CreateRole(daveAdmin, api.RoleInput{Name: "Auditor", Capabilities: []api.Capability{api.PlansView}})
+	r, err := k.m.CreateRole(daveAdmin, api.RoleInput{Name: "Auditor"})
 	if err != nil {
 		t.Fatal(err)
 	}

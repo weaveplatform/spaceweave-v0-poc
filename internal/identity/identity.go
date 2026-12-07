@@ -135,7 +135,7 @@ func (m *Module) principal(ctx context.Context, u store.UserRecord, via api.Via)
 	if err != nil {
 		return api.Principal{}, err //nolint:wrapcheck // the store names it
 	}
-	ps, err := m.heldPolicies(ctx, api.PrincipalRef{Type: api.PrincipalUser, ID: u.ID}, groups, nil)
+	ps, err := m.heldPolicies(ctx, api.PrincipalRef{Type: api.PrincipalUser, ID: u.ID}, groups)
 	if err != nil {
 		return api.Principal{}, err
 	}
@@ -214,7 +214,7 @@ func (m *Module) Token(ctx context.Context, secret string) (api.Principal, error
 			return p, err
 		}
 	} else {
-		ps, err := m.heldPolicies(ctx, api.PrincipalRef{Type: api.PrincipalToken, ID: t.ID}, nil, t.Capabilities)
+		ps, err := m.heldPolicies(ctx, api.PrincipalRef{Type: api.PrincipalToken, ID: t.ID}, nil)
 		if err != nil {
 			return api.Principal{}, err
 		}
@@ -318,7 +318,7 @@ func (m *Module) Setup(ctx context.Context, in api.SetupInput) (api.Session, err
 		if err := m.st.CreateUser(ctx, u, m.clock()); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		if err := m.st.SetRoles(ctx, id, u.Roles); err != nil {
+		if err := m.st.SetRoles(ctx, id, u.Roles, m.clock()); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
 		if err := m.audit(ctx, "setup", "setup", "user:"+id, "first administrator "+email); err != nil {
@@ -526,7 +526,7 @@ func (m *Module) RevokeMyToken(ctx context.Context, id string) error {
 }
 
 func (m *Module) issue(ctx context.Context, kind api.TokenKind, owner string, in api.TokenInput) (api.Issued, error) {
-	if err := invalid(core.CheckToken(in, kind)); err != nil {
+	if err := invalid(core.CheckToken(in)); err != nil {
 		return api.Issued{}, err
 	}
 	prefix := core.PrefixPersonal
@@ -544,7 +544,7 @@ func (m *Module) issue(ctx context.Context, kind api.TokenKind, owner string, in
 	now := m.clock()
 	t := store.TokenRecord{Digest: core.Digest(secret), Token: api.Token{
 		ID: id, Kind: kind, Name: in.Name, Hint: core.Hint(secret), OwnerID: owner,
-		Capabilities: in.Capabilities, CreatedBy: actor(ctx), CreatedAt: now,
+		CreatedBy: actor(ctx), CreatedAt: now,
 	}}
 	if in.ExpiresIn > 0 {
 		e := now.Add(in.ExpiresIn)
@@ -556,9 +556,6 @@ func (m *Module) issue(ctx context.Context, kind api.TokenKind, owner string, in
 		}
 		return m.audit(ctx, actor(ctx), "token.create", "token:"+id, string(kind)+" "+in.Name)
 	})
-	if kind == api.TokenPersonal {
-		t.Capabilities = nil
-	}
 	return api.Issued{Token: t.Token, Secret: secret}, err //nolint:wrapcheck // from the transaction's steps
 }
 

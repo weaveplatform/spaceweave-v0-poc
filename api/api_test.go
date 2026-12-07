@@ -66,7 +66,7 @@ func TestUnitCommittedContracts(t *testing.T) {
 				"createBuilding", "updateBuilding", "deleteBuilding", "createFloor", "updateFloor", "deleteFloor",
 				"assignFloorPlan", "unassignFloorPlan",
 				"listUsers", "inviteUser", "getUser", "updateUser", "resetUserPassword",
-				"listRoles", "createRole", "updateRole", "deleteRole",
+				"listRoles", "createRole", "updateRole", "deleteRole", "listGroupMembers", "addGroupMembers", "removeGroupMember",
 				"getAccessSettings", "updateAccessSettings",
 				"listApplicationTokens", "createApplicationToken", "revokeApplicationToken", "getAudit",
 				"listIdentityProviders", "createIdentityProvider", "getIdentityProvider", "updateIdentityProvider",
@@ -92,7 +92,7 @@ func TestUnitCommittedContracts(t *testing.T) {
 // operatorWrites are the path prefixes operator writes may use.
 var operatorWrites = []string{
 	"/branding", "/organisation", "/sites", "/buildings", "/floors",
-	"/users", "/roles", "/access-settings", "/application-tokens", "/identity-providers",
+	"/users", "/roles", "/groups", "/access-settings", "/application-tokens", "/identity-providers",
 	"/policies", "/policy-validation", "/principals", "/guardrails",
 }
 

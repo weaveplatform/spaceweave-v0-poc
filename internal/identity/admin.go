@@ -73,7 +73,7 @@ func (m *Module) Invite(ctx context.Context, in api.UserInput) (api.User, api.Co
 			}
 			return err //nolint:wrapcheck // the store names it
 		}
-		if err := m.st.SetRoles(ctx, id, u.Roles); err != nil {
+		if err := m.st.SetRoles(ctx, id, u.Roles, m.clock()); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
 		if code, err = m.code(ctx, store.CodeInvite, id); err != nil {
@@ -157,7 +157,7 @@ func (m *Module) UpdateUser(ctx context.Context, id string, basedOn int, in api.
 			return err //nolint:wrapcheck // the store names it
 		}
 		if in.Roles != nil {
-			if err := m.st.SetRoles(ctx, id, u.Roles); err != nil {
+			if err := m.st.SetRoles(ctx, id, u.Roles, m.clock()); err != nil {
 				return err //nolint:wrapcheck // the store names it
 			}
 		}
@@ -272,14 +272,6 @@ func (m *Module) Recover(ctx context.Context, email string) (api.Code, error) {
 	return code, err //nolint:wrapcheck // from the transaction's steps
 }
 
-// Roles is the built-in roles, then the custom ones by name.
-func (m *Module) Roles(ctx context.Context) ([]api.Role, error) {
-	if _, err := m.must(ctx, kernel.ListGroups, group("*")); err != nil {
-		return nil, err
-	}
-	return m.roles(ctx)
-}
-
 func (m *Module) customRole(ctx context.Context, id string) (api.Role, []api.Role, error) {
 	all, err := m.roles(ctx)
 	if err != nil {
@@ -290,7 +282,7 @@ func (m *Module) customRole(ctx context.Context, id string) (api.Role, []api.Rol
 	case i < 0:
 		return api.Role{}, nil, api.ErrNotFound
 	case all[i].BuiltIn:
-		return api.Role{}, nil, &api.ConflictError{Kind: api.ErrConflict, Detail: "built-in roles can't be changed"}
+		return api.Role{}, nil, &api.ConflictError{Kind: api.ErrConflict, Detail: "built-in groups can't be renamed or deleted"}
 	}
 	// Copy the role out before Delete shifts the rest down over it.
 	role := all[i]
@@ -314,22 +306,17 @@ func (m *Module) CreateRole(ctx context.Context, in api.RoleInput) (api.Role, er
 	for n := 2; slices.ContainsFunc(all, func(r api.Role) bool { return r.ID == id }); n++ {
 		id = core.Slug(in.Name) + "-" + strconv.Itoa(n)
 	}
-	r := api.Role{ID: id, Name: in.Name, Description: in.Description, Capabilities: in.Capabilities, Version: 1}
+	r := api.Role{
+		ID: id, Name: in.Name, Description: in.Description, Version: 1, Policies: []string{},
+		SRN: kernel.IdentitySRN(kernel.ResGroup, id),
+	}
 	err = m.st.Tx(ctx, func(ctx context.Context) error {
 		if err := m.st.CreateRole(ctx, r, m.clock()); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, p.Actor(), "role.create", "role:"+id, capList(r.Capabilities))
+		return m.audit(ctx, p.Actor(), "role.create", "role:"+id, r.Name)
 	})
 	return r, err //nolint:wrapcheck // from the transaction's steps
-}
-
-func capList(cs []api.Capability) string {
-	s := make([]string, len(cs))
-	for i, c := range cs {
-		s[i] = string(c)
-	}
-	return strings.Join(s, ", ")
 }
 
 // UpdateRole changes a custom role.
@@ -345,12 +332,12 @@ func (m *Module) UpdateRole(ctx context.Context, id string, basedOn int, in api.
 	if err := invalid(core.CheckRole(in, others)); err != nil {
 		return api.Role{}, err
 	}
-	r.Name, r.Description, r.Capabilities = in.Name, in.Description, in.Capabilities
+	r.Name, r.Description = in.Name, in.Description
 	err = m.st.Tx(ctx, func(ctx context.Context) error {
 		if err := m.st.SaveRole(ctx, r, basedOn); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, p.Actor(), "role.update", "role:"+id, capList(r.Capabilities))
+		return m.audit(ctx, p.Actor(), "role.update", "role:"+id, r.Name)
 	})
 	r.Version = basedOn + 1
 	return r, err //nolint:wrapcheck // from the transaction's steps

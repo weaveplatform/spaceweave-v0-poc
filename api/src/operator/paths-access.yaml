@@ -1541,7 +1541,7 @@ paths:
             type: string
             minLength: 1
             maxLength: 128
-      description: "When the person or token last had each action allowed: the access advisor. Needs identity:GetServiceLastAccessedDetails."
+      description: "When the person or token last had each action allowed. For a group, when any member last had each action its policies allow. Needs identity:GetServiceLastAccessedDetails."
       responses:
         "200":
           content:

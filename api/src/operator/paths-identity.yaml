@@ -429,7 +429,7 @@ paths:
   /roles:
     get:
       operationId: listRoles
-      description: "The built-in roles, then custom ones, and every capability. Needs identity.manage."
+      description: "Every user group, built-in first, with how many people are in it and the managed policies attached to it. Needs identity:ListGroups."
       responses:
         "200":
           content:
@@ -980,7 +980,7 @@ paths:
           application/json:
             schema:
               "$ref": "#/components/schemas/ApplicationTokenRequest"
-      description: "Issues a token with exactly the capabilities given; it never acts as a person. Needs identity.manage."
+      description: "Issues an application token. It never acts as a person and may do only what the policies attached to it allow. Needs identity:CreateApplicationToken."
       responses:
         "201":
           content:
@@ -1679,8 +1679,308 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Temporarily unavailable
+  "/groups/{groupId}/members":
+    get:
+      operationId: listGroupMembers
+      parameters:
+        - in: path
+          name: groupId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      description: "A group's people, by name, with when each joined if that is recorded. Needs identity:GetGroup."
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GroupMemberList"
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+    post:
+      operationId: addGroupMembers
+      parameters:
+        - in: path
+          name: groupId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/GroupMembersInput"
+      description: "Adds people to a group, up to 100 at a time; anyone already in it is left as they are. Each addition is audited. Needs identity:AddUserToGroup."
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GroupMemberList"
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+  "/groups/{groupId}/members/{userId}":
+    delete:
+      operationId: removeGroupMember
+      parameters:
+        - in: path
+          name: groupId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      description: "Takes a person out of a group, audited. Removing the last active administrator from Administrator is refused (409). Needs identity:RemoveUserFromGroup."
+      responses:
+        "204":
+          description: Removed
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
 components:
   schemas:
+    GroupMember:
+      type: object
+      additionalProperties: false
+      description: "A person in a group."
+      required:
+        - id
+        - name
+        - email
+        - status
+      properties:
+        id:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          maxLength: 256
+        email:
+          type: string
+          maxLength: 320
+        status:
+          type: string
+          enum:
+            - invited
+            - active
+            - disabled
+        addedAt:
+          type: string
+          format: date-time
+          description: "When they joined; absent if that was not recorded."
+    GroupMemberList:
+      type: object
+      additionalProperties: false
+      description: "A group's people, by name."
+      required:
+        - members
+      properties:
+        members:
+          type: array
+          items:
+            "$ref": "#/components/schemas/GroupMember"
+    GroupMembersInput:
+      type: object
+      additionalProperties: false
+      description: "The people to add."
+      required:
+        - userIds
+      properties:
+        userIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
     User:
       type: object
       additionalProperties: false
@@ -1817,7 +2117,6 @@ components:
       required:
         - id
         - name
-        - capabilities
         - builtIn
         - version
       properties:
@@ -1833,30 +2132,26 @@ components:
           type: string
         description:
           type: string
-        capabilities:
-          type: array
-          items:
-            type: string
-            enum:
-              - plans.view
-              - plans.edit
-              - plans.review
-              - places.manage
-              - branding.manage
-              - identity.manage
-              - system.view
-              - tokens.own
         builtIn:
           type: boolean
         version:
           type: integer
           minimum: 1
+        memberCount:
+          type: integer
+          minimum: 0
+          description: "How many people are in it."
+        policies:
+          type: array
+          description: "The names of the managed policies attached to it."
+          items:
+            type: string
+            maxLength: 128
     RoleInput:
       type: object
       additionalProperties: false
       required:
         - name
-        - capabilities
       properties:
         name:
           type: string
@@ -1865,55 +2160,16 @@ components:
         description:
           type: string
           maxLength: 200
-        capabilities:
-          type: array
-          items:
-            type: string
-            enum:
-              - plans.view
-              - plans.edit
-              - plans.review
-              - places.manage
-              - branding.manage
-              - identity.manage
-              - system.view
-              - tokens.own
-          minItems: 1
-    CapabilityInfo:
-      type: object
-      additionalProperties: false
-      required:
-        - id
-        - description
-      properties:
-        id:
-          type: string
-          enum:
-            - plans.view
-            - plans.edit
-            - plans.review
-            - places.manage
-            - branding.manage
-            - identity.manage
-            - system.view
-            - tokens.own
-        description:
-          type: string
     RoleList:
       type: object
       additionalProperties: false
       required:
         - roles
-        - capabilities
       properties:
         roles:
           type: array
           items:
             "$ref": "#/components/schemas/Role"
-        capabilities:
-          type: array
-          items:
-            "$ref": "#/components/schemas/CapabilityInfo"
     AccessSettings:
       type: object
       additionalProperties: false
@@ -1999,20 +2255,6 @@ components:
           type: string
           minLength: 1
           maxLength: 64
-        capabilities:
-          type: array
-          items:
-            type: string
-            enum:
-              - plans.view
-              - plans.edit
-              - plans.review
-              - places.manage
-              - branding.manage
-              - identity.manage
-              - system.view
-              - tokens.own
-          description: "An application token's; a personal token acts with its owner's."
         createdBy:
           type: string
         createdAt:
@@ -2052,7 +2294,6 @@ components:
       additionalProperties: false
       required:
         - name
-        - capabilities
       properties:
         name:
           type: string
@@ -2063,20 +2304,6 @@ components:
           minimum: 0
           maximum: 366
           description: "Days until it stops working; 0 or absent never."
-        capabilities:
-          type: array
-          items:
-            type: string
-            enum:
-              - plans.view
-              - plans.edit
-              - plans.review
-              - places.manage
-              - branding.manage
-              - identity.manage
-              - system.view
-              - tokens.own
-          minItems: 1
     AuditEntry:
       type: object
       additionalProperties: false
