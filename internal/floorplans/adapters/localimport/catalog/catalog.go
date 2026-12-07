@@ -228,7 +228,7 @@ func (s *Store) lock() (func(), error) {
 
 // Transition moves a plan to a new status, applying mutate to the entry in
 // the same locked update.
-func (s *Store) Transition(id string, to Status, mutate func(*Entry)) error {
+func (s *Store) Transition(ctx context.Context, id string, to Status, mutate func(*Entry)) error {
 	var (
 		was Status
 		now Entry
@@ -251,14 +251,14 @@ func (s *Store) Transition(id string, to Status, mutate func(*Entry)) error {
 	if err == nil && was != to {
 		d := planMoved(now, was)
 		d.Error = now.Error
-		s.publish(context.Background(), api.TransitionEvent(to), d)
+		s.publish(ctx, api.TransitionEvent(to), d)
 	}
 	return err
 }
 
 // Claim takes the oldest queued plan and marks it converting, if it is a
 // drawing not yet converted, or tracing. ok is false when the queue is empty.
-func (s *Store) Claim() (Entry, bool, error) {
+func (s *Store) Claim(ctx context.Context) (Entry, bool, error) {
 	var claimed Entry
 	found := false
 	err := s.Update(func(c *Catalog) error {
@@ -282,7 +282,7 @@ func (s *Store) Claim() (Entry, bool, error) {
 		return nil
 	})
 	if err == nil && found {
-		s.publish(context.Background(), api.TransitionEvent(claimed.Status), planMoved(claimed, Queued))
+		s.publish(ctx, api.TransitionEvent(claimed.Status), planMoved(claimed, Queued))
 	}
 	return claimed, found, err
 }
@@ -338,9 +338,9 @@ func (s *Store) review(ctx context.Context, id string, a Action, note string) (S
 }
 
 // Converted records a drawing's conversion and moves it on to tracing.
-func (s *Store) Converted(id, source, drawing string, scale *Scale) (Entry, error) {
+func (s *Store) Converted(ctx context.Context, id, source, drawing string, scale *Scale) (Entry, error) {
 	var now Entry
-	err := s.Transition(id, Tracing, func(e *Entry) {
+	err := s.Transition(ctx, id, Tracing, func(e *Entry) {
 		e.Source, e.Drawing, e.Scale = source, drawing, scale
 		now = *e
 	})
@@ -349,7 +349,7 @@ func (s *Store) Converted(id, source, drawing string, scale *Scale) (Entry, erro
 
 // Recover requeues plans left converting or tracing by a worker that stopped
 // mid-run, so they aren't stuck forever. Call it before starting workers.
-func (s *Store) Recover() (int, error) {
+func (s *Store) Recover(ctx context.Context) (int, error) {
 	var requeued []api.PlanEvent
 	err := s.Update(func(c *Catalog) error {
 		requeued = nil
@@ -365,7 +365,7 @@ func (s *Store) Recover() (int, error) {
 	})
 	if err == nil {
 		for _, d := range requeued {
-			s.publish(context.Background(), api.EventPlanRequeued, d)
+			s.publish(ctx, api.EventPlanRequeued, d)
 		}
 	}
 	return len(requeued), err

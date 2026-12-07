@@ -158,8 +158,8 @@ func TestUnitRetrace(t *testing.T) {
 	}
 	store := f.store
 	e, _, _ := store.Ingest(src)
-	_ = store.Transition(e.ID, catalog.Tracing, nil)
-	_ = store.Transition(
+	_ = store.Transition(t.Context(), e.ID, catalog.Tracing, nil)
+	_ = store.Transition(t.Context(), 
 		e.ID,
 		catalog.Failed,
 		func(x *catalog.Entry) { x.Error, x.Note = "no walls", "old" },

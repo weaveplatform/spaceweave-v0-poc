@@ -140,10 +140,10 @@ func TestUnitProductUploadPaginationAndReview(t *testing.T) {
 		f.post("/api/v1/floorplans/"+first.ID+"/approve", "", nil),
 		http.StatusConflict,
 	)
-	if err := f.store.Transition(first.ID, api.Tracing, nil); err != nil {
+	if err := f.store.Transition(t.Context(), first.ID, api.Tracing, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.store.Transition(first.ID, api.Draft, nil); err != nil {
+	if err := f.store.Transition(t.Context(), first.ID, api.Draft, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, action := range []string{"approve", "reject"} {
@@ -156,10 +156,10 @@ func TestUnitProductUploadPaginationAndReview(t *testing.T) {
 			t.Fatalf("%s: %d %s", action, w.Code, w.Body.String())
 		}
 	}
-	if err := f.store.Transition(first.ID, api.Tracing, nil); err != nil {
+	if err := f.store.Transition(t.Context(), first.ID, api.Tracing, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.store.Transition(
+	if err := f.store.Transition(t.Context(), 
 		first.ID,
 		api.Failed,
 		func(e *api.Entry) { e.Error = "/private/provider/key: failure" },
@@ -177,10 +177,10 @@ func TestUnitProductUploadPaginationAndReview(t *testing.T) {
 	if w := f.post("/api/v1/floorplans/"+first.ID+"/retry", "", nil); w.Code != http.StatusOK {
 		t.Fatalf("retry: %d %s", w.Code, w.Body.String())
 	}
-	if err := f.store.Transition(first.ID, api.Tracing, nil); err != nil {
+	if err := f.store.Transition(t.Context(), first.ID, api.Tracing, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.store.Transition(first.ID, api.Draft, nil); err != nil {
+	if err := f.store.Transition(t.Context(), first.ID, api.Draft, nil); err != nil {
 		t.Fatal(err)
 	}
 	if w := f.post("/api/v1/floorplans/"+first.ID+"/retrace", "", nil); w.Code != http.StatusOK {

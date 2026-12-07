@@ -47,7 +47,7 @@ func editFixture(t *testing.T) (*fixture, api.Entry) {
 	f.h = f.srv.ProductHandler()
 	e := productUpload(t, f, "office.png", 1)
 	for _, to := range []api.Status{api.Tracing, api.Draft} {
-		if err := f.store.Transition(e.ID, to, nil); err != nil {
+		if err := f.store.Transition(t.Context(), e.ID, to, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

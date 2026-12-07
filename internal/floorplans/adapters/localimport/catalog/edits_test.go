@@ -51,7 +51,7 @@ func draft(t *testing.T) (Editor, *fakeValidator, Entry) {
 		t.Fatal(err)
 	}
 	for _, to := range []Status{Tracing, Draft} {
-		if err := s.Transition(e.ID, to, nil); err != nil {
+		if err := s.Transition(t.Context(), e.ID, to, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

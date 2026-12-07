@@ -69,8 +69,8 @@ func TestUnitCatalogFileIsWhatTheSiteReads(t *testing.T) {
 	s, dir := open(t)
 	e, _, _ := s.Ingest(image(t, "a.jpg", "x"))
 	conf := 0.75
-	_ = s.Transition(e.ID, Tracing, nil)
-	_ = s.Transition(
+	_ = s.Transition(t.Context(), e.ID, Tracing, nil)
+	_ = s.Transition(t.Context(), 
 		e.ID,
 		Draft,
 		func(e *Entry) { e.Confidence = &conf; e.Summary = "Small office" },
@@ -118,7 +118,7 @@ func TestUnitTransitions(t *testing.T) {
 		{Queued, true},
 	}
 	for i, st := range steps {
-		err := s.Transition(e.ID, st.to, nil)
+		err := s.Transition(t.Context(), e.ID, st.to, nil)
 		if st.ok != (err == nil) {
 			t.Fatalf("step %d to %s: %v", i, st.to, err)
 		}
@@ -126,7 +126,7 @@ func TestUnitTransitions(t *testing.T) {
 			t.Fatalf("step %d: want ErrTransition, got %v", i, err)
 		}
 	}
-	if err := s.Transition("nope", Queued, nil); !errors.Is(err, ErrNotFound) {
+	if err := s.Transition(t.Context(), "nope", Queued, nil); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("want ErrNotFound, got %v", err)
 	}
 	if _, err := s.Get("nope"); !errors.Is(err, ErrNotFound) {
@@ -143,23 +143,23 @@ func TestUnitClaimTakesTheOldestAndRecoverRequeues(t *testing.T) {
 	first, _, _ := s.Ingest(image(t, "first.png", "1"))
 	second, _, _ := s.Ingest(image(t, "second.png", "2"))
 
-	got, ok, err := s.Claim()
+	got, ok, err := s.Claim(t.Context())
 	if err != nil || !ok || got.ID != first.ID || got.Status != Tracing || got.Attempts != 1 {
 		t.Fatalf("claim: %+v %v %v", got, ok, err)
 	}
-	got, ok, _ = s.Claim()
+	got, ok, _ = s.Claim(t.Context())
 	if !ok || got.ID != second.ID {
 		t.Fatalf("second claim: %+v", got)
 	}
-	if _, ok, _ := s.Claim(); ok {
+	if _, ok, _ := s.Claim(t.Context()); ok {
 		t.Fatal("queue should be empty")
 	}
 
-	n, err := s.Recover()
+	n, err := s.Recover(t.Context())
 	if err != nil || n != 2 {
 		t.Fatalf("recover: %d %v", n, err)
 	}
-	if got, ok, _ := s.Claim(); !ok || got.Attempts != 2 {
+	if got, ok, _ := s.Claim(t.Context()); !ok || got.Attempts != 2 {
 		t.Fatalf("requeued plan counts its attempts: %+v", got)
 	}
 }
@@ -189,7 +189,7 @@ func TestUnitLoadErrors(t *testing.T) {
 	if _, err := s.Get("x"); err == nil {
 		t.Fatal("get on an unreadable catalogue")
 	}
-	if _, _, err := s.Claim(); err == nil {
+	if _, _, err := s.Claim(t.Context()); err == nil {
 		t.Fatal("claim on an unreadable catalogue")
 	}
 	if err := os.WriteFile(
@@ -342,7 +342,7 @@ func TestUnitReviewAndProgress(t *testing.T) {
 	if got, _ := s.Get(e.ID); got.Progress != nil {
 		t.Fatal("progress recorded for a plan that isn't tracing")
 	}
-	_ = s.Transition(e.ID, Tracing, nil)
+	_ = s.Transition(t.Context(), e.ID, Tracing, nil)
 	if err := s.SetProgress(e.ID, Progress{Turn: 3, Submits: 1, CostUSD: 0.4}); err != nil {
 		t.Fatal(err)
 	}
@@ -352,15 +352,15 @@ func TestUnitReviewAndProgress(t *testing.T) {
 	if err := s.SetProgress("nope", Progress{}); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
 	}
-	if _, err := s.Recover(); err != nil {
+	if _, err := s.Recover(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := s.Get(e.ID); got.Progress != nil {
 		t.Fatal("a requeued plan keeps its old progress")
 	}
-	_ = s.Transition(e.ID, Tracing, nil)
+	_ = s.Transition(t.Context(), e.ID, Tracing, nil)
 	_ = s.SetProgress(e.ID, Progress{Turn: 5})
-	_ = s.Transition(e.ID, Failed, func(x *Entry) { x.Error = "boom" })
+	_ = s.Transition(t.Context(), e.ID, Failed, func(x *Entry) { x.Error = "boom" })
 	if got, _ := s.Get(e.ID); got.Progress != nil {
 		t.Fatal("a finished plan keeps its progress")
 	}
@@ -369,8 +369,8 @@ func TestUnitReviewAndProgress(t *testing.T) {
 	if err != nil || was != Failed || now.Status != Queued || now.Error != "" || now.Note != "" {
 		t.Fatalf("retry: %s %+v %v", was, now, err)
 	}
-	_ = s.Transition(e.ID, Tracing, nil)
-	_ = s.Transition(e.ID, Draft, nil)
+	_ = s.Transition(t.Context(), e.ID, Tracing, nil)
+	_ = s.Transition(t.Context(), e.ID, Draft, nil)
 	if was, now, err := s.Review(
 		e.ID,
 		Approve,
@@ -403,34 +403,34 @@ func TestUnitDrawingsAreConvertedBeforeTracing(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, e.ID, "original.dxf")); err != nil {
 		t.Fatal(err)
 	}
-	got, ok, err := s.Claim()
+	got, ok, err := s.Claim(t.Context())
 	if err != nil || !ok || got.Status != Converting {
 		t.Fatalf("an unconverted drawing is claimed for converting: %+v %v", got, err)
 	}
-	if n, _ := s.Recover(); n != 1 {
+	if n, _ := s.Recover(t.Context()); n != 1 {
 		t.Fatal("a conversion cut short is requeued")
 	}
-	if _, _, err := s.Claim(); err != nil {
+	if _, _, err := s.Claim(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	scale := &Scale{PxPerMetre: 120}
-	now, err := s.Converted(e.ID, "source.png", "drawing.svg", scale)
+	now, err := s.Converted(t.Context(), e.ID, "source.png", "drawing.svg", scale)
 	if err != nil || now.Status != Tracing || now.Source != "source.png" ||
 		now.Drawing != "drawing.svg" ||
 		!now.Scale.Exact() {
 		t.Fatalf("%+v %v", now, err)
 	}
 	// Once converted, a retry goes straight to tracing.
-	if err := s.Transition(e.ID, Failed, nil); err != nil {
+	if err := s.Transition(t.Context(), e.ID, Failed, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Transition(e.ID, Queued, nil); err != nil {
+	if err := s.Transition(t.Context(), e.ID, Queued, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got, _, _ := s.Claim(); got.Status != Tracing {
+	if got, _, _ := s.Claim(t.Context()); got.Status != Tracing {
 		t.Fatalf("%+v", got)
 	}
-	if _, err := s.Converted(e.ID, "source.png", "", nil); err == nil {
+	if _, err := s.Converted(t.Context(), e.ID, "source.png", "", nil); err == nil {
 		t.Fatal("tracing → tracing isn't a conversion")
 	}
 }
@@ -470,7 +470,7 @@ func TestUnitRetrace(t *testing.T) {
 		t.Fatalf("a queued plan is retraced anyway: %v", err)
 	}
 	for _, to := range []Status{Tracing, Draft} {
-		if err := s.Transition(e.ID, to, func(x *Entry) { x.Note = "from last time" }); err != nil {
+		if err := s.Transition(t.Context(), e.ID, to, func(x *Entry) { x.Note = "from last time" }); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -478,10 +478,10 @@ func TestUnitRetrace(t *testing.T) {
 	if err != nil || was != Draft || now.Status != Queued || now.Note != "" {
 		t.Fatalf("a draft goes back with no note: %v %+v %v", was, now, err)
 	}
-	if _, ok, _ := s.Claim(); !ok {
+	if _, ok, _ := s.Claim(t.Context()); !ok {
 		t.Fatal("claimed")
 	}
-	if err := s.Transition(e.ID, Failed, func(x *Entry) { x.Error = "no walls" }); err != nil {
+	if err := s.Transition(t.Context(), e.ID, Failed, func(x *Entry) { x.Error = "no walls" }); err != nil {
 		t.Fatal(err)
 	}
 	if _, now, err := s.Review(

@@ -319,7 +319,7 @@ func TestUnitReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, s := range []catalog.Status{catalog.Tracing, catalog.Draft} {
-		if err := store.Transition(e.ID, s, nil); err != nil {
+		if err := store.Transition(t.Context(), e.ID, s, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -393,8 +393,8 @@ func TestUnitRejectWakesTheWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	e, _, _ := f.store.Ingest(src)
-	_ = f.store.Transition(e.ID, catalog.Tracing, nil)
-	_ = f.store.Transition(e.ID, catalog.Failed, func(x *catalog.Entry) { x.Error = "boom" })
+	_ = f.store.Transition(t.Context(), e.ID, catalog.Tracing, nil)
+	_ = f.store.Transition(t.Context(), e.ID, catalog.Failed, func(x *catalog.Entry) { x.Error = "boom" })
 	w := f.post("/api/plans/"+e.ID+"/retry", "", nil)
 	if got := decode[reviewReply](
 		t,
