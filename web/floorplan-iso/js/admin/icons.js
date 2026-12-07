@@ -31,6 +31,8 @@ const PATHS = {
   history: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 3',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   signIn: 'M14 4h5v16h-5M10 8l4 4-4 4M14 12H3',
+  send: 'M21 3 10 14M21 3l-7 18-4-7-7-4 18-7z',
+  refresh: 'M20 11a8 8 0 0 0-14.7-4.3L3 9M3 4v5h5M4 13a8 8 0 0 0 14.7 4.3L21 15M21 20v-5h-5',
 };
 
 const SVG = 'http://www.w3.org/2000/svg';

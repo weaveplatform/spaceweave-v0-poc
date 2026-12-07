@@ -28,6 +28,9 @@ import {
   tokenState, USER_TONES, roleNames, MAX_EMAIL, MAX_ROLE_NAME, MAX_DESCRIPTION, MAX_TOKEN_NAME, MAX_TOKEN_DAYS,
   checkProvider, providerInput, providerState, CALLBACK_PATH, VENDORS, entraTenant, oktaParts, vendorScopes,
   MAX_PROVIDER_NAME, MAX_ISSUER, MAX_CLIENT_ID, MAX_CLIENT_SECRET, MAX_GROUP, MAX_DIRECTORY_KEY,
+  eventTypesByArea, eventTypeLabel, patternLabel, authMethodText, changes, valueText, TIME_RANGES, eventFilterProblem, eventQuery,
+  actorChoices, subscriptionState, deliveryState, lastAttempt, answerText, checkSubscription, subscriptionInput,
+  MAX_SUBSCRIPTION_URL, MAX_SUBSCRIPTION_DESCRIPTION, PREVIOUS_SECRET_HOURS, splitList,
 } from './model.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -41,7 +44,14 @@ const KIND_ICON = { site: 'site', building: 'building', floor: 'floor' };
 const state = {
   client: null,
   me: null,
-  access: { users: null, roles: null, tokens: null, settings: null, audit: null, mine: null, query: '', status: '' },
+  access: { users: null, roles: null, tokens: null, settings: null, mine: null, query: '', status: '' },
+  // The audit log keeps its filters, the pages loaded so far and which rows
+  // are open; the subscriptions pages keep which deliveries are open.
+  events: {
+    filters: { type: '', actor: '', subject: '', range: 'week', since: '', until: '' },
+    items: null, next: null, types: null, open: new Set(),
+    subscriptions: null, subscription: null, deliveries: null, openDeliveries: new Set(),
+  },
   iam: {
     policies: null, policy: null, versions: null, entities: null, permissions: null, accessed: null, guardrails: null,
     catalogue: null, simulation: null, filters: { type: '', kind: '', query: '' }, actionFilters: { service: '', level: '', query: '' },
@@ -233,10 +243,16 @@ async function loadSection() {
   else if (id === 'sso') await Promise.all([state.client.providers().then((p) => { a.providers = p.providers; }), roles()]);
   else if (id === 'sign-in') a.settings = await state.client.accessSettings();
   else if (id === 'audit') {
-    // The log names people by id; their names make it readable.
-    const [log, people] = await Promise.all([state.client.audit(200), state.client.users({ count: 200 }).catch(() => null)]);
-    a.audit = log.entries;
-    if (people) a.users = people;
+    // People and tokens fill the "who" picker; without the right to list
+    // them it still takes an actor typed in.
+    await Promise.all([
+      loadEvents(),
+      eventCatalogue(),
+      state.client.users({ count: 200 }).then((p) => { a.users = p; }).catch(() => {}),
+      state.client.applicationTokens().then((t) => { a.tokens = t.tokens; }).catch(() => {}),
+    ]);
+  } else if (id === 'webhooks') {
+    await Promise.all([state.client.eventSubscriptions().then((r) => { state.events.subscriptions = r.subscriptions; }), eventCatalogue()]);
   }
   else if (id === 'tokens') a.mine = (await api.myTokens()).tokens;
 }
@@ -271,7 +287,7 @@ async function run(change, done) {
 // ---- routing
 
 const PLACE_PAGES = new Set(['overview', 'organisation', 'plans']);
-const ACCESS_PAGES = new Set(['users', 'groups', 'api-tokens', 'policies', 'guardrails', 'simulator', 'sso', 'sign-in', 'audit', 'tokens', 'actions']);
+const ACCESS_PAGES = new Set(['users', 'groups', 'api-tokens', 'policies', 'guardrails', 'simulator', 'sso', 'sign-in', 'audit', 'webhooks', 'tokens', 'actions']);
 
 function readRoute() {
   const { id, tab } = parseRoute(location.hash);
@@ -314,7 +330,7 @@ window.addEventListener('hashchange', async () => {
 const ACCESS_VIEWS = {
   users: () => usersPage(), groups: () => groupsPage(), 'api-tokens': () => appTokensPage(),
   policies: () => policiesPage(), guardrails: () => guardrailsPage(), simulator: () => simulatorPage(), actions: () => actionsPage(),
-  sso: () => ssoPage(), 'sign-in': () => signInPage(), audit: () => auditPage(), tokens: () => myTokensPage(),
+  sso: () => ssoPage(), 'sign-in': () => signInPage(), audit: () => auditPage(), webhooks: () => webhooksPage(), tokens: () => myTokensPage(),
 };
 
 function render() {
@@ -399,6 +415,7 @@ function renderNav() {
     allowed.has('sso') && item('sso', 'Single sign-on', 'signIn'),
     allowed.has('sign-in') && item('sign-in', 'Sign-in settings', 'lock'),
     allowed.has('audit') && item('audit', 'Audit log', 'history'),
+    allowed.has('webhooks') && item('webhooks', 'Event subscriptions', 'send'),
     h('p', { class: 'adm-nav-label', text: 'Settings' }),
     allowed.has('organisation') && item('organisation', 'Organisation', 'organisation'),
     allowed.has('tokens') && item('tokens', 'Your tokens', 'key'),
@@ -1624,17 +1641,373 @@ function signInPage() {
 
 // Audit log
 
+/** eventCatalogue reads the event types once: they change only with a new release. */
+async function eventCatalogue() {
+  if (state.events.types) return;
+  try {
+    state.events.types = (await state.client.eventTypes()).eventTypes;
+  } catch {
+    // Without the catalogue the pickers offer areas and typed-in types only.
+  }
+}
+
+/** loadEvents reads the first page for the filters, or with more the page after those shown. */
+async function loadEvents(more = false) {
+  const ev = state.events;
+  const page = await state.client.events(eventQuery(ev.filters, { cursor: more ? ev.next : undefined }));
+  ev.items = more ? [...(ev.items ?? []), ...page.events] : page.events;
+  ev.next = page.next ?? null;
+}
+
+async function showEvents(more = false) {
+  try {
+    await loadEvents(more);
+  } catch (err) {
+    const { message, signedOut } = explain(err);
+    if (!signedOut) toast(message, true);
+  }
+  render();
+}
+
+/** filterEvents narrows the log to one value, such as one person's events, from an open row. */
+function filterEvents(change) {
+  Object.assign(state.events.filters, change);
+  state.events.open.clear();
+  showEvents();
+}
+
+const secondsWhen = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }) : '');
+const option = (value, text, chosen, title) => h('option', { value, text, title, selected: chosen === value ? true : null });
+
+function eventTypeOptions(chosen) {
+  const groups = eventTypesByArea(state.events.types);
+  const known = new Set(['', ...groups.flatMap((g) => [g.prefix, ...g.types.map((t) => t.type)])]);
+  return [option('', 'Any event', chosen),
+    known.has(chosen) ? null : option(chosen, eventTypeLabel(chosen), chosen),
+    groups.map((g) => h('optgroup', { label: g.label }, option(g.prefix, `Anything in ${g.label}`, chosen),
+      g.types.map((t) => option(t.type, eventTypeLabel(t.type), chosen, t.description))))];
+}
+
+function actorOptions(chosen) {
+  const a = state.access;
+  const choices = actorChoices({ users: a.users?.users ?? [], tokens: a.tokens ?? [] });
+  const groups = [...new Set(choices.map((c) => c.group))];
+  return [option('', 'Anyone', chosen),
+    chosen && !choices.some((c) => c.ref === chosen) ? option(chosen, chosen, chosen) : null,
+    groups.map((g) => h('optgroup', { label: g }, choices.filter((c) => c.group === g).map((c) => option(c.ref, c.label, chosen))))];
+}
+
+function eventFilters() {
+  const ev = state.events;
+  const f = ev.filters;
+  const custom = h('div', { class: 'adm-row', hidden: f.range !== 'custom' || null },
+    field('From', input('since', f.since, { type: 'datetime-local' }), { optional: true }),
+    field('Until', input('until', f.until, { type: 'datetime-local' }), { optional: true }));
+  const places = [...state.index.values()].filter((n) => n.record.srn);
+  const problems = h('ul', { class: 'adm-problems', role: 'alert' });
+  const form = h('form', { class: 'adm-card', novalidate: true },
+    h('div', { class: 'adm-card-body adm-form' },
+      h('div', { class: 'adm-event-filters' },
+        field('What happened', h('select', { name: 'type', class: 'adm-select' }, eventTypeOptions(f.type))),
+        field('Who', h('select', { name: 'actor', class: 'adm-select' }, actorOptions(f.actor))),
+        field('Which resource', input('subject', f.subject, { list: 'event-subjects', placeholder: 'A resource name, or the start of one', spellcheck: 'false' })),
+        field('When', h('select', {
+          name: 'range', class: 'adm-select', onchange: (e) => { custom.hidden = e.target.value !== 'custom'; },
+        }, TIME_RANGES.map((r) => option(r.id, r.label, f.range))))),
+      h('datalist', { id: 'event-subjects' }, places.map((n) => h('option', { value: n.record.srn, label: n.record.name }))),
+      custom, problems),
+    h('footer', { class: 'adm-card-foot' },
+      btn('Clear', { onclick: () => filterEvents({ type: '', actor: '', subject: '', range: 'week', since: '', until: '' }) }),
+      btn('Show events', { kind: 'primary', type: 'submit', icon: 'search' })));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(form));
+    const problem = eventFilterProblem(v);
+    problems.replaceChildren(...(problem ? [h('li', { text: capitalised(problem) })] : []));
+    if (problem) return;
+    filterEvents({ type: v.type, actor: v.actor, subject: v.subject.trim(), range: v.range, since: v.since ?? '', until: v.until ?? '' });
+  });
+  return form;
+}
+
+function eventRow(item) {
+  const ev = state.events;
+  const e = item.event;
+  const changed = changes(e.data);
+  const facts = [
+    ['What', [h('code', { class: 'adm-mono', text: e.type })]],
+    ['Who', [item.actorName, ' ', h('code', { class: 'adm-mono', text: e.actor }), ' ',
+      ev.filters.actor === e.actor ? null : btn('Only theirs', { small: true, onclick: () => filterEvents({ actor: e.actor }) })]],
+    e.subject ? ['To', [item.subjectName ? `${item.subjectName} ` : null, h('code', { class: 'adm-mono', text: e.subject }), ' ',
+      ev.filters.subject === e.subject ? null : btn('Only this', { small: true, onclick: () => filterEvents({ subject: e.subject }) })]] : null,
+    ['When', [secondsWhen(e.time)]],
+    ['Signed in with', [authMethodText(e.authmethod)]],
+    e.requestid ? ['Request', [h('code', { class: 'adm-mono', text: e.requestid })]] : null,
+    e.sourceip ? ['From', [h('code', { class: 'adm-mono', text: e.sourceip })]] : null,
+  ].filter(Boolean);
+  return h('details', {
+    class: 'adm-event', open: ev.open.has(e.id) ? true : null,
+    ontoggle: (x) => { if (x.target.open) ev.open.add(e.id); else ev.open.delete(e.id); },
+  },
+  h('summary', {},
+    icon('chevronRight', { size: 14 }),
+    h('span', { class: 'adm-event-what' }, h('span', { text: item.summary }),
+      item.outcome === 'refused' ? badge('Refused', 'bad') : null),
+    h('span', { class: 'adm-event-who', text: item.actorName }),
+    h('time', { datetime: e.time, title: secondsWhen(e.time), text: when(e.time) })),
+  h('div', { class: 'adm-event-body' },
+    changed.length ? table(['Changed', 'Before', 'After'], changed.map((c) => h('tr', {},
+      h('td', { text: c.label }), h('td', { class: 'adm-was', text: valueText(c.before) }), h('td', { text: valueText(c.after) })))) : null,
+    h('dl', { class: 'adm-provider-meta' }, facts.map(([k, v]) => [h('dt', { text: k }), h('dd', {}, v)])),
+    h('details', { class: 'adm-cedar' }, h('summary', { text: 'The whole event' }), h('pre', { class: 'adm-json', text: JSON.stringify(e, null, 2) }))));
+}
+
 function auditPage() {
-  const entries = state.access.audit ?? [];
-  const names = new Map((state.access.users?.users ?? []).map((u) => [`user:${u.id}`, u.name]));
-  const who = (ref) => names.get(ref) ?? ref ?? '';
+  const ev = state.events;
+  const items = ev.items ?? [];
+  const f = ev.filters;
+  const filtered = Boolean(f.type || f.actor || f.subject);
+  const more = ev.next ? btn('Load more', {
+    onclick: async (e) => {
+      e.currentTarget.disabled = true;
+      await showEvents(true);
+    },
+  }) : null;
   return {
     title: 'Audit log',
-    body: [card({ title: 'Recent changes to access' }, entries.length
-      ? table(['When', 'Who', 'What', 'To'], entries.map((e) => h('tr', {},
-        h('td', { text: when(e.at) }), h('td', { text: who(e.actor) }), h('td', {}, h('code', { text: e.action })),
-        h('td', { text: [who(e.target), e.detail].filter(Boolean).join(' · ') }))))
-      : empty({ icon: 'history', title: 'Nothing yet', text: 'Sign-ins, invitations, role changes and tokens are recorded here.', bare: true }))],
+    body: [h('p', { class: 'adm-muted adm-lead', text: 'Everything that changed in Spaceweave and every request it refused, newest first: who did it, how they signed in, and what changed. Open a row for the before and after.' }),
+      eventFilters(),
+      card({ title: items.length ? `${plural(items.length, 'event')}${ev.next ? ' so far' : ''}` : 'Events' }, items.length
+        ? h('div', { class: 'adm-events' }, items.map(eventRow))
+        : empty({
+          icon: 'history', bare: true,
+          title: filtered || f.range !== 'all' ? 'Nothing matches' : 'Nothing yet',
+          text: filtered || f.range !== 'all' ? 'Widen the time range or clear the filters.' : 'Sign-ins, changes to places, floor plans and access, and refused requests are recorded here.',
+        }),
+      more ? h('div', { class: 'adm-load-more' }, more) : null)],
+  };
+}
+
+// Event subscriptions: events sent to a URL as they happen
+
+async function loadSubscription(id) {
+  const ev = state.events;
+  const [s, d] = await Promise.all([
+    state.client.eventSubscription(id),
+    // Seeing a subscription doesn't need the right to see its deliveries.
+    state.client.eventDeliveries(id).catch(() => null),
+    eventCatalogue(),
+  ]);
+  ev.subscription = s;
+  ev.deliveries = d?.deliveries ?? null;
+}
+
+const subscriptionName = (s) => s.description || s.url;
+const patternChips = (patterns) => chips((patterns ?? []).map(patternLabel));
+
+/** eventTypePicker ticks the events a subscription sends, by area; choosing a whole area or everything covers the rest. */
+function eventTypePicker(chosen = []) {
+  const groups = eventTypesByArea(state.events.types);
+  const on = new Set(chosen);
+  const known = new Set(['*', ...groups.flatMap((g) => [g.pattern, ...g.types.map((t) => t.type)])]);
+  const box = (value, label, hint, area, whole = false) => h('label', { class: 'adm-check' },
+    h('input', { type: 'checkbox', name: 'eventTypes', value, checked: on.has(value) ? true : null, 'data-area': area, 'data-whole': whole ? '' : null }),
+    h('span', {}, h('strong', { text: label, style: 'font-weight:500' }), hint ? h('small', { text: hint }) : null));
+  const el = h('fieldset', { class: 'adm-checks adm-event-types' }, h('legend', { text: 'Events to send' }),
+    box('*', 'Every event', 'Including kinds Spaceweave adds later.', '', true),
+    groups.map((g) => h('details', { class: 'adm-event-area', open: g.types.some((t) => on.has(t.type)) || on.has(g.pattern) ? true : null },
+      h('summary', {}, g.label, h('small', { class: 'adm-muted', text: ` · ${plural(g.types.length, 'kind')}` })),
+      box(g.pattern, `Everything in ${g.label}`, 'Including kinds added later.', g.area, true),
+      h('div', { class: 'adm-event-area-types' }, g.types.map((t) => box(t.type, eventTypeLabel(t.type), t.description, g.area))))),
+    [...on].filter((p) => !known.has(p)).map((p) => box(p, patternLabel(p), p, '')));
+  // A covered box is shown ticked-or-not but disabled, so the form doesn't
+  // send it; the server would accept the overlap, but the list would read wrong.
+  const sync = () => {
+    const all = el.querySelector('input[value="*"]').checked;
+    const areas = new Set([...el.querySelectorAll('input[data-whole]:checked')].map((i) => i.dataset.area).filter(Boolean));
+    for (const i of el.querySelectorAll('input[name=eventTypes]')) {
+      if (i.value === '*') continue;
+      i.disabled = all || (!i.hasAttribute('data-whole') && areas.has(i.dataset.area));
+    }
+  };
+  el.addEventListener('change', sync);
+  sync();
+  return el;
+}
+
+/** subscriptionDialog creates a subscription, then shows its secret once, or edits one. */
+function subscriptionDialog(s) {
+  const noCatalogue = !(state.events.types ?? []).length;
+  dialog({
+    title: s ? `Edit ${subscriptionName(s)}` : 'Add event subscription', submit: s ? 'Save' : 'Add subscription',
+    body: [s ? null : h('p', { text: 'Spaceweave sends each matching event to this URL as a signed POST request, and retries for up to three days until it is accepted.' }),
+      field('URL', input('url', s?.url ?? '', { type: 'url', required: true, maxlength: MAX_SUBSCRIPTION_URL, placeholder: 'https://example.com/spaceweave-events', spellcheck: 'false' }),
+        { hint: 'It must use https, unless it is on this machine.' }),
+      field('Description', input('description', s?.description ?? '', { maxlength: MAX_SUBSCRIPTION_DESCRIPTION, placeholder: 'Ticketing system' }), { optional: true }),
+      eventTypePicker(s?.eventTypes ?? []),
+      noCatalogue ? field('Other event types', input('extraTypes', '', { placeholder: 'spaceweave.floorplans.*', spellcheck: 'false' }),
+        { optional: true, hint: 'Exact event types or whole areas, separated by commas.' }) : null,
+      checkbox('enabled', s ? s.enabled : true, 'Send events', 'Turned off, nothing is sent to it until it is turned on again.')],
+    onSubmit: async (v, form) => {
+      const eventTypes = [...new FormData(form).getAll('eventTypes'), ...splitList(v.extraTypes)];
+      const found = checkSubscription({ ...v, eventTypes });
+      if (found.length) return found;
+      const body = subscriptionInput(v, eventTypes);
+      if (s) {
+        return (await run(() => state.client.updateEventSubscription(s.id, s.version, body), `${subscriptionName(body)} is saved.`)) ? [] : false;
+      }
+      const made = await run(() => state.client.createEventSubscription(body), (r) => `${subscriptionName(r.subscription)} is added.`);
+      if (!made) return false;
+      go(`webhook/${made.subscription.id}`);
+      setTimeout(() => secretDialog({
+        title: 'Its signing secret', label: 'Signing secret', secret: made.secret,
+        lead: 'Every delivery is signed with this secret, so your receiver can check that it came from Spaceweave and wasn\'t changed on the way. Store it with the receiver now: you won\'t see it again.',
+      }));
+      return [];
+    },
+  });
+}
+
+function rotateDialog(s) {
+  dialog({
+    title: 'Make a new signing secret?', submit: 'Make new secret',
+    body: [h('p', { text: `The new secret is shown once. For the next ${PREVIOUS_SECRET_HOURS} hours every delivery is signed with the old secret as well as the new one, so the receiver can switch over without turning any away. After that only the new one signs.` })],
+    onSubmit: async () => {
+      const r = await run(() => state.client.rotateEventSubscriptionSecret(s.id), '');
+      if (!r) return false;
+      const until = r.subscription.previousSecretExpiresAt;
+      setTimeout(() => secretDialog({
+        title: 'The new signing secret', label: 'Signing secret', secret: r.secret,
+        lead: 'Give the receiver this secret. You won\'t see it again.',
+        extra: [h('p', { class: 'adm-muted', text: `The old secret keeps signing deliveries too${until ? ` until ${when(until)}` : ` for ${PREVIOUS_SECRET_HOURS} hours`}.` })],
+      }));
+      return [];
+    },
+  });
+}
+
+const turnOn = (s) => run(() => state.client.updateEventSubscription(s.id, s.version, subscriptionInput({ ...s, enabled: true }, s.eventTypes)),
+  `${subscriptionName(s)} is on. Deliveries start again.`);
+const turnOff = (s) => run(() => state.client.updateEventSubscription(s.id, s.version, subscriptionInput({ ...s, enabled: false }, s.eventTypes)),
+  `${subscriptionName(s)} is off.`);
+
+function deleteSubscription(s) {
+  confirmDialog(subscriptionName(s), 'subscription', () => run(async () => {
+    await state.client.deleteEventSubscription(s.id);
+    // Off its page first: the refresh that follows would ask for it.
+    history.replaceState(null, '', '#webhooks');
+  }, `${subscriptionName(s)} is deleted.`), null, 'Nothing more is sent to its URL, and its deliveries are forgotten. This can\'t be undone.');
+}
+
+const sendTest = (s) => run(() => state.client.testEventSubscription(s.id), 'A test event is on its way. It shows under Deliveries.');
+
+function subscriptionActions(s) {
+  return moreMenu([
+    { label: 'Edit', icon: 'pencil', onclick: () => subscriptionDialog(s) },
+    { label: 'Send test event', icon: 'send', onclick: () => sendTest(s) },
+    s.enabled ? { label: 'Turn off', icon: 'close', onclick: () => turnOff(s) } : { label: 'Turn on', icon: 'check', onclick: () => turnOn(s) },
+    { label: 'Make new signing secret', icon: 'key', onclick: () => rotateDialog(s) },
+    { label: 'Delete', icon: 'trash', danger: true, onclick: () => deleteSubscription(s) },
+  ]);
+}
+
+function stateCell(s) {
+  const st = subscriptionState(s);
+  return h('div', {}, badge(st.label, st.tone),
+    s.disabledReason === 'failing' ? h('span', { class: 'sub', text: 'Turned off because deliveries kept failing' }) : null);
+}
+
+function webhooksPage() {
+  const list = state.events.subscriptions ?? [];
+  const add = () => subscriptionDialog();
+  return {
+    title: 'Event subscriptions', actions: list.length ? [btn('Add subscription', { kind: 'primary', icon: 'plus', onclick: add })] : [],
+    body: [h('p', { class: 'adm-muted adm-lead', text: 'Send events to your own systems as they happen: a ticketing tool, a chat channel, a data warehouse. Each event goes to the URL as a signed request and is retried for up to three days until it is accepted. A subscription whose deliveries fail for three days is turned off.' }),
+      card({}, list.length
+        ? table(['Sends to', 'Events', 'Status', ''], list.map((s) => row(`webhook/${s.id}`, [
+          named('send', s.description || s.url, s.description ? s.url : null, detailHref('webhook', s.id)),
+          patternChips(s.eventTypes), stateCell(s), h('div', { class: 'row-actions' }, subscriptionActions(s))])))
+        : empty({
+          icon: 'send', title: 'No event subscriptions', bare: true,
+          text: 'Add one to have Spaceweave tell another system when something changes, such as a floor plan being approved.',
+          actions: [btn('Add subscription', { kind: 'primary', icon: 'plus', onclick: add })],
+        }))],
+  };
+}
+
+function deliveriesCard(s) {
+  const ev = state.events;
+  const list = ev.deliveries;
+  const reload = async () => {
+    try {
+      ev.deliveries = (await state.client.eventDeliveries(s.id)).deliveries;
+    } catch (err) {
+      toast(explain(err).message, true);
+    }
+    render();
+  };
+  const rows = (list ?? []).flatMap((d) => {
+    const st = deliveryState(d.status);
+    const last = lastAttempt(d);
+    const open = ev.openDeliveries.has(d.id);
+    const toggle = h('button', {
+      type: 'button', class: 'adm-icon-btn', 'aria-expanded': String(open), 'aria-label': open ? 'Hide attempts' : 'Show attempts',
+      onclick: () => { if (open) ev.openDeliveries.delete(d.id); else ev.openDeliveries.add(d.id); render(); },
+    }, icon(open ? 'chevronDown' : 'chevronRight', { size: 14 }));
+    return [h('tr', {},
+      h('td', {}, toggle),
+      h('td', {}, h('span', { text: eventTypeLabel(d.eventType) }), h('span', { class: 'sub adm-mono', text: d.eventType })),
+      h('td', {}, badge(st.label, st.tone), d.nextAttemptAt ? h('span', { class: 'sub', text: `Next try ${when(d.nextAttemptAt)}` }) : null),
+      h('td', {}, num(d.attempts)),
+      h('td', { text: answerText(last) }),
+      h('td', { text: last ? `${last.latencyMs} ms` : '—' }),
+      h('td', { text: when(d.createdAt) }),
+      h('td', {}, h('div', { class: 'row-actions' }, btn('Redeliver', {
+        small: true, icon: 'refresh',
+        onclick: () => run(() => state.client.redeliverEvent(s.id, d.id), 'Sending it again now.'),
+      })))),
+    open ? h('tr', { class: 'adm-attempts' }, h('td', { colspan: '8' }, d.attemptLog.length
+      ? table(['Attempt', 'Answer', 'Time taken', 'Problem'], d.attemptLog.map((a, i) => h('tr', {},
+        h('td', { text: `${i + 1}. ${secondsWhen(a.at)}` }), h('td', { text: answerText(a) }), h('td', { text: `${a.latencyMs} ms` }),
+        h('td', { class: 'adm-muted', text: a.error ?? '' }))))
+      : h('p', { class: 'adm-muted', style: 'margin:0', text: 'Not tried yet.' }))) : null];
+  }).filter(Boolean);
+  return card({ title: 'Deliveries', icon: 'history', actions: [btn('Refresh', { small: true, icon: 'refresh', onclick: reload })] },
+    list === null ? h('p', { class: 'adm-muted', style: 'margin:0', text: 'You don\'t have permission to see its deliveries.' })
+      : list.length ? table(['', 'Event', 'Status', 'Attempts', 'Last answer', 'Time taken', 'When', ''], rows)
+        : empty({ icon: 'send', title: 'Nothing sent yet', text: 'Send a test event to check the receiver.', bare: true, actions: [btn('Send test event', { icon: 'send', onclick: () => sendTest(s) })] }));
+}
+
+function subscriptionPage() {
+  const s = state.events.subscription;
+  const st = subscriptionState(s);
+  const rotated = s.previousSecretExpiresAt && Date.parse(s.previousSecretExpiresAt) > Date.now();
+  const note = s.disabledReason === 'failing'
+    ? card({ cls: 'danger', title: 'Turned off because deliveries kept failing', icon: 'info' },
+      h('p', { class: 'adm-muted', style: 'margin:0', text: `Every delivery failed for three days${s.failingSince ? `, from ${when(s.failingSince)}` : ''}, so Spaceweave stopped sending. Fix the receiver, send a test event to check it, then turn the subscription on again.` }),
+      h('div', {}, btn('Turn on', { kind: 'primary', icon: 'check', onclick: () => turnOn(s) })))
+    : s.enabled && s.failingSince
+      ? card({ title: 'Deliveries are failing', icon: 'info' },
+        h('p', { class: 'adm-muted', style: 'margin:0', text: `Deliveries have failed since ${when(s.failingSince)}. If none succeeds within three days of that, Spaceweave turns the subscription off.` }))
+      : null;
+  return {
+    title: subscriptionName(s), srn: s.srn, crumbs: [['Event subscriptions', '#webhooks']],
+    actions: [btn('Send test event', { icon: 'send', onclick: () => sendTest(s) }), btn('Edit', { icon: 'pencil', onclick: () => subscriptionDialog(s) }),
+      moreMenu([
+        s.enabled ? { label: 'Turn off', icon: 'close', onclick: () => turnOff(s) } : { label: 'Turn on', icon: 'check', onclick: () => turnOn(s) },
+        { label: 'Make new signing secret', icon: 'key', onclick: () => rotateDialog(s) },
+        { label: 'Delete', icon: 'trash', danger: true, onclick: () => deleteSubscription(s) },
+      ])],
+    body: [note,
+      card({ title: 'Subscription', icon: 'send' }, h('dl', { class: 'adm-provider-meta' },
+        h('dt', { text: 'URL' }), h('dd', {}, h('code', { class: 'adm-mono', text: s.url })),
+        h('dt', { text: 'Status' }), h('dd', {}, badge(st.label, st.tone)),
+        h('dt', { text: 'Events' }), h('dd', {}, patternChips(s.eventTypes)),
+        h('dt', { text: 'Signing secret' }), h('dd', {}, s.secretHint ? h('code', { class: 'adm-mono', text: `…${s.secretHint}` }) : 'Set',
+          rotated ? h('span', { class: 'adm-muted', text: ` · the previous one signs too until ${when(s.previousSecretExpiresAt)}` }) : null),
+        h('dt', { text: 'Added' }), h('dd', { text: when(s.createdAt) }),
+        h('dt', { text: 'Changed' }), h('dd', { text: when(s.updatedAt) }))),
+      deliveriesCard(s)].filter(Boolean),
   };
 }
 
@@ -1649,6 +2022,10 @@ const srnCode = (srn) => h('code', { class: 'adm-mono', text: srn });
 async function loadDetail({ kind, id }) {
   const { client } = state;
   const iam = state.iam;
+  if (kind === 'webhook') {
+    await loadSubscription(id);
+    return;
+  }
   if (kind === 'policy') {
     const [p, v, e] = await Promise.all([client.policy(id), client.policyVersions(id), client.policyEntities(id)]);
     iam.policy = p;
@@ -1669,6 +2046,7 @@ async function loadDetail({ kind, id }) {
 
 function detailPage(detail) {
   if (detail.kind === 'policy') return policyPage();
+  if (detail.kind === 'webhook') return subscriptionPage();
   if (detail.kind === 'group') return groupPage(detail.id);
   if (detail.kind === 'user') return userPage(detail.id);
   return principalPage(detail);

@@ -224,15 +224,17 @@ import {
 
 const ADMIN = { actions: ['places:ListSites', 'places:UpdateOrganisation', 'identity:ListUsers', 'identity:ListGroups',
   'identity:ListApplicationTokens', 'identity:ListPolicies', 'identity:ListGuardrails', 'identity:SimulatePrincipalPolicy',
-  'identity:ListIdentityProviders', 'identity:GetAccessSettings', 'identity:GetAuditLog', 'identity:ListPersonalTokens'] };
+  'identity:ListIdentityProviders', 'identity:GetAccessSettings', 'events:ListEvents', 'events:ListSubscriptions', 'identity:ListPersonalTokens'] };
 
 test('sections follow the actions some policy allows', () => {
   assert.equal(may(ADMIN, 'identity:ListUsers'), true);
   assert.equal(may(null, 'identity:ListUsers'), false);
   assert.equal(can({ capabilities: ['plans.view'] }, 'plans.view'), true);
   assert.deepEqual(sectionsFor(ADMIN), ['overview', 'places', 'plans', 'organisation', 'users', 'groups', 'api-tokens', 'policies',
-    'guardrails', 'simulator', 'sso', 'sign-in', 'audit', 'tokens', 'actions']);
+    'guardrails', 'simulator', 'sso', 'sign-in', 'audit', 'webhooks', 'tokens', 'actions']);
   assert.deepEqual(sectionsFor({ actions: ['identity:ListPolicies'] }), ['policies', 'actions']);
+  assert.deepEqual(sectionsFor({ actions: ['events:ListEvents'] }), ['audit', 'actions']);
+  assert.equal(homeFor({ actions: ['events:ListSubscriptions'] }), 'webhooks');
   assert.deepEqual(sectionsFor(null), []);
   assert.equal(homeFor(ADMIN), 'overview');
   assert.equal(homeFor({ actions: ['identity:ListUsers'] }), 'users');
@@ -243,6 +245,7 @@ test('sections follow the actions some policy allows', () => {
 test('detail pages are addressed by kind and id', () => {
   assert.deepEqual(detailOf('user/usr_1'), { kind: 'user', id: 'usr_1' });
   assert.deepEqual(detailOf('policy/A.b'), { kind: 'policy', id: 'A.b' });
+  assert.deepEqual(detailOf('webhook/sub_1'), { kind: 'webhook', id: 'sub_1' });
   assert.equal(detailOf('users'), null);
   assert.equal(detailOf('group/'), null);
   assert.equal(detailOf('site/x'), null);
@@ -398,7 +401,7 @@ test('the admin client reaches the access routes and reports a 401', async () =>
   let signedOut = 0;
   const fetch = async (url, init) => {
     sent.push(`${init.method} ${url}${init.body ? ` ${init.body}` : ''}`);
-    if (url.includes('audit')) return new Response('{"title":"Unauthorized"}', { status: 401 });
+    if (url.includes('/events?')) return new Response('{"title":"Unauthorized"}', { status: 401 });
     return init.method === 'DELETE' ? new Response(null, { status: 204 }) : new Response('{}', { status: 200 });
   };
   const c = createAdminClient(fetch, { onSignedOut: () => { signedOut += 1; } });
@@ -419,7 +422,7 @@ test('the admin client reaches the access routes and reports a 401', async () =>
   await c.revokeApplicationToken('t1');
   await c.accessSettings();
   await c.updateAccessSettings(4, { anonymousViewing: true, sessionIdleMinutes: 60, sessionMaxHours: 24 });
-  await assert.rejects(c.audit(), (err) => err.status === 401);
+  await assert.rejects(c.events({ limit: 100 }), (err) => err.status === 401);
   assert.equal(signedOut, 1);
   assert.deepEqual(sent, [
     'GET /operator/v1/users?q=ada&count=50',
@@ -439,7 +442,7 @@ test('the admin client reaches the access routes and reports a 401', async () =>
     'DELETE /operator/v1/application-tokens/t1',
     'GET /operator/v1/access-settings',
     'PUT /operator/v1/access-settings?basedOn=4 {"anonymousViewing":true,"sessionIdleMinutes":60,"sessionMaxHours":24}',
-    'GET /operator/v1/audit?limit=100',
+    'GET /operator/v1/events?limit=100',
   ]);
 });
 
@@ -550,4 +553,162 @@ test('each identity provider has its own form', () => {
   assert.deepEqual(okta.scopes, ['openid', 'profile', 'email', 'groups']);
   assert.equal('googleGroups' in okta, false);
   assert.equal(providerInput({ ...base, vendor: 'ping', issuer: 'https://x.io' }).vendor, 'oidc');
+});
+
+import {
+  EVENT_AREAS, eventTypeLabel, eventTypesByArea, patternLabel, normalisePatterns, authMethodText, fieldLabel, valueText, changes,
+  TIME_RANGES, eventFilterProblem, eventQuery, actorChoices, subscriptionState, deliveryState, lastAttempt, answerText,
+  subscriptionUrlProblem, checkSubscription, subscriptionInput, EVENTS_PAGE, MAX_SUBSCRIPTION_TYPES,
+} from '../js/admin/model.js';
+
+const CATALOGUE = [
+  { type: 'spaceweave.places.site.created.v1', area: 'places', version: 1, description: 'A site was created.' },
+  { type: 'spaceweave.identity.user.invited.v1', area: 'identity', version: 1, description: 'Someone was invited.' },
+  { type: 'spaceweave.identity.group.member_removed.v1', area: 'identity', version: 1, description: 'Someone left a group.' },
+  { type: 'spaceweave.events.subscription.created.v1', area: 'events', version: 1, description: 'A subscription was added.' },
+  { type: 'spaceweave.weather.rain.started.v2', area: 'weather', version: 2, description: 'An area the page does not know.' },
+];
+
+test('event types read as words and group by area', () => {
+  assert.equal(eventTypeLabel('spaceweave.identity.group.member_removed.v1'), 'Group member removed');
+  assert.equal(eventTypeLabel('spaceweave.floorplans.plan.approved'), 'Plan approved');
+  assert.equal(eventTypeLabel('something.else'), 'something.else');
+  const groups = eventTypesByArea(CATALOGUE);
+  assert.deepEqual(groups.map((g) => g.area), ['identity', 'places', 'events', 'weather']);
+  assert.deepEqual(groups.map((g) => g.label), [EVENT_AREAS.identity, 'Places', 'Event subscriptions', 'Weather']);
+  assert.deepEqual(groups[0].types.map((t) => t.type), ['spaceweave.identity.group.member_removed.v1', 'spaceweave.identity.user.invited.v1']);
+  assert.equal(groups[0].pattern, 'spaceweave.identity.*');
+  assert.equal(groups[0].prefix, 'spaceweave.identity.');
+  assert.deepEqual(eventTypesByArea(undefined), []);
+});
+
+test('subscription patterns read as words and drop what a wider one covers', () => {
+  assert.equal(patternLabel('*'), 'Every event');
+  assert.equal(patternLabel('spaceweave.floorplans.*'), 'Everything in Floor plans');
+  assert.equal(patternLabel('spaceweave.places.site.created.v1'), 'Site created');
+  assert.deepEqual(normalisePatterns(['spaceweave.identity.user.invited.v1', '*']), ['*']);
+  assert.deepEqual(normalisePatterns([' spaceweave.identity.* ', 'spaceweave.identity.user.invited.v1', 'spaceweave.places.site.created.v1', 'spaceweave.identity.*', '']),
+    ['spaceweave.identity.*', 'spaceweave.places.site.created.v1']);
+  assert.deepEqual(normalisePatterns(undefined), []);
+});
+
+test("an event's changes, sign-in method and values read as words", () => {
+  assert.deepEqual(changes({ name: 'Tower B', floors: 3, previous: { name: 'Tower A', address: '1 High St' } }), [
+    { key: 'name', label: 'Name', before: 'Tower A', after: 'Tower B' },
+    { key: 'address', label: 'Address', before: '1 High St', after: undefined },
+  ]);
+  assert.deepEqual(changes({ name: 'x' }), []);
+  assert.deepEqual(changes({ previous: ['x'] }), []);
+  assert.deepEqual(changes(undefined), []);
+  assert.equal(fieldLabel('sessionIdleMinutes'), 'Session idle minutes');
+  assert.equal(fieldLabel('default_roles'), 'Default roles');
+  assert.equal(valueText(undefined), '—');
+  assert.equal(valueText(''), '—');
+  assert.equal(valueText(true), 'Yes');
+  assert.equal(valueText(['a', 'b']), 'a, b');
+  assert.equal(valueText([]), '—');
+  assert.equal(valueText({ a: 1 }), '{"a":1}');
+  assert.equal(valueText(5), '5');
+  assert.equal(authMethodText('personal-token'), 'Personal token');
+  assert.equal(authMethodText('sso'), 'Single sign-on');
+  assert.equal(authMethodText('magic-link'), 'Magic link');
+  assert.equal(authMethodText(undefined), 'Not recorded');
+});
+
+test("the audit log's filters become the events query", () => {
+  const now = Date.parse('2026-12-07T12:00:00Z');
+  assert.deepEqual(eventQuery({}, { now }), { limit: EVENTS_PAGE });
+  assert.deepEqual(eventQuery({ type: 'spaceweave.identity.', actor: ' user/u1 ', subject: 'srn:spaceweave:places::site/hq', range: 'hour' }, { now, cursor: 'c2' }), {
+    limit: EVENTS_PAGE, type: 'spaceweave.identity.', actor: 'user/u1', subject: 'srn:spaceweave:places::site/hq', since: '2026-12-07T11:00:00.000Z', cursor: 'c2',
+  });
+  assert.equal(eventQuery({ range: 'week' }, { now }).since, '2026-11-30T12:00:00.000Z');
+  assert.equal(eventQuery({ range: 'day' }, { now }).since, '2026-12-06T12:00:00.000Z');
+  const custom = eventQuery({ range: 'custom', since: '2026-12-01T09:00Z', until: 'not a date' }, { now, limit: 10 });
+  assert.deepEqual(custom, { limit: 10, since: '2026-12-01T09:00:00.000Z' });
+  assert.deepEqual(TIME_RANGES.map((r) => r.id), ['hour', 'day', 'week', 'all', 'custom']);
+  assert.equal(eventFilterProblem({ range: 'week', since: 'x' }), '');
+  assert.equal(eventFilterProblem({ range: 'custom', since: '', until: '' }), '');
+  assert.match(eventFilterProblem({ range: 'custom', since: 'x' }), /start/);
+  assert.match(eventFilterProblem({ range: 'custom', until: 'x' }), /end/);
+  assert.match(eventFilterProblem({ range: 'custom', since: '2026-12-02T00:00Z', until: '2026-12-01T00:00Z' }), /after its start/);
+  assert.deepEqual(actorChoices({ users: [{ id: 'u1', name: 'Ada', email: 'ada@x.io' }, { id: 'u2', name: 'Bo' }], tokens: [{ id: 't1', name: 'Import' }] }), [
+    { ref: 'user/u1', label: 'Ada (ada@x.io)', group: 'People' },
+    { ref: 'user/u2', label: 'Bo', group: 'People' },
+    { ref: 'token/t1', label: 'Import', group: 'Application tokens' },
+    { ref: 'system', label: 'Spaceweave itself', group: 'Other' },
+  ]);
+  assert.equal(actorChoices().length, 1);
+});
+
+test('subscriptions and deliveries say how they are doing', () => {
+  assert.deepEqual(subscriptionState({ enabled: true }), { label: 'On', tone: 'ok' });
+  assert.deepEqual(subscriptionState({ enabled: true, failingSince: '2026-12-01T00:00:00Z' }), { label: 'Failing', tone: 'warn' });
+  assert.deepEqual(subscriptionState({ enabled: false }), { label: 'Off', tone: 'hollow' });
+  assert.deepEqual(subscriptionState({ enabled: false, disabledReason: 'failing' }), { label: 'Turned off: failing', tone: 'bad' });
+  assert.deepEqual(deliveryState('succeeded'), { label: 'Delivered', tone: 'ok' });
+  assert.deepEqual(deliveryState('failed'), { label: 'Failed', tone: 'bad' });
+  assert.deepEqual(deliveryState('paused'), { label: 'Paused', tone: '' });
+  const d = { attemptLog: [{ at: 'a', status: 500, latencyMs: 30 }, { at: 'b', latencyMs: 10000, error: 'timed out' }] };
+  assert.equal(lastAttempt(d).at, 'b');
+  assert.equal(lastAttempt({ attemptLog: [] }), null);
+  assert.equal(answerText(d.attemptLog[0]), '500');
+  assert.equal(answerText(d.attemptLog[1]), 'No answer');
+  assert.equal(answerText({ latencyMs: 1 }), '—');
+  assert.equal(answerText(null), '—');
+});
+
+test('subscription forms check what the server checks', () => {
+  assert.equal(subscriptionUrlProblem('https://example.com/hook'), '');
+  assert.equal(subscriptionUrlProblem('http://localhost:9000/hook'), '');
+  assert.equal(subscriptionUrlProblem('http://127.0.0.1/hook'), '');
+  assert.match(subscriptionUrlProblem(''), /enter/);
+  assert.match(subscriptionUrlProblem('http://example.com/hook'), /https/);
+  assert.match(subscriptionUrlProblem('example.com'), /full address/);
+  assert.match(subscriptionUrlProblem('https://a:b@example.com/'), /user name/);
+  assert.match(subscriptionUrlProblem(`https://example.com/${'x'.repeat(2000)}`), /at most/);
+  assert.deepEqual(checkSubscription({ url: 'https://example.com', description: '', eventTypes: ['*'] }), []);
+  assert.deepEqual(checkSubscription({ url: '', description: 'x'.repeat(201), eventTypes: [] }), [
+    'enter the URL to send events to', 'the description must be at most 200 characters', 'choose at least one kind of event to send']);
+  const many = Array.from({ length: MAX_SUBSCRIPTION_TYPES + 1 }, (_, i) => `spaceweave.places.t${i}.v1`);
+  assert.match(checkSubscription({ url: 'https://example.com', eventTypes: many })[0], /at most 100/);
+  assert.deepEqual(subscriptionInput({ url: ' https://example.com/h ', description: ' Tickets ', enabled: 'on' }, ['spaceweave.places.*', 'spaceweave.places.site.created.v1']), {
+    url: 'https://example.com/h', description: 'Tickets', eventTypes: ['spaceweave.places.*'], enabled: true,
+  });
+  assert.equal(subscriptionInput({ url: 'https://e.io' }, ['*']).enabled, false);
+  assert.equal(subscriptionInput({ url: 'https://e.io', enabled: true }, ['*']).description, '');
+});
+
+test('the admin client reaches the event routes', async () => {
+  const sent = [];
+  const fetch = async (url, init) => {
+    sent.push(`${init.method} ${url}${init.body ? ` ${init.body}` : ''}${init.headers['X-Spaceweave'] ? ' +guard' : ''}`);
+    return init.method === 'DELETE' ? new Response(null, { status: 204 }) : new Response('{}', { status: 200 });
+  };
+  const c = createAdminClient(fetch);
+  await c.events({ type: 'spaceweave.identity.', actor: 'user/u1', subject: '', since: '2026-12-01T00:00:00Z', cursor: 'abc', limit: 50 });
+  await c.events();
+  await c.eventTypes();
+  await c.eventSubscriptions();
+  await c.eventSubscription('s 1');
+  await c.createEventSubscription({ url: 'https://e.io', eventTypes: ['*'] });
+  await c.updateEventSubscription('s1', 3, { url: 'https://e.io', eventTypes: ['*'], enabled: false });
+  assert.equal(await c.deleteEventSubscription('s1'), null);
+  await c.rotateEventSubscriptionSecret('s1');
+  await c.testEventSubscription('s1');
+  await c.eventDeliveries('s1');
+  await c.redeliverEvent('s1', 'd 1');
+  assert.deepEqual(sent, [
+    'GET /operator/v1/events?type=spaceweave.identity.&actor=user%2Fu1&since=2026-12-01T00%3A00%3A00Z&cursor=abc&limit=50',
+    'GET /operator/v1/events',
+    'GET /operator/v1/event-types',
+    'GET /operator/v1/event-subscriptions',
+    'GET /operator/v1/event-subscriptions/s%201',
+    'POST /operator/v1/event-subscriptions {"url":"https://e.io","eventTypes":["*"]} +guard',
+    'PUT /operator/v1/event-subscriptions/s1?basedOn=3 {"url":"https://e.io","eventTypes":["*"],"enabled":false} +guard',
+    'DELETE /operator/v1/event-subscriptions/s1 +guard',
+    'POST /operator/v1/event-subscriptions/s1/secret +guard',
+    'POST /operator/v1/event-subscriptions/s1/test +guard',
+    'GET /operator/v1/event-subscriptions/s1/deliveries',
+    'POST /operator/v1/event-subscriptions/s1/deliveries/d%201/redeliver +guard',
+  ]);
 });
