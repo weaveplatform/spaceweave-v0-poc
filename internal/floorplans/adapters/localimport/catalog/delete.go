@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/core"
 )
 
@@ -17,7 +19,10 @@ import (
 // is renamed aside under the lock and removed after, so a reader never
 // sees an entry whose files are half gone, and a failed catalogue write
 // puts it back.
-func (s *Store) Delete(id string) error {
+func (s *Store) Delete(id string) error { return s.delete(context.Background(), id) }
+
+func (s *Store) delete(ctx context.Context, id string) error {
+	var title string
 	dir := s.PlanDir(id)
 	trash := filepath.Join(s.Dir, ".deleted-"+id+"-"+strconv.FormatInt(s.Now().UnixNano(), 36))
 	moved := false
@@ -26,6 +31,7 @@ func (s *Store) Delete(id string) error {
 		if err != nil {
 			return err
 		}
+		title = e.Title
 		if err := core.Deletable(e); err != nil {
 			return err //nolint:wrapcheck // lifecycle errors identify the plan
 		}
@@ -47,6 +53,7 @@ func (s *Store) Delete(id string) error {
 		}
 		return err
 	}
+	s.publish(ctx, api.EventPlanDeleted, api.PlanEvent{Plan: id, Title: title})
 	if moved {
 		if err := os.RemoveAll(trash); err != nil {
 			return fmt.Errorf("delete %s: the plan is gone but its files remain in %s: %w", id, trash, err)

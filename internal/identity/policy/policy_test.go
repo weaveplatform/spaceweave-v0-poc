@@ -74,7 +74,7 @@ func TestUnitValidate(t *testing.T) {
 
 func TestUnitStatementActionsAndCoarse(t *testing.T) {
 	t.Parallel()
-	not := policy.StatementActions(kernel.Statement{NotAction: kernel.StringList{"identity:*", "places:*", "floorplans:*"}})
+	not := policy.StatementActions(kernel.Statement{NotAction: kernel.StringList{"identity:*", "places:*", "floorplans:*", "events:*"}})
 	if !slices.Equal(not, []kernel.Action{kernel.UpdateBranding, kernel.GetRuntimeDiagnostics}) {
 		t.Errorf("NotAction %v", not)
 	}

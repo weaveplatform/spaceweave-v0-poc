@@ -137,7 +137,7 @@ func (s *Server) attach(w http.ResponseWriter, r *http.Request) {
 			api.RoleSpaces+" or "+api.RoleReference)
 		return
 	}
-	e, added, err := s.Store.Attach(id, got.path, role)
+	e, added, err := api.As(r.Context(), s.Store).Attach(id, got.path, role)
 	if s.storeError(w, err) {
 		return
 	}
@@ -156,7 +156,7 @@ func (s *Server) attach(w http.ResponseWriter, r *http.Request) {
 // traces the plan again without it.
 func (s *Server) detach(w http.ResponseWriter, r *http.Request) {
 	id, sum := chi.URLParam(r, "id"), chi.URLParam(r, "sha")
-	e, err := s.Store.Detach(id, sum)
+	e, err := api.As(r.Context(), s.Store).Detach(id, sum)
 	if s.storeError(w, err) {
 		return
 	}

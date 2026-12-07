@@ -196,7 +196,7 @@ func (m *Module) CreatePolicy(ctx context.Context, in api.PolicyInput) (api.Mana
 			}
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, p.Actor(), "policy.create", "policy:"+in.Name, string(in.Kind))
+		return m.publish(ctx, api.EventPolicyCreated.Draft(customerSRN(in.Name), api.PolicyEvent{Policy: in.Name, Kind: in.Kind}))
 	})
 	if err != nil {
 		return api.ManagedPolicy{}, err //nolint:wrapcheck // from the transaction's steps
@@ -218,7 +218,7 @@ func (m *Module) customer(ctx context.Context, id string) (store.PolicyRecord, e
 // DeletePolicy deletes a customer-managed policy that nothing uses, as IAM
 // refuses to delete a policy still attached.
 func (m *Module) DeletePolicy(ctx context.Context, id string) error {
-	who, err := m.must(ctx, kernel.DeletePolicy, policySRN(id))
+	_, err := m.must(ctx, kernel.DeletePolicy, policySRN(id))
 	if err != nil {
 		return err
 	}
@@ -236,7 +236,7 @@ func (m *Module) DeletePolicy(ctx context.Context, id string) error {
 		if err := m.st.DeletePolicy(ctx, id); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, who.Actor(), "policy.delete", "policy:"+id, "")
+		return m.publish(ctx, api.EventPolicyDeleted.Draft(customerSRN(id), api.PolicyEvent{Policy: id}))
 	})
 }
 
@@ -325,14 +325,15 @@ func (m *Module) CreatePolicyVersion(ctx context.Context, id, document string, s
 			def = v.Version
 		}
 		out = versionOut(v, def)
-		return m.audit(ctx, who.Actor(), "policy.version.create", "policy:"+id, out.Version)
+		return m.publish(ctx, api.EventPolicyVersionCreated.Draft(customerSRN(id),
+			api.PolicyVersionEvent{Policy: id, Version: out.Version, Default: setDefault}))
 	})
 	return out, err //nolint:wrapcheck // from the transaction's steps
 }
 
 // DeletePolicyVersion deletes a version other than the default.
 func (m *Module) DeletePolicyVersion(ctx context.Context, id, version string) error {
-	who, err := m.must(ctx, kernel.DeletePolicyVersion, policySRN(id))
+	_, err := m.must(ctx, kernel.DeletePolicyVersion, policySRN(id))
 	if err != nil {
 		return err
 	}
@@ -351,14 +352,14 @@ func (m *Module) DeletePolicyVersion(ctx context.Context, id, version string) er
 		if err := m.st.DeleteVersion(ctx, id, n, m.clock()); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, who.Actor(), "policy.version.delete", "policy:"+id, version)
+		return m.publish(ctx, api.EventPolicyVersionDeleted.Draft(customerSRN(id), api.PolicyVersionEvent{Policy: id, Version: version}))
 	})
 }
 
 // SetDefaultPolicyVersion puts a version in force: also how a policy is
 // rolled back.
 func (m *Module) SetDefaultPolicyVersion(ctx context.Context, id, version string) (api.ManagedPolicy, error) {
-	who, err := m.must(ctx, kernel.SetDefaultPolicyVer, policySRN(id))
+	_, err := m.must(ctx, kernel.SetDefaultPolicyVer, policySRN(id))
 	if err != nil {
 		return api.ManagedPolicy{}, err
 	}
@@ -367,7 +368,8 @@ func (m *Module) SetDefaultPolicyVersion(ctx context.Context, id, version string
 		return api.ManagedPolicy{}, err
 	}
 	err = m.st.Tx(ctx, func(ctx context.Context) error {
-		if _, err := m.customer(ctx, id); err != nil {
+		p, err := m.customer(ctx, id)
+		if err != nil {
 			return err
 		}
 		vs, err := m.st.Versions(ctx, id)
@@ -380,7 +382,9 @@ func (m *Module) SetDefaultPolicyVersion(ctx context.Context, id, version string
 		if err := m.st.SetDefault(ctx, id, n, m.clock()); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, who.Actor(), "policy.version.default", "policy:"+id, version)
+		d := api.DefaultVersionSet{Policy: id, Version: version}
+		d.Previous.Version = "v" + strconv.Itoa(p.DefaultVersion)
+		return m.publish(ctx, api.EventDefaultVersionSet.Draft(customerSRN(id), d))
 	})
 	if err != nil {
 		return api.ManagedPolicy{}, err //nolint:wrapcheck // from the transaction's steps
@@ -587,11 +591,10 @@ func (m *Module) attachable(ctx context.Context, id string, want kernel.PolicyKi
 	return nil
 }
 
-func (m *Module) changePrincipal(ctx context.Context, action kernel.Action, ref api.PrincipalRef, audit, detail string,
-	fn func(ctx context.Context) error,
+func (m *Module) changePrincipal(ctx context.Context, action kernel.Action, ref api.PrincipalRef,
+	event kernel.EventDef[api.PrincipalPolicy], data api.PrincipalPolicy, fn func(ctx context.Context) error,
 ) error {
-	who, err := m.must(ctx, action, ref.SRN())
-	if err != nil {
+	if _, err := m.must(ctx, action, ref.SRN()); err != nil {
 		return err
 	}
 	if !slices.Contains(api.PrincipalTypes, ref.Type) {
@@ -604,13 +607,14 @@ func (m *Module) changePrincipal(ctx context.Context, action kernel.Action, ref 
 		if err := fn(ctx); err != nil {
 			return err
 		}
-		return m.audit(ctx, who.Actor(), audit, string(ref.Type)+":"+ref.ID, detail)
+		data.Principal = string(ref.Type) + "/" + ref.ID
+		return m.publish(ctx, event.Draft(ref.SRN(), data))
 	})
 }
 
 // AttachPolicy attaches a managed policy to a person, group or token.
 func (m *Module) AttachPolicy(ctx context.Context, ref api.PrincipalRef, id string) error {
-	return m.changePrincipal(ctx, kernel.AttachPolicy, ref, "policy.attach", id, func(ctx context.Context) error {
+	return m.changePrincipal(ctx, kernel.AttachPolicy, ref, api.EventPolicyAttached, api.PrincipalPolicy{Policy: id}, func(ctx context.Context) error {
 		if err := m.attachable(ctx, id, kernel.KindIdentity); err != nil {
 			return err
 		}
@@ -620,7 +624,7 @@ func (m *Module) AttachPolicy(ctx context.Context, ref api.PrincipalRef, id stri
 
 // DetachPolicy detaches one.
 func (m *Module) DetachPolicy(ctx context.Context, ref api.PrincipalRef, id string) error {
-	return m.changePrincipal(ctx, kernel.DetachPolicy, ref, "policy.detach", id, func(ctx context.Context) error {
+	return m.changePrincipal(ctx, kernel.DetachPolicy, ref, api.EventPolicyDetached, api.PrincipalPolicy{Policy: id}, func(ctx context.Context) error {
 		if ref.Type == api.PrincipalGroup && slices.ContainsFunc(policy.BuiltInGroupPolicies(ref.ID),
 			func(mp policy.Managed) bool { return mp.Name == id }) {
 			return &api.ConflictError{Kind: api.ErrConflict, Detail: id + " is built into the " + ref.ID + " group"}
@@ -632,7 +636,7 @@ func (m *Module) DetachPolicy(ctx context.Context, ref api.PrincipalRef, id stri
 // PutInlinePolicy adds or replaces an inline policy.
 func (m *Module) PutInlinePolicy(ctx context.Context, ref api.PrincipalRef, name, document string) (api.InlinePolicy, error) {
 	out := api.InlinePolicy{Name: name, Document: document, UpdatedAt: m.clock(), Via: "direct"}
-	err := m.changePrincipal(ctx, kernel.PutInlinePolicy, ref, "policy.inline.put", name, func(ctx context.Context) error {
+	err := m.changePrincipal(ctx, kernel.PutInlinePolicy, ref, api.EventInlinePolicySaved, api.PrincipalPolicy{Name: name}, func(ctx context.Context) error {
 		var problems []string
 		if !policyName.MatchString(name) {
 			problems = append(problems, "an inline policy's name is 1 to 128 letters, digits and +=,.@_-")
@@ -650,7 +654,7 @@ func (m *Module) PutInlinePolicy(ctx context.Context, ref api.PrincipalRef, name
 
 // DeleteInlinePolicy deletes one.
 func (m *Module) DeleteInlinePolicy(ctx context.Context, ref api.PrincipalRef, name string) error {
-	return m.changePrincipal(ctx, kernel.DeleteInlinePolicy, ref, "policy.inline.delete", name, func(ctx context.Context) error {
+	return m.changePrincipal(ctx, kernel.DeleteInlinePolicy, ref, api.EventInlinePolicyDeleted, api.PrincipalPolicy{Name: name}, func(ctx context.Context) error {
 		return m.st.DeleteInline(ctx, ref, name) //nolint:wrapcheck // the store names it
 	})
 }
@@ -665,7 +669,7 @@ func (m *Module) PutBoundary(ctx context.Context, ref api.PrincipalRef, id strin
 	if ref.Type == api.PrincipalGroup {
 		return errGroupBoundary
 	}
-	return m.changePrincipal(ctx, kernel.PutBoundary, ref, "policy.boundary.put", id, func(ctx context.Context) error {
+	return m.changePrincipal(ctx, kernel.PutBoundary, ref, api.EventBoundarySet, api.PrincipalPolicy{Policy: id}, func(ctx context.Context) error {
 		if err := m.attachable(ctx, id, kernel.KindIdentity); err != nil {
 			return err
 		}
@@ -678,7 +682,7 @@ func (m *Module) DeleteBoundary(ctx context.Context, ref api.PrincipalRef) error
 	if ref.Type == api.PrincipalGroup {
 		return errGroupBoundary
 	}
-	return m.changePrincipal(ctx, kernel.DeleteBoundary, ref, "policy.boundary.delete", "", func(ctx context.Context) error {
+	return m.changePrincipal(ctx, kernel.DeleteBoundary, ref, api.EventBoundaryRemoved, api.PrincipalPolicy{}, func(ctx context.Context) error {
 		return m.st.DeleteBoundary(ctx, ref) //nolint:wrapcheck // the store names it
 	})
 }
@@ -731,8 +735,7 @@ func (m *Module) Guardrails(ctx context.Context) ([]api.Guardrail, error) {
 
 // AttachGuardrail attaches a guardrail policy to the organisation or a site.
 func (m *Module) AttachGuardrail(ctx context.Context, id string, target kernel.SRN) (api.Guardrail, error) {
-	who, err := m.must(ctx, kernel.AttachGuardrail, target)
-	if err != nil {
+	if _, err := m.must(ctx, kernel.AttachGuardrail, target); err != nil {
 		return api.Guardrail{}, err
 	}
 	if err := m.validTarget(ctx, target); err != nil {
@@ -742,11 +745,11 @@ func (m *Module) AttachGuardrail(ctx context.Context, id string, target kernel.S
 		return api.Guardrail{}, err
 	}
 	g := store.GuardrailRecord{PolicyID: id, Target: target, AttachedAt: m.clock()}
-	err = m.st.Tx(ctx, func(ctx context.Context) error {
+	err := m.st.Tx(ctx, func(ctx context.Context) error {
 		if err := m.st.AttachGuardrail(ctx, g); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, who.Actor(), "guardrail.attach", string(target), id)
+		return m.publish(ctx, api.EventGuardrailAttached.Draft(target, api.GuardrailEvent{Policy: id, Target: target}))
 	})
 	return api.Guardrail{
 		PolicyID: id, PolicySRN: policySRN(id), Target: target, TargetName: m.targetName(ctx, target),
@@ -756,15 +759,14 @@ func (m *Module) AttachGuardrail(ctx context.Context, id string, target kernel.S
 
 // DetachGuardrail detaches one.
 func (m *Module) DetachGuardrail(ctx context.Context, id string, target kernel.SRN) error {
-	who, err := m.must(ctx, kernel.DetachGuardrail, target)
-	if err != nil {
+	if _, err := m.must(ctx, kernel.DetachGuardrail, target); err != nil {
 		return err
 	}
 	return m.st.Tx(ctx, func(ctx context.Context) error { //nolint:wrapcheck // the steps' own errors
 		if err := m.st.DetachGuardrail(ctx, id, target); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, who.Actor(), "guardrail.detach", string(target), id)
+		return m.publish(ctx, api.EventGuardrailDetached.Draft(target, api.GuardrailEvent{Policy: id, Target: target}))
 	})
 }
 

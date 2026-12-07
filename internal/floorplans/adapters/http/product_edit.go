@@ -48,13 +48,13 @@ func (p productServer) PublishFloorplanEdit(
 }
 
 func (p productServer) DiscardFloorplanEdit(
-	_ context.Context,
+	ctx context.Context,
 	request transport.DiscardFloorplanEditRequestObject,
 ) (transport.DiscardFloorplanEditResponseObject, error) {
 	if p.server.Edits == nil {
 		return productProblem(http.StatusNotFound, "Resource not found."), nil
 	}
-	e, err := p.server.Edits.DiscardEdit(request.Id)
+	e, err := p.server.Edits.DiscardEdit(ctx, request.Id)
 	if err != nil {
 		return p.failure(err), nil
 	}

@@ -180,7 +180,8 @@ func crossedVoid() Input {
 	walls := slices.Concat(box(0, 0, 1000, 800), []Segment{
 		wall(300, 250, 480, 250), wall(540, 250, 600, 250),
 		wall(600, 250, 600, 500), wall(600, 500, 300, 500), wall(300, 500, 300, 250),
-		{A: P(300, 250), B: P(600, 500)}, {A: P(300, 500), B: P(600, 250)},
+		{A: P(300, 250), B: P(600, 500)},
+		{A: P(300, 500), B: P(600, 250)},
 	})
 	return Input{
 		Walls:  walls,

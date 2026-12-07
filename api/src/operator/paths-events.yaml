@@ -1,0 +1,1151 @@
+# Events: the audit log, the event catalogue and event subscriptions (webhooks). Limits must match internal/events/core.
+paths:
+  /events:
+    get:
+      operationId: listEvents
+      description: "The audit log: what changed in this installation and every refused request, newest first, each with a readable sentence and the names of who did it and what to. Needs events:ListEvents."
+      parameters:
+        - in: query
+          name: type
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+          description: "An event type, or a prefix of one ending in a dot or *, such as spaceweave.identity."
+        - in: query
+          name: actor
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+          description: "Who did it: user/<id>, token/<id>, sso/<provider> or system."
+        - in: query
+          name: subject
+          required: false
+          schema:
+            type: string
+            maxLength: 500
+          description: "A resource name, or the start of one: everything under a site, say."
+        - in: query
+          name: since
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: "Only what happened at or after this time."
+        - in: query
+          name: until
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: "Only what happened before this time."
+        - in: query
+          name: cursor
+          required: false
+          schema:
+            type: string
+            maxLength: 40
+          description: "Where the previous page ended: its next value."
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+          description: "How many to return; 50 when absent."
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/EventPage"
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+  /event-types:
+    get:
+      operationId: listEventTypes
+      description: "Every kind of event this installation records, with its version and what it means. Needs events:ListEventTypes."
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/EventTypeList"
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+  /event-subscriptions:
+    get:
+      operationId: listEventSubscriptions
+      description: "Every event subscription: where events are sent, and which. Needs events:ListSubscriptions."
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/EventSubscriptionList"
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+    post:
+      operationId: createEventSubscription
+      description: "Starts sending matching events to a URL. The signing secret is in the answer and is never shown again. Needs events:CreateSubscription."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/EventSubscriptionInput"
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CreatedEventSubscription"
+          description: Created
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+  "/event-subscriptions/{subscriptionId}":
+    get:
+      operationId: getEventSubscription
+      description: "One event subscription. Needs events:GetSubscription."
+      parameters:
+        - in: path
+          name: subscriptionId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/EventSubscription"
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+    put:
+      operationId: updateEventSubscription
+      description: "Changes where a subscription sends events, which it sends, or turns it on or off. Turning it on again after it was turned off for failing starts its deliveries again. Needs events:UpdateSubscription."
+      parameters:
+        - in: path
+          name: subscriptionId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - in: query
+          name: basedOn
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+          description: "The version the change was made to."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/EventSubscriptionInput"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/EventSubscription"
+          description: Updated
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+    delete:
+      operationId: deleteEventSubscription
+      description: "Stops sending events to a URL and forgets its deliveries. Needs events:DeleteSubscription."
+      parameters:
+        - in: path
+          name: subscriptionId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+  "/event-subscriptions/{subscriptionId}/secret":
+    post:
+      operationId: rotateEventSubscriptionSecret
+      description: "Makes a new signing secret, shown only now. For the next 24 hours each delivery is signed with the old secret too, so a receiver can switch without missing any. Needs events:RotateSubscriptionSecret."
+      parameters:
+        - in: path
+          name: subscriptionId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CreatedEventSubscription"
+          description: Rotated
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+  "/event-subscriptions/{subscriptionId}/test":
+    post:
+      operationId: testEventSubscription
+      description: "Sends a test event to the subscription's URL alone, signed like any other. Needs events:TestSubscription."
+      parameters:
+        - in: path
+          name: subscriptionId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/EventTestResult"
+          description: Queued
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+  "/event-subscriptions/{subscriptionId}/deliveries":
+    get:
+      operationId: listEventDeliveries
+      description: "The subscription's latest deliveries, newest first, with every attempt's answer and how long it took. Needs events:ListDeliveries."
+      parameters:
+        - in: path
+          name: subscriptionId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/EventDeliveryList"
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+  "/event-subscriptions/{subscriptionId}/deliveries/{deliveryId}/redeliver":
+    post:
+      operationId: redeliverEvent
+      description: "Sends a delivery again now, whatever became of it, and goes on retrying it if it fails. Needs events:RedeliverEvent."
+      parameters:
+        - in: path
+          name: subscriptionId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - in: path
+          name: deliveryId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/EventDelivery"
+          description: Queued
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+components:
+  schemas:
+    Event:
+      type: object
+      description: "One thing that happened, in a standard envelope. data's shape is the event type's; an update's data has previous, the earlier values of the fields that changed."
+      additionalProperties: false
+      required: [specversion, id, source, type, time, actor, sequence, data]
+      properties:
+        specversion:
+          type: string
+        id:
+          type: string
+          description: "Unique, and sorts by time. A receiver ignores an id it has seen."
+        sequence:
+          type: integer
+          format: int64
+          description: "The event's position in this installation's record, increasing."
+        source:
+          type: string
+        type:
+          type: string
+        subject:
+          type: string
+          description: "The resource name of what it happened to."
+        time:
+          type: string
+          format: date-time
+        datacontenttype:
+          type: string
+        actor:
+          type: string
+          description: "Who did it: user/<id>, token/<id>, sso/<provider> or system."
+        requestid:
+          type: string
+          description: "The request it was part of; every event of one request has the same."
+        authmethod:
+          type: string
+        sourceip:
+          type: string
+        data:
+          type: object
+          additionalProperties: true
+    EventItem:
+      type: object
+      additionalProperties: false
+      required: [event, summary, actorName, area]
+      properties:
+        event:
+          "$ref": "#/components/schemas/Event"
+        summary:
+          type: string
+          description: "What happened, as a sentence."
+        actorName:
+          type: string
+        subjectName:
+          type: string
+        area:
+          type: string
+        outcome:
+          type: string
+          enum: [refused]
+          description: "Set on refused requests and sign-ins."
+    EventPage:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            "$ref": "#/components/schemas/EventItem"
+        next:
+          type: string
+          description: "The cursor of the next, older page; absent on the last."
+    EventType:
+      type: object
+      additionalProperties: false
+      required: [type, area, version, description]
+      properties:
+        type:
+          type: string
+        area:
+          type: string
+        version:
+          type: integer
+        description:
+          type: string
+        outcome:
+          type: string
+          enum: [refused]
+    EventTypeList:
+      type: object
+      additionalProperties: false
+      required: [eventTypes]
+      properties:
+        eventTypes:
+          type: array
+          items:
+            "$ref": "#/components/schemas/EventType"
+    EventSubscriptionInput:
+      type: object
+      additionalProperties: false
+      required: [url, eventTypes]
+      properties:
+        url:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: "Where events are sent: https, or http to this machine."
+        description:
+          type: string
+          maxLength: 200
+        eventTypes:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+          description: "Event types to send: an exact type, an area such as spaceweave.floorplans.*, or * for every event."
+        enabled:
+          type: boolean
+          description: "Whether events are sent; true when absent."
+    EventSubscription:
+      type: object
+      additionalProperties: false
+      required: [id, srn, url, description, eventTypes, enabled, createdAt, updatedAt, version]
+      properties:
+        id:
+          type: string
+        srn:
+          type: string
+        url:
+          type: string
+        description:
+          type: string
+        eventTypes:
+          type: array
+          items:
+            type: string
+        enabled:
+          type: boolean
+        disabledReason:
+          type: string
+          description: "Why Spaceweave turned it off: failing, when every delivery had failed for three days."
+        failingSince:
+          type: string
+          format: date-time
+          description: "When deliveries started failing; absent while they succeed."
+        secretHint:
+          type: string
+          description: "The end of the signing secret, to tell it apart."
+        previousSecretExpiresAt:
+          type: string
+          format: date-time
+          description: "Until when deliveries are signed with the previous secret too, after a rotation."
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+    EventSubscriptionList:
+      type: object
+      additionalProperties: false
+      required: [subscriptions]
+      properties:
+        subscriptions:
+          type: array
+          items:
+            "$ref": "#/components/schemas/EventSubscription"
+    CreatedEventSubscription:
+      type: object
+      additionalProperties: false
+      required: [subscription, secret]
+      properties:
+        subscription:
+          "$ref": "#/components/schemas/EventSubscription"
+        secret:
+          type: string
+          description: "The signing secret, shown only now: whsec_ and the key in base64."
+    EventTestResult:
+      type: object
+      additionalProperties: false
+      required: [eventId]
+      properties:
+        eventId:
+          type: string
+    EventAttempt:
+      type: object
+      additionalProperties: false
+      required: [at, latencyMs]
+      properties:
+        at:
+          type: string
+          format: date-time
+        status:
+          type: integer
+          description: "The receiver's HTTP status; absent when it couldn't be reached."
+        latencyMs:
+          type: integer
+        error:
+          type: string
+    EventDelivery:
+      type: object
+      additionalProperties: false
+      required: [id, eventId, eventType, status, attempts, createdAt, attemptLog]
+      properties:
+        id:
+          type: string
+        eventId:
+          type: string
+        eventType:
+          type: string
+        status:
+          type: string
+          enum: [pending, retrying, succeeded, failed]
+          description: "failed means Spaceweave stopped retrying after three days."
+        attempts:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        nextAttemptAt:
+          type: string
+          format: date-time
+        attemptLog:
+          type: array
+          items:
+            "$ref": "#/components/schemas/EventAttempt"
+    EventDeliveryList:
+      type: object
+      additionalProperties: false
+      required: [deliveries]
+      properties:
+        deliveries:
+          type: array
+          items:
+            "$ref": "#/components/schemas/EventDelivery"

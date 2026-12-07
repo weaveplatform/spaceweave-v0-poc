@@ -7,14 +7,16 @@ import (
 	"log/slog"
 
 	"github.com/weaveplatform/spaceweave/internal/app/config"
+	evstore "github.com/weaveplatform/spaceweave/internal/events/store"
 	identitystore "github.com/weaveplatform/spaceweave/internal/identity/store"
+	"github.com/weaveplatform/spaceweave/internal/platform/outbox"
 	"github.com/weaveplatform/spaceweave/internal/platform/sqldb"
 )
 
 // Schemas are the migrations of every module that keeps tables in a
 // database, applied in this order by serve at start-up and by
 // `spaceweave migrate up`.
-var Schemas = []sqldb.Migrations{identitystore.Migrations()}
+var Schemas = []sqldb.Migrations{identitystore.Migrations(), outbox.Migrations(), evstore.Migrations()}
 
 // Databases are the open databases, one per distinct URL, and which module
 // keeps its tables in which.

@@ -191,6 +191,20 @@ type Service interface {
 	Delete(id string) error
 }
 
+// Acting is a Service that can record who makes its changes.
+type Acting interface {
+	// Bind is the service acting for ctx's principal.
+	Bind(ctx context.Context) Service
+}
+
+// As is s acting for ctx's principal when it records who acts, else s.
+func As(ctx context.Context, s Service) Service {
+	if a, ok := s.(Acting); ok {
+		return a.Bind(ctx)
+	}
+	return s
+}
+
 // Item is one piece of furniture in a plan's model: its id, type, centre x
 // and y in metres, and the type's own fields (see plan.Types).
 type Item = map[string]any
@@ -206,5 +220,5 @@ type Edits interface {
 	// model, and approves a draft. It returns the status the plan had.
 	PublishEdit(ctx context.Context, id string, basedOn time.Time, furniture []Item) (Status, Entry, error)
 	// DiscardEdit drops the working copy, if there is one.
-	DiscardEdit(id string) (Entry, error)
+	DiscardEdit(ctx context.Context, id string) (Entry, error)
 }

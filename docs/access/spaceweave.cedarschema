@@ -404,11 +404,6 @@ action "identity:CheckIdentityProvider" appliesTo {
   resource: [Resource],
   context: RequestContext,
 };
-action "identity:GetAuditLog" appliesTo {
-  principal: [User, Application, Anonymous],
-  resource: [Resource],
-  context: RequestContext,
-};
 
 // branding
 action "branding:UpdateBranding" appliesTo {
@@ -419,6 +414,63 @@ action "branding:UpdateBranding" appliesTo {
 
 // system
 action "system:GetRuntimeDiagnostics" appliesTo {
+  principal: [User, Application, Anonymous],
+  resource: [Resource],
+  context: RequestContext,
+};
+
+// events
+action "events:ListEvents" appliesTo {
+  principal: [User, Application, Anonymous],
+  resource: [Resource],
+  context: RequestContext,
+};
+action "events:ListEventTypes" appliesTo {
+  principal: [User, Application, Anonymous],
+  resource: [Resource],
+  context: RequestContext,
+};
+action "events:ListSubscriptions" appliesTo {
+  principal: [User, Application, Anonymous],
+  resource: [Resource],
+  context: RequestContext,
+};
+action "events:GetSubscription" appliesTo {
+  principal: [User, Application, Anonymous],
+  resource: [Resource],
+  context: RequestContext,
+};
+action "events:CreateSubscription" appliesTo {
+  principal: [User, Application, Anonymous],
+  resource: [Resource],
+  context: RequestContext,
+};
+action "events:UpdateSubscription" appliesTo {
+  principal: [User, Application, Anonymous],
+  resource: [Resource],
+  context: RequestContext,
+};
+action "events:DeleteSubscription" appliesTo {
+  principal: [User, Application, Anonymous],
+  resource: [Resource],
+  context: RequestContext,
+};
+action "events:RotateSubscriptionSecret" appliesTo {
+  principal: [User, Application, Anonymous],
+  resource: [Resource],
+  context: RequestContext,
+};
+action "events:TestSubscription" appliesTo {
+  principal: [User, Application, Anonymous],
+  resource: [Resource],
+  context: RequestContext,
+};
+action "events:ListDeliveries" appliesTo {
+  principal: [User, Application, Anonymous],
+  resource: [Resource],
+  context: RequestContext,
+};
+action "events:RedeliverEvent" appliesTo {
   principal: [User, Application, Anonymous],
   resource: [Resource],
   context: RequestContext,

@@ -2,7 +2,10 @@ package identity_test
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -17,6 +20,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/identity/core"
 	"github.com/weaveplatform/spaceweave/internal/identity/store"
 	"github.com/weaveplatform/spaceweave/internal/kernel"
+	"github.com/weaveplatform/spaceweave/internal/platform/outbox"
 	"github.com/weaveplatform/spaceweave/internal/platform/sqldb"
 	"github.com/weaveplatform/spaceweave/internal/platform/sqldb/sqldbtest"
 )
@@ -24,6 +28,7 @@ import (
 type kit struct {
 	m   *identity.Module
 	st  *store.Store
+	out *outbox.Store
 	dir *googledirtest.Directory
 	mu  sync.Mutex
 	now time.Time
@@ -48,10 +53,12 @@ func newKit(t *testing.T, url string) *kit {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	if _, err := db.Migrate(t.Context(), store.Migrations()); err != nil {
-		t.Fatal(err)
+	for _, m := range []sqldb.Migrations{store.Migrations(), outbox.Migrations()} {
+		if _, err := db.Migrate(t.Context(), m); err != nil {
+			t.Fatal(err)
+		}
 	}
-	k := &kit{st: store.New(db), now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	k := &kit{st: store.New(db), out: outbox.NewStore(db), now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
 	if k.dir, err = googledirtest.New(); err != nil {
 		t.Fatal(err)
 	}
@@ -59,11 +66,36 @@ func newKit(t *testing.T, url string) *kit {
 	k.m, err = identity.New(identity.Deps{
 		Store: k.st, Hasher: password.New(password.Cheap), OIDC: oidc.New(oidc.Options{}), Now: k.clock,
 		Directory: googledir.New(googledir.Options{Endpoint: k.dir.URL}),
+		Events:    outbox.NewPublisher(k.out, k.clock, rand.Reader, nil),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return k
+}
+
+// events are what the module has published, newest first.
+func (k *kit) events(t *testing.T, typ string) []kernel.Event {
+	t.Helper()
+	evs, _, err := k.out.Query(t.Context(), outbox.Filter{Type: typ, Limit: 200})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return evs
+}
+
+// recorded fails unless an event of type typ was published whose data
+// holds detail.
+func recorded(t *testing.T, k *kit, typ, detail string) kernel.Event {
+	t.Helper()
+	evs := k.events(t, typ)
+	for _, e := range evs {
+		if strings.Contains(string(e.Data), detail) {
+			return e
+		}
+	}
+	t.Fatalf("no %s with %q in %d events", typ, detail, len(evs))
+	return kernel.Event{}
 }
 
 const adminPassword = "correct horse battery staple"
@@ -111,7 +143,7 @@ func TestAccPostgres(t *testing.T) {
 		// Each case gets clean tables: the database is shared by the run.
 		k := newKit(t, url)
 		for _, table := range []string{
-			"identity_audit", "identity_codes", "identity_tokens", "identity_sessions",
+			"events", "identity_codes", "identity_tokens", "identity_sessions",
 			"identity_role_assignments", "identity_roles", "identity_settings", "identity_sso_attempts",
 			"identity_links", "identity_providers", "identity_users", "identity_policies", "identity_policy_versions",
 			"identity_policy_attachments", "identity_inline_policies", "identity_boundaries", "identity_guardrails",
@@ -137,23 +169,24 @@ func sqldbOpen(t *testing.T, url string) *sqldb.DB {
 
 func suite(t *testing.T, open func(*testing.T) *kit) {
 	for name, test := range map[string]func(*testing.T, *kit){
-		"setup":            testSetup,
-		"sessions":         testSessions,
-		"sign-in":          testSignIn,
-		"invitations":      testInvitations,
-		"people":           testPeople,
-		"roles":            testRoles,
-		"tokens":           testTokens,
-		"settings":         testSettings,
-		"sso sign-in":      testSSOSignIn,
-		"sso accounts":     testSSOAccounts,
-		"sso roles":        testSSORoles,
-		"sso refusals":     testSSORefusals,
-		"sso providers":    testSSOProviders,
-		"sso google":       testSSOGoogle,
-		"password off":     testPasswordSignInOff,
-		"recovery":         testRecovery,
-		"audit and expiry": testAuditAndExpiry,
+		"setup":             testSetup,
+		"sessions":          testSessions,
+		"sign-in":           testSignIn,
+		"invitations":       testInvitations,
+		"people":            testPeople,
+		"roles":             testRoles,
+		"tokens":            testTokens,
+		"settings":          testSettings,
+		"sso sign-in":       testSSOSignIn,
+		"sso accounts":      testSSOAccounts,
+		"sso roles":         testSSORoles,
+		"sso refusals":      testSSORefusals,
+		"sso providers":     testSSOProviders,
+		"sso google":        testSSOGoogle,
+		"password off":      testPasswordSignInOff,
+		"recovery":          testRecovery,
+		"events and expiry": testEventsAndExpiry,
+		"refusals":          testRefusals,
 	} {
 		t.Run(name, func(t *testing.T) { test(t, open(t)) })
 	}
@@ -700,17 +733,21 @@ func testRecovery(t *testing.T, k *kit) {
 	}
 }
 
-func testAuditAndExpiry(t *testing.T, k *kit) {
+func testEventsAndExpiry(t *testing.T, k *kit) {
 	admin := k.setUp(t)
 	ctx := t.Context()
 	k.invite(t, admin, "bob@example.com", api.RoleViewer)
-	trail, err := k.m.Audit(admin, 0)
-	if err != nil || len(trail) != 3 || trail[0].Action != "password.invite" || trail[2].Action != "setup" ||
-		!strings.HasPrefix(trail[1].Actor, "user:usr_") || trail[1].Action != "user.invite" {
-		t.Fatalf("audit %+v %v", trail, err)
+	var types []string
+	for _, e := range k.events(t, "spaceweave.identity.") {
+		types = append(types, strings.TrimPrefix(e.Type, "spaceweave.identity."))
 	}
-	if short, _ := k.m.Audit(admin, 1); len(short) != 1 {
-		t.Fatalf("limit %d", len(short))
+	if want := []string{"user.password_set.v1", "user.invited.v1", "user.created.v1"}; !slices.Equal(types, want) {
+		t.Fatalf("events %v, want %v", types, want)
+	}
+	invited := k.events(t, api.EventUserInvited.Type)[0]
+	if !strings.HasPrefix(invited.Actor, "user/usr_") || invited.AuthMethod != "session" ||
+		!strings.HasPrefix(string(invited.Subject), "srn:spaceweave:identity::user/usr_") {
+		t.Fatalf("invited %+v", invited)
 	}
 	sess, _ := k.m.SignIn(ctx, api.Credentials{Email: "ada@example.com", Password: adminPassword})
 	tok, _ := k.m.CreateMyToken(admin, api.TokenInput{Name: "short", ExpiresIn: time.Hour})
@@ -752,7 +789,6 @@ func TestUnitAdministrationNeedsTheCapability(t *testing.T) {
 		"Apps":    func(c context.Context) error { _, err := k.m.ApplicationTokens(c); return err },
 		"Issue":   func(c context.Context) error { _, err := k.m.CreateApplicationToken(c, api.TokenInput{}); return err },
 		"Revoke":  func(c context.Context) error { return k.m.RevokeApplicationToken(c, "x") },
-		"Audit":   func(c context.Context) error { _, err := k.m.Audit(c, 1); return err },
 		"Mine":    func(c context.Context) error { _, err := k.m.MyTokens(c); return err },
 		"MyToken": func(c context.Context) error { _, err := k.m.CreateMyToken(c, api.TokenInput{}); return err },
 		"Unmine":  func(c context.Context) error { return k.m.RevokeMyToken(c, "x") },
@@ -817,7 +853,6 @@ func TestUnitClosedDatabase(t *testing.T) {
 		"Mine":    func() error { _, err := m.MyTokens(admin); return err },
 		"MyToken": func() error { _, err := m.CreateMyToken(admin, api.TokenInput{Name: "x"}); return err },
 		"Unmine":  func() error { return m.RevokeMyToken(admin, "x") },
-		"Audit":   func() error { _, err := m.Audit(admin, 1); return err },
 		"Expire":  func() error { return m.Expire(ctx) },
 		"Options": func() error { _, err := m.SignInOptions(ctx); return err },
 		"Start":   func() error { _, err := m.StartSSO(ctx, "entra", "http://localhost/cb", "/"); return err },
@@ -896,5 +931,31 @@ func TestUnitClosedDatabase(t *testing.T) {
 	}
 	if _, err := identity.New(identity.Deps{}); err == nil {
 		t.Fatal("a module without a store")
+	}
+}
+
+// testRefusals: a signed-in person refused is recorded, with what they
+// tried, on what, and why; someone not signed in is asked to sign in, and
+// nothing is recorded.
+func testRefusals(t *testing.T, k *kit) {
+	admin := k.setUp(t)
+	viewer, _ := k.invite(t, admin, "vic@example.com", api.RoleViewer)
+	viewer = kernel.WithRequest(viewer, kernel.Request{ID: "req_9", SourceIP: "192.0.2.1"})
+	if _, _, err := k.m.Invite(viewer, api.UserInput{Email: "x@example.com", Name: "X"}); !errors.Is(err, api.ErrForbidden) {
+		t.Fatalf("viewer invites: %v", err)
+	}
+	e := recorded(t, k, api.EventAccessDenied.Type, `"action":"identity:CreateUser"`)
+	var d api.AccessDenied
+	if json.Unmarshal(e.Data, &d) != nil || d.Reason != api.DeniedNoAllow || d.Outcome != kernel.ImplicitDeny ||
+		!strings.HasPrefix(e.Actor, "user/") || e.RequestID != "req_9" || e.SourceIP != "192.0.2.1" || e.Subject != d.Resource {
+		t.Fatalf("refusal %+v %s", e, e.Data)
+	}
+	anon, _ := k.m.Anonymous(t.Context())
+	before := len(k.events(t, api.EventAccessDenied.Type))
+	if _, _, err := k.m.Invite(api.WithPrincipal(t.Context(), anon), api.UserInput{}); !errors.Is(err, api.ErrUnauthenticated) {
+		t.Fatalf("anonymous: %v", err)
+	}
+	if len(k.events(t, api.EventAccessDenied.Type)) != before {
+		t.Fatal("an anonymous request was recorded as refused")
 	}
 }

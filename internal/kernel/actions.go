@@ -44,6 +44,8 @@ const (
 	ResSettings     ResourceType = "settings"
 	ResBrand        ResourceType = "brand"
 	ResRuntime      ResourceType = "runtime"
+	ResEventLog     ResourceType = "event-log"
+	ResSubscription ResourceType = "event-subscription"
 )
 
 // ResourceTypeDef is a resource type and the SRN its resources have.
@@ -69,6 +71,8 @@ var ResourceTypes = []ResourceTypeDef{
 	{ResSettings, "identity", "srn:spaceweave:identity::settings"},
 	{ResBrand, "branding", "srn:spaceweave:branding::brand"},
 	{ResRuntime, "system", "srn:spaceweave:system::runtime"},
+	{ResEventLog, "events", "srn:spaceweave:events::event-log"},
+	{ResSubscription, "events", "srn:spaceweave:events::event-subscription/${SubscriptionId}"},
 }
 
 // ActionDef is one entry of the catalogue.
@@ -163,10 +167,21 @@ const (
 	UpdateProvider        Action = "identity:UpdateIdentityProvider"
 	DeleteProvider        Action = "identity:DeleteIdentityProvider"
 	CheckProvider         Action = "identity:CheckIdentityProvider"
-	GetAuditLog           Action = "identity:GetAuditLog"
 
 	UpdateBranding        Action = "branding:UpdateBranding"
 	GetRuntimeDiagnostics Action = "system:GetRuntimeDiagnostics"
+
+	ListEvents               Action = "events:ListEvents"
+	ListEventTypes           Action = "events:ListEventTypes"
+	ListSubscriptions        Action = "events:ListSubscriptions"
+	GetSubscription          Action = "events:GetSubscription"
+	CreateSubscription       Action = "events:CreateSubscription"
+	UpdateSubscription       Action = "events:UpdateSubscription"
+	DeleteSubscription       Action = "events:DeleteSubscription"
+	RotateSubscriptionSecret Action = "events:RotateSubscriptionSecret"
+	TestSubscription         Action = "events:TestSubscription"
+	ListDeliveries           Action = "events:ListDeliveries"
+	RedeliverEvent           Action = "events:RedeliverEvent"
 )
 
 // Catalogue is every action. It is the one source of truth: the action
@@ -250,10 +265,21 @@ var Catalogue = []ActionDef{
 	def(UpdateProvider, LevelWrite, "Change a single sign-on provider", ResProvider),
 	def(DeleteProvider, LevelWrite, "Remove a single sign-on provider", ResProvider),
 	def(CheckProvider, LevelRead, "Test a single sign-on provider's settings", ResProvider),
-	def(GetAuditLog, LevelRead, "Read the identity audit log", ResSettings),
 
 	def(UpdateBranding, LevelWrite, "Change the brand: names, logos and themes", ResBrand),
 	def(GetRuntimeDiagnostics, LevelRead, "See runtime configuration and plan counts", ResRuntime),
+
+	def(ListEvents, LevelRead, "Read the audit log: every change and refused request", ResEventLog),
+	def(ListEventTypes, LevelList, "List the kinds of event recorded", ResEventLog),
+	def(ListSubscriptions, LevelList, "List event subscriptions", ResSubscription),
+	def(GetSubscription, LevelRead, "See an event subscription", ResSubscription),
+	def(CreateSubscription, LevelWrite, "Send events to a URL", ResSubscription),
+	def(UpdateSubscription, LevelWrite, "Change an event subscription, or turn it on or off", ResSubscription),
+	def(DeleteSubscription, LevelWrite, "Delete an event subscription", ResSubscription),
+	def(RotateSubscriptionSecret, LevelWrite, "Replace an event subscription's signing secret", ResSubscription),
+	def(TestSubscription, LevelWrite, "Send a test event to an event subscription", ResSubscription),
+	def(ListDeliveries, LevelRead, "See an event subscription's deliveries and their attempts", ResSubscription),
+	def(RedeliverEvent, LevelWrite, "Send a delivery again", ResSubscription),
 }
 
 // Services are the services the catalogue names, in catalogue order.

@@ -40,6 +40,10 @@ type Deps struct {
 	// Directory reads Google people's groups; without it a Google
 	// provider that reads groups leaves roles as they are.
 	Directory Directory
+	// Events records what changes. It must write to the store's database,
+	// so each event commits with its change; without it nothing is
+	// recorded.
+	Events kernel.Publisher
 	// Now and Random default to the clock and crypto/rand.
 	Now    func() time.Time
 	Random io.Reader
@@ -56,6 +60,7 @@ type Module struct {
 	random io.Reader
 	log    *slog.Logger
 	places PlaceSource
+	events kernel.Publisher
 
 	accessMu sync.Mutex
 	accessed map[string]time.Time
@@ -77,7 +82,10 @@ func New(d Deps) (*Module, error) {
 	}
 	m := &Module{
 		st: d.Store, hasher: d.Hasher, oidc: d.OIDC, dir: d.Directory, now: d.Now, random: d.Random, log: d.Log,
-		accessed: map[string]time.Time{},
+		events: d.Events, accessed: map[string]time.Time{},
+	}
+	if m.events == nil {
+		m.events = kernel.Discard
 	}
 	if m.now == nil {
 		m.now = time.Now
@@ -142,8 +150,32 @@ func (m *Module) principal(ctx context.Context, u store.UserRecord, via api.Via)
 	return withPolicies(api.Principal{ID: u.ID, Kind: api.KindUser, Name: u.Name, Email: u.Email, Via: via}, ps, groups), nil
 }
 
-func (m *Module) audit(ctx context.Context, actor, action, target, detail string) error {
-	return m.st.Audit(ctx, api.AuditEntry{At: m.clock(), Actor: actor, Action: action, Target: target, Detail: detail}) //nolint:wrapcheck // the store names it
+// publish records events; called inside the change's transaction, they
+// commit or roll back with it.
+func (m *Module) publish(ctx context.Context, drafts ...kernel.Draft) error {
+	return m.events.Publish(ctx, drafts...) //nolint:wrapcheck // the outbox names it
+}
+
+// as makes d an event of the person or provider acting before there is a
+// principal: someone signing in or accepting an invitation.
+func as(d kernel.Draft, actor, method string) kernel.Draft {
+	d.Actor, d.AuthMethod = actor, method
+	return d
+}
+
+// tokenName is a token's name, read before it is revoked so its event
+// can keep it.
+func (m *Module) tokenName(ctx context.Context, id string, kind api.TokenKind, owner string) (string, error) {
+	ts, err := m.st.Tokens(ctx, kind, owner)
+	if err != nil {
+		return "", err //nolint:wrapcheck // the store names it
+	}
+	for _, t := range ts {
+		if t.ID == id {
+			return t.Name, nil
+		}
+	}
+	return "", api.ErrNotFound
 }
 
 func actor(ctx context.Context) string {
@@ -321,7 +353,8 @@ func (m *Module) Setup(ctx context.Context, in api.SetupInput) (api.Session, err
 		if err := m.st.SetRoles(ctx, id, u.Roles, m.clock()); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		if err := m.audit(ctx, "setup", "setup", "user:"+id, "first administrator "+email); err != nil {
+		if err := m.publish(ctx, as(api.EventUserCreated.Draft(user(id), api.UserCreated{User: id, Via: "setup"}),
+			"user/"+id, "setup-code")); err != nil {
 			return err
 		}
 		out, err = m.newSession(ctx, u)
@@ -397,7 +430,15 @@ func (m *Module) SignIn(ctx context.Context, in api.Credentials) (api.Session, e
 	if err := m.passwordsAllowed(ctx, u); err != nil {
 		return api.Session{}, err
 	}
-	return m.newSession(ctx, u)
+	var out api.Session
+	err = m.st.Tx(ctx, func(ctx context.Context) error {
+		if out, err = m.newSession(ctx, u); err != nil {
+			return err
+		}
+		return m.publish(ctx, as(api.EventSignedIn.Draft(user(u.ID), api.SignedIn{User: u.ID, Method: "password"}),
+			"user/"+u.ID, "password"))
+	})
+	return out, err //nolint:wrapcheck // from the transaction's steps
 }
 
 // passwordsAllowed refuses a password for anyone but an administrator
@@ -463,7 +504,8 @@ func (m *Module) Accept(ctx context.Context, in api.AcceptInput) (api.Session, e
 		if err := m.st.EndSessions(ctx, u.ID); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		if err := m.audit(ctx, "user:"+u.ID, "password."+c.Purpose, "user:"+u.ID, ""); err != nil {
+		if err := m.publish(ctx, as(api.EventPasswordSet.Draft(user(u.ID), api.CodeIssued{User: u.ID, Purpose: c.Purpose}),
+			"user/"+u.ID, c.Purpose+"-code")); err != nil {
 			return err
 		}
 		out, err = m.newSession(ctx, u)
@@ -518,10 +560,15 @@ func (m *Module) RevokeMyToken(ctx context.Context, id string) error {
 		return err
 	}
 	return m.st.Tx(ctx, func(ctx context.Context) error { //nolint:wrapcheck // the steps' own errors
+		name, err := m.tokenName(ctx, id, api.TokenPersonal, p.ID)
+		if err != nil {
+			return err
+		}
 		if err := m.st.DeleteToken(ctx, id, api.TokenPersonal, p.ID); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, p.Actor(), "token.revoke", "token:"+id, "")
+		return m.publish(ctx, api.EventTokenRevoked.Draft(token(id),
+			api.TokenEvent{Token: id, Kind: api.TokenPersonal, Owner: p.ID, Name: name}))
 	})
 }
 
@@ -554,7 +601,7 @@ func (m *Module) issue(ctx context.Context, kind api.TokenKind, owner string, in
 		if err := m.st.CreateToken(ctx, t); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, actor(ctx), "token.create", "token:"+id, string(kind)+" "+in.Name)
+		return m.publish(ctx, api.EventTokenCreated.Draft(token(id), api.TokenEvent{Token: id, Kind: kind, Owner: owner}))
 	})
 	return api.Issued{Token: t.Token, Secret: secret}, err //nolint:wrapcheck // from the transaction's steps
 }
@@ -566,4 +613,11 @@ func (m *Module) Expire(ctx context.Context) error {
 		return err
 	}
 	return m.st.Expire(ctx, m.clock(), set) //nolint:wrapcheck // the store names it
+}
+
+// Names are what the people, groups, tokens and sign-in providers that
+// events refer to are called now, keyed kind/id. Only the audit log asks,
+// and it checks its reader may see it first.
+func (m *Module) Names(ctx context.Context) (map[string]string, error) {
+	return m.st.Names(ctx) //nolint:wrapcheck // the store names it
 }

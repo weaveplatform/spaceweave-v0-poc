@@ -10,6 +10,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/identity/api"
 	"github.com/weaveplatform/spaceweave/internal/identity/core"
 	"github.com/weaveplatform/spaceweave/internal/identity/store"
+	"github.com/weaveplatform/spaceweave/internal/kernel"
 )
 
 // OIDC is how the module reaches an OpenID Connect provider.
@@ -125,8 +126,9 @@ func (m *Module) FinishSSO(ctx context.Context, in api.SSOReturn) (api.Session, 
 	s, next, err := m.finishSSO(ctx, in, &provider)
 	var refused *api.SSOError
 	if errors.As(err, &refused) {
-		if aerr := m.audit(ctx, "sso:"+provider, "sso.refused", "provider:"+provider,
-			refused.Reason+": "+refused.Detail); aerr != nil {
+		d := as(api.EventSignInRefused.Draft(kernel.IdentitySRN(kernel.ResProvider, provider),
+			api.SignInRefused{Provider: provider, Reason: refused.Reason, Detail: refused.Detail}), "sso/"+provider, "sso")
+		if aerr := m.publish(ctx, d); aerr != nil {
 			m.log.Warn("single sign-on refusal not recorded", "err", aerr)
 		}
 	}
@@ -242,7 +244,8 @@ func (m *Module) federated(ctx context.Context, p store.ProviderRecord, who core
 		if err := m.st.Link(ctx, p.ID, who.Subject, u.ID, now); err != nil {
 			return u, err //nolint:wrapcheck // the store names it
 		}
-		return u, m.audit(ctx, "sso:"+p.ID, "sso.link", "user:"+u.ID, p.Name+" subject "+who.Subject)
+		return u, m.publish(ctx, as(api.EventSSOLinked.Draft(user(u.ID), api.SSOLinked{User: u.ID, Provider: p.ID}),
+			"sso/"+p.ID, "sso"))
 	case !errors.Is(err, api.ErrNotFound):
 		return u, err //nolint:wrapcheck // the store names it
 	case !p.CreateUsers:
@@ -260,7 +263,8 @@ func (m *Module) federated(ctx context.Context, p store.ProviderRecord, who core
 	if err := m.st.Link(ctx, p.ID, who.Subject, id, now); err != nil {
 		return u, err //nolint:wrapcheck // the store names it
 	}
-	return u, m.audit(ctx, "sso:"+p.ID, "user.create", "user:"+id, who.Email+" from "+p.Name)
+	return u, m.publish(ctx, as(api.EventUserCreated.Draft(user(id), api.UserCreated{User: id, Via: "sso", Provider: p.ID}),
+		"sso/"+p.ID, "sso"))
 }
 
 // syncFederated brings an account up to date with what the provider says
@@ -303,10 +307,9 @@ func (m *Module) syncFederated(
 	}
 	// Without the groups claim the groups are unknown, not empty: roles
 	// stay as they were rather than all going.
-	changed := false
+	before := slices.Clone(u.Roles)
 	if !who.Overage && who.Unknown == "" {
-		var err error
-		if changed, err = m.st.SyncRoles(ctx, u.ID, give, m.clock()); err != nil {
+		if _, err := m.st.SyncRoles(ctx, u.ID, give, m.clock()); err != nil {
 			return u, err //nolint:wrapcheck // the store names it
 		}
 	}
@@ -314,15 +317,13 @@ func (m *Module) syncFederated(
 	if u, err = m.st.UserByID(ctx, u.ID); err != nil {
 		return u, err //nolint:wrapcheck // the store names it
 	}
-	detail := "through " + p.Name
-	if changed {
-		detail += "; roles now " + strings.Join(u.Roles, ", ")
-	}
+	d := api.SignedIn{User: u.ID, Method: "sso", Provider: p.ID}
+	kernel.ChangedList(before, u.Roles, &d.Groups, &d.Previous.Groups)
 	switch {
 	case who.Overage:
-		detail += "; roles unchanged: the provider left out the groups claim, as there were too many groups"
+		d.GroupsKept = "the provider left out the groups claim, as there were too many groups"
 	case who.Unknown != "":
-		detail += "; roles unchanged: the groups couldn't be read: " + who.Unknown
+		d.GroupsKept = "the groups couldn't be read: " + who.Unknown
 	}
-	return u, m.audit(ctx, "user:"+u.ID, "sso.sign-in", "user:"+u.ID, detail)
+	return u, m.publish(ctx, as(api.EventSignedIn.Draft(user(u.ID), d), "user/"+u.ID, "sso"))
 }

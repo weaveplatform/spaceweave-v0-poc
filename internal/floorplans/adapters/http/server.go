@@ -200,7 +200,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer got.close()
 	name := filepath.Base(got.path)
-	e, created, err := s.Store.Ingest(got.path)
+	e, created, err := api.As(r.Context(), s.Store).Ingest(got.path)
 	if err != nil {
 		s.internal(w, err)
 		return
@@ -300,7 +300,7 @@ func (s *Server) review(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "the body must be JSON like {\"note\": \"…\"}")
 		return
 	}
-	was, e, err := s.Store.Review(id, action, strings.TrimSpace(body.Note))
+	was, e, err := api.As(r.Context(), s.Store).Review(id, action, strings.TrimSpace(body.Note))
 	if s.storeError(w, err) {
 		return
 	}

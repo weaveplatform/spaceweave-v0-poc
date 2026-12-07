@@ -80,6 +80,60 @@ func (e BrandingSource) Valid() bool {
 	}
 }
 
+// Defines values for EventDeliveryStatus.
+const (
+	Failed    EventDeliveryStatus = "failed"
+	Pending   EventDeliveryStatus = "pending"
+	Retrying  EventDeliveryStatus = "retrying"
+	Succeeded EventDeliveryStatus = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the EventDeliveryStatus enum.
+func (e EventDeliveryStatus) Valid() bool {
+	switch e {
+	case Failed:
+		return true
+	case Pending:
+		return true
+	case Retrying:
+		return true
+	case Succeeded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EventItemOutcome.
+const (
+	EventItemOutcomeRefused EventItemOutcome = "refused"
+)
+
+// Valid indicates whether the value is a known member of the EventItemOutcome enum.
+func (e EventItemOutcome) Valid() bool {
+	switch e {
+	case EventItemOutcomeRefused:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EventTypeOutcome.
+const (
+	EventTypeOutcomeRefused EventTypeOutcome = "refused"
+)
+
+// Valid indicates whether the value is a known member of the EventTypeOutcome enum.
+func (e EventTypeOutcome) Valid() bool {
+	switch e {
+	case EventTypeOutcomeRefused:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GroupMemberStatus.
 const (
 	GroupMemberStatusActive   GroupMemberStatus = "active"
@@ -699,20 +753,6 @@ type AttachedPolicy struct {
 // AttachedPolicyType defines model for AttachedPolicy.Type.
 type AttachedPolicyType string
 
-// AuditEntry defines model for AuditEntry.
-type AuditEntry struct {
-	Action string    `json:"action"`
-	Actor  string    `json:"actor"`
-	At     time.Time `json:"at"`
-	Detail *string   `json:"detail,omitempty"`
-	Target *string   `json:"target,omitempty"`
-}
-
-// AuditTrail defines model for AuditTrail.
-type AuditTrail struct {
-	Entries []AuditEntry `json:"entries"`
-}
-
 // BoundaryInput The managed policy to use as the boundary.
 type BoundaryInput struct {
 	PolicyId string `json:"policyId"`
@@ -837,9 +877,167 @@ type BuildingInput struct {
 	Name string `json:"name"`
 }
 
+// CreatedEventSubscription defines model for CreatedEventSubscription.
+type CreatedEventSubscription struct {
+	// Secret The signing secret, shown only now: whsec_ and the key in base64.
+	Secret       string            `json:"secret"`
+	Subscription EventSubscription `json:"subscription"`
+}
+
 // DefaultVersionInput The version to put in force.
 type DefaultVersionInput struct {
 	Version string `json:"version"`
+}
+
+// Event One thing that happened, in a standard envelope. data's shape is the event type's; an update's data has previous, the earlier values of the fields that changed.
+type Event struct {
+	// Actor Who did it: user/<id>, token/<id>, sso/<provider> or system.
+	Actor           string                 `json:"actor"`
+	Authmethod      *string                `json:"authmethod,omitempty"`
+	Data            map[string]interface{} `json:"data"`
+	Datacontenttype *string                `json:"datacontenttype,omitempty"`
+
+	// Id Unique, and sorts by time. A receiver ignores an id it has seen.
+	Id string `json:"id"`
+
+	// Requestid The request it was part of; every event of one request has the same.
+	Requestid *string `json:"requestid,omitempty"`
+
+	// Sequence The event's position in this installation's record, increasing.
+	Sequence    int64   `json:"sequence"`
+	Source      string  `json:"source"`
+	Sourceip    *string `json:"sourceip,omitempty"`
+	Specversion string  `json:"specversion"`
+
+	// Subject The resource name of what it happened to.
+	Subject *string   `json:"subject,omitempty"`
+	Time    time.Time `json:"time"`
+	Type    string    `json:"type"`
+}
+
+// EventAttempt defines model for EventAttempt.
+type EventAttempt struct {
+	At        time.Time `json:"at"`
+	Error     *string   `json:"error,omitempty"`
+	LatencyMs int       `json:"latencyMs"`
+
+	// Status The receiver's HTTP status; absent when it couldn't be reached.
+	Status *int `json:"status,omitempty"`
+}
+
+// EventDelivery defines model for EventDelivery.
+type EventDelivery struct {
+	AttemptLog    []EventAttempt `json:"attemptLog"`
+	Attempts      int            `json:"attempts"`
+	CreatedAt     time.Time      `json:"createdAt"`
+	EventId       string         `json:"eventId"`
+	EventType     string         `json:"eventType"`
+	Id            string         `json:"id"`
+	NextAttemptAt *time.Time     `json:"nextAttemptAt,omitempty"`
+
+	// Status failed means Spaceweave stopped retrying after three days.
+	Status EventDeliveryStatus `json:"status"`
+}
+
+// EventDeliveryStatus failed means Spaceweave stopped retrying after three days.
+type EventDeliveryStatus string
+
+// EventDeliveryList defines model for EventDeliveryList.
+type EventDeliveryList struct {
+	Deliveries []EventDelivery `json:"deliveries"`
+}
+
+// EventItem defines model for EventItem.
+type EventItem struct {
+	ActorName string `json:"actorName"`
+	Area      string `json:"area"`
+
+	// Event One thing that happened, in a standard envelope. data's shape is the event type's; an update's data has previous, the earlier values of the fields that changed.
+	Event Event `json:"event"`
+
+	// Outcome Set on refused requests and sign-ins.
+	Outcome     *EventItemOutcome `json:"outcome,omitempty"`
+	SubjectName *string           `json:"subjectName,omitempty"`
+
+	// Summary What happened, as a sentence.
+	Summary string `json:"summary"`
+}
+
+// EventItemOutcome Set on refused requests and sign-ins.
+type EventItemOutcome string
+
+// EventPage defines model for EventPage.
+type EventPage struct {
+	Events []EventItem `json:"events"`
+
+	// Next The cursor of the next, older page; absent on the last.
+	Next *string `json:"next,omitempty"`
+}
+
+// EventSubscription defines model for EventSubscription.
+type EventSubscription struct {
+	CreatedAt   time.Time `json:"createdAt"`
+	Description string    `json:"description"`
+
+	// DisabledReason Why Spaceweave turned it off: failing, when every delivery had failed for three days.
+	DisabledReason *string  `json:"disabledReason,omitempty"`
+	Enabled        bool     `json:"enabled"`
+	EventTypes     []string `json:"eventTypes"`
+
+	// FailingSince When deliveries started failing; absent while they succeed.
+	FailingSince *time.Time `json:"failingSince,omitempty"`
+	Id           string     `json:"id"`
+
+	// PreviousSecretExpiresAt Until when deliveries are signed with the previous secret too, after a rotation.
+	PreviousSecretExpiresAt *time.Time `json:"previousSecretExpiresAt,omitempty"`
+
+	// SecretHint The end of the signing secret, to tell it apart.
+	SecretHint *string   `json:"secretHint,omitempty"`
+	Srn        string    `json:"srn"`
+	UpdatedAt  time.Time `json:"updatedAt"`
+	Url        string    `json:"url"`
+	Version    int       `json:"version"`
+}
+
+// EventSubscriptionInput defines model for EventSubscriptionInput.
+type EventSubscriptionInput struct {
+	Description *string `json:"description,omitempty"`
+
+	// Enabled Whether events are sent; true when absent.
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// EventTypes Event types to send: an exact type, an area such as spaceweave.floorplans.*, or * for every event.
+	EventTypes []string `json:"eventTypes"`
+
+	// Url Where events are sent: https, or http to this machine.
+	Url string `json:"url"`
+}
+
+// EventSubscriptionList defines model for EventSubscriptionList.
+type EventSubscriptionList struct {
+	Subscriptions []EventSubscription `json:"subscriptions"`
+}
+
+// EventTestResult defines model for EventTestResult.
+type EventTestResult struct {
+	EventId string `json:"eventId"`
+}
+
+// EventType defines model for EventType.
+type EventType struct {
+	Area        string            `json:"area"`
+	Description string            `json:"description"`
+	Outcome     *EventTypeOutcome `json:"outcome,omitempty"`
+	Type        string            `json:"type"`
+	Version     int               `json:"version"`
+}
+
+// EventTypeOutcome defines model for EventType.Outcome.
+type EventTypeOutcome string
+
+// EventTypeList defines model for EventTypeList.
+type EventTypeList struct {
+	EventTypes []EventType `json:"eventTypes"`
 }
 
 // Floor A floor (level) of a building, with the floor plans assigned to it, newest first. current is the plan people see.
@@ -1444,11 +1642,6 @@ type UpdateAccessSettingsParams struct {
 	BasedOn int `form:"basedOn" json:"basedOn"`
 }
 
-// GetAuditParams defines parameters for GetAudit.
-type GetAuditParams struct {
-	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
-}
-
 // RemoveBrandingLogoParams defines parameters for RemoveBrandingLogo.
 type RemoveBrandingLogoParams struct {
 	// BasedOn The version the change was made against; 409 if the brand has changed since.
@@ -1477,6 +1670,36 @@ type DeleteBuildingParams struct {
 type UpdateBuildingParams struct {
 	// BasedOn The version the change was made against; 409 if the record has changed since.
 	BasedOn int `form:"basedOn" json:"basedOn"`
+}
+
+// UpdateEventSubscriptionParams defines parameters for UpdateEventSubscription.
+type UpdateEventSubscriptionParams struct {
+	// BasedOn The version the change was made to.
+	BasedOn int `form:"basedOn" json:"basedOn"`
+}
+
+// ListEventsParams defines parameters for ListEvents.
+type ListEventsParams struct {
+	// Type An event type, or a prefix of one ending in a dot or *, such as spaceweave.identity.
+	Type *string `form:"type,omitempty" json:"type,omitempty"`
+
+	// Actor Who did it: user/<id>, token/<id>, sso/<provider> or system.
+	Actor *string `form:"actor,omitempty" json:"actor,omitempty"`
+
+	// Subject A resource name, or the start of one: everything under a site, say.
+	Subject *string `form:"subject,omitempty" json:"subject,omitempty"`
+
+	// Since Only what happened at or after this time.
+	Since *time.Time `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until Only what happened before this time.
+	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
+
+	// Cursor Where the previous page ended: its next value.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit How many to return; 50 when absent.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // DeleteFloorParams defines parameters for DeleteFloor.
@@ -1620,6 +1843,12 @@ type UpdateBuildingJSONRequestBody = BuildingInput
 // CreateFloorJSONRequestBody defines body for CreateFloor for application/json ContentType.
 type CreateFloorJSONRequestBody = FloorInput
 
+// CreateEventSubscriptionJSONRequestBody defines body for CreateEventSubscription for application/json ContentType.
+type CreateEventSubscriptionJSONRequestBody = EventSubscriptionInput
+
+// UpdateEventSubscriptionJSONRequestBody defines body for UpdateEventSubscription for application/json ContentType.
+type UpdateEventSubscriptionJSONRequestBody = EventSubscriptionInput
+
 // UpdateFloorJSONRequestBody defines body for UpdateFloor for application/json ContentType.
 type UpdateFloorJSONRequestBody = FloorInput
 
@@ -1695,9 +1924,6 @@ type ServerInterface interface {
 	// (DELETE /application-tokens/{tokenId})
 	RevokeApplicationToken(w http.ResponseWriter, r *http.Request, tokenId string)
 
-	// (GET /audit)
-	GetAudit(w http.ResponseWriter, r *http.Request, params GetAuditParams)
-
 	// (DELETE /branding)
 	ResetBranding(w http.ResponseWriter, r *http.Request)
 
@@ -1721,6 +1947,39 @@ type ServerInterface interface {
 
 	// (POST /buildings/{buildingId}/floors)
 	CreateFloor(w http.ResponseWriter, r *http.Request, buildingId string)
+
+	// (GET /event-subscriptions)
+	ListEventSubscriptions(w http.ResponseWriter, r *http.Request)
+
+	// (POST /event-subscriptions)
+	CreateEventSubscription(w http.ResponseWriter, r *http.Request)
+
+	// (DELETE /event-subscriptions/{subscriptionId})
+	DeleteEventSubscription(w http.ResponseWriter, r *http.Request, subscriptionId string)
+
+	// (GET /event-subscriptions/{subscriptionId})
+	GetEventSubscription(w http.ResponseWriter, r *http.Request, subscriptionId string)
+
+	// (PUT /event-subscriptions/{subscriptionId})
+	UpdateEventSubscription(w http.ResponseWriter, r *http.Request, subscriptionId string, params UpdateEventSubscriptionParams)
+
+	// (GET /event-subscriptions/{subscriptionId}/deliveries)
+	ListEventDeliveries(w http.ResponseWriter, r *http.Request, subscriptionId string)
+
+	// (POST /event-subscriptions/{subscriptionId}/deliveries/{deliveryId}/redeliver)
+	RedeliverEvent(w http.ResponseWriter, r *http.Request, subscriptionId string, deliveryId string)
+
+	// (POST /event-subscriptions/{subscriptionId}/secret)
+	RotateEventSubscriptionSecret(w http.ResponseWriter, r *http.Request, subscriptionId string)
+
+	// (POST /event-subscriptions/{subscriptionId}/test)
+	TestEventSubscription(w http.ResponseWriter, r *http.Request, subscriptionId string)
+
+	// (GET /event-types)
+	ListEventTypes(w http.ResponseWriter, r *http.Request)
+
+	// (GET /events)
+	ListEvents(w http.ResponseWriter, r *http.Request, params ListEventsParams)
 
 	// (DELETE /floors/{floorId})
 	DeleteFloor(w http.ResponseWriter, r *http.Request, floorId string, params DeleteFloorParams)
@@ -1905,11 +2164,6 @@ func (_ Unimplemented) RevokeApplicationToken(w http.ResponseWriter, r *http.Req
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// (GET /audit)
-func (_ Unimplemented) GetAudit(w http.ResponseWriter, r *http.Request, params GetAuditParams) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
 // (DELETE /branding)
 func (_ Unimplemented) ResetBranding(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -1947,6 +2201,61 @@ func (_ Unimplemented) UpdateBuilding(w http.ResponseWriter, r *http.Request, bu
 
 // (POST /buildings/{buildingId}/floors)
 func (_ Unimplemented) CreateFloor(w http.ResponseWriter, r *http.Request, buildingId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /event-subscriptions)
+func (_ Unimplemented) ListEventSubscriptions(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /event-subscriptions)
+func (_ Unimplemented) CreateEventSubscription(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /event-subscriptions/{subscriptionId})
+func (_ Unimplemented) DeleteEventSubscription(w http.ResponseWriter, r *http.Request, subscriptionId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /event-subscriptions/{subscriptionId})
+func (_ Unimplemented) GetEventSubscription(w http.ResponseWriter, r *http.Request, subscriptionId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /event-subscriptions/{subscriptionId})
+func (_ Unimplemented) UpdateEventSubscription(w http.ResponseWriter, r *http.Request, subscriptionId string, params UpdateEventSubscriptionParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /event-subscriptions/{subscriptionId}/deliveries)
+func (_ Unimplemented) ListEventDeliveries(w http.ResponseWriter, r *http.Request, subscriptionId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /event-subscriptions/{subscriptionId}/deliveries/{deliveryId}/redeliver)
+func (_ Unimplemented) RedeliverEvent(w http.ResponseWriter, r *http.Request, subscriptionId string, deliveryId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /event-subscriptions/{subscriptionId}/secret)
+func (_ Unimplemented) RotateEventSubscriptionSecret(w http.ResponseWriter, r *http.Request, subscriptionId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /event-subscriptions/{subscriptionId}/test)
+func (_ Unimplemented) TestEventSubscription(w http.ResponseWriter, r *http.Request, subscriptionId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /event-types)
+func (_ Unimplemented) ListEventTypes(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /events)
+func (_ Unimplemented) ListEvents(w http.ResponseWriter, r *http.Request, params ListEventsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2315,39 +2624,6 @@ func (siw *ServerInterfaceWrapper) RevokeApplicationToken(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
-// GetAudit operation middleware
-func (siw *ServerInterfaceWrapper) GetAudit(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params GetAuditParams
-
-	// ------------- Optional query parameter "limit" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetAudit(w, r, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // ResetBranding operation middleware
 func (siw *ServerInterfaceWrapper) ResetBranding(w http.ResponseWriter, r *http.Request) {
 
@@ -2575,6 +2851,366 @@ func (siw *ServerInterfaceWrapper) CreateFloor(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateFloor(w, r, buildingId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListEventSubscriptions operation middleware
+func (siw *ServerInterfaceWrapper) ListEventSubscriptions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEventSubscriptions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateEventSubscription operation middleware
+func (siw *ServerInterfaceWrapper) CreateEventSubscription(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateEventSubscription(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteEventSubscription operation middleware
+func (siw *ServerInterfaceWrapper) DeleteEventSubscription(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "subscriptionId" -------------
+	var subscriptionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "subscriptionId", chi.URLParam(r, "subscriptionId"), &subscriptionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "subscriptionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteEventSubscription(w, r, subscriptionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetEventSubscription operation middleware
+func (siw *ServerInterfaceWrapper) GetEventSubscription(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "subscriptionId" -------------
+	var subscriptionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "subscriptionId", chi.URLParam(r, "subscriptionId"), &subscriptionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "subscriptionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetEventSubscription(w, r, subscriptionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateEventSubscription operation middleware
+func (siw *ServerInterfaceWrapper) UpdateEventSubscription(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "subscriptionId" -------------
+	var subscriptionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "subscriptionId", chi.URLParam(r, "subscriptionId"), &subscriptionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "subscriptionId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateEventSubscriptionParams
+
+	// ------------- Required query parameter "basedOn" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "basedOn", r.URL.Query(), &params.BasedOn, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "basedOn"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "basedOn", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateEventSubscription(w, r, subscriptionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListEventDeliveries operation middleware
+func (siw *ServerInterfaceWrapper) ListEventDeliveries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "subscriptionId" -------------
+	var subscriptionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "subscriptionId", chi.URLParam(r, "subscriptionId"), &subscriptionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "subscriptionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEventDeliveries(w, r, subscriptionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RedeliverEvent operation middleware
+func (siw *ServerInterfaceWrapper) RedeliverEvent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "subscriptionId" -------------
+	var subscriptionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "subscriptionId", chi.URLParam(r, "subscriptionId"), &subscriptionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "subscriptionId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "deliveryId" -------------
+	var deliveryId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "deliveryId", chi.URLParam(r, "deliveryId"), &deliveryId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "deliveryId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RedeliverEvent(w, r, subscriptionId, deliveryId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RotateEventSubscriptionSecret operation middleware
+func (siw *ServerInterfaceWrapper) RotateEventSubscriptionSecret(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "subscriptionId" -------------
+	var subscriptionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "subscriptionId", chi.URLParam(r, "subscriptionId"), &subscriptionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "subscriptionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RotateEventSubscriptionSecret(w, r, subscriptionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestEventSubscription operation middleware
+func (siw *ServerInterfaceWrapper) TestEventSubscription(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "subscriptionId" -------------
+	var subscriptionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "subscriptionId", chi.URLParam(r, "subscriptionId"), &subscriptionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "subscriptionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestEventSubscription(w, r, subscriptionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListEventTypes operation middleware
+func (siw *ServerInterfaceWrapper) ListEventTypes(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEventTypes(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListEventsParams
+
+	// ------------- Optional query parameter "type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "type", r.URL.Query(), &params.Type, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "actor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "actor", r.URL.Query(), &params.Actor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "actor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "actor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "subject" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "subject", r.URL.Query(), &params.Subject, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "subject"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "subject", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "until" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "until", r.URL.Query(), &params.Until, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEvents(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4326,9 +4962,6 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/application-tokens/{tokenId}", wrapper.RevokeApplicationToken)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/audit", wrapper.GetAudit)
-	})
-	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/branding", wrapper.ResetBranding)
 	})
 	r.Group(func(r chi.Router) {
@@ -4351,6 +4984,39 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/buildings/{buildingId}/floors", wrapper.CreateFloor)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/event-subscriptions", wrapper.ListEventSubscriptions)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/event-subscriptions", wrapper.CreateEventSubscription)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/event-subscriptions/{subscriptionId}", wrapper.DeleteEventSubscription)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/event-subscriptions/{subscriptionId}", wrapper.GetEventSubscription)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/event-subscriptions/{subscriptionId}", wrapper.UpdateEventSubscription)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/event-subscriptions/{subscriptionId}/deliveries", wrapper.ListEventDeliveries)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/event-subscriptions/{subscriptionId}/deliveries/{deliveryId}/redeliver", wrapper.RedeliverEvent)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/event-subscriptions/{subscriptionId}/secret", wrapper.RotateEventSubscriptionSecret)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/event-subscriptions/{subscriptionId}/test", wrapper.TestEventSubscription)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/event-types", wrapper.ListEventTypes)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/events", wrapper.ListEvents)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/floors/{floorId}", wrapper.DeleteFloor)
@@ -5301,168 +5967,6 @@ func (response RevokeApplicationToken500ApplicationProblemPlusJSONResponse) Visi
 type RevokeApplicationToken503ApplicationProblemPlusJSONResponse Problem
 
 func (response RevokeApplicationToken503ApplicationProblemPlusJSONResponse) VisitRevokeApplicationTokenResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(503)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetAuditRequestObject struct {
-	Params GetAuditParams
-}
-
-type GetAuditResponseObject interface {
-	VisitGetAuditResponse(w http.ResponseWriter) error
-}
-
-type GetAudit200JSONResponse AuditTrail
-
-func (response GetAudit200JSONResponse) VisitGetAuditResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetAudit400ApplicationProblemPlusJSONResponse Problem
-
-func (response GetAudit400ApplicationProblemPlusJSONResponse) VisitGetAuditResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetAudit401ApplicationProblemPlusJSONResponse Problem
-
-func (response GetAudit401ApplicationProblemPlusJSONResponse) VisitGetAuditResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetAudit403ApplicationProblemPlusJSONResponse Problem
-
-func (response GetAudit403ApplicationProblemPlusJSONResponse) VisitGetAuditResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetAudit404ApplicationProblemPlusJSONResponse Problem
-
-func (response GetAudit404ApplicationProblemPlusJSONResponse) VisitGetAuditResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetAudit409ApplicationProblemPlusJSONResponse Problem
-
-func (response GetAudit409ApplicationProblemPlusJSONResponse) VisitGetAuditResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetAudit413ApplicationProblemPlusJSONResponse Problem
-
-func (response GetAudit413ApplicationProblemPlusJSONResponse) VisitGetAuditResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(413)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetAudit415ApplicationProblemPlusJSONResponse Problem
-
-func (response GetAudit415ApplicationProblemPlusJSONResponse) VisitGetAuditResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(415)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetAudit422ApplicationProblemPlusJSONResponse Problem
-
-func (response GetAudit422ApplicationProblemPlusJSONResponse) VisitGetAuditResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(422)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetAudit500ApplicationProblemPlusJSONResponse Problem
-
-func (response GetAudit500ApplicationProblemPlusJSONResponse) VisitGetAuditResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(500)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetAudit503ApplicationProblemPlusJSONResponse Problem
-
-func (response GetAudit503ApplicationProblemPlusJSONResponse) VisitGetAuditResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -6758,6 +7262,1783 @@ func (response CreateFloor500ApplicationProblemPlusJSONResponse) VisitCreateFloo
 type CreateFloor503ApplicationProblemPlusJSONResponse Problem
 
 func (response CreateFloor503ApplicationProblemPlusJSONResponse) VisitCreateFloorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventSubscriptionsRequestObject struct {
+}
+
+type ListEventSubscriptionsResponseObject interface {
+	VisitListEventSubscriptionsResponse(w http.ResponseWriter) error
+}
+
+type ListEventSubscriptions200JSONResponse EventSubscriptionList
+
+func (response ListEventSubscriptions200JSONResponse) VisitListEventSubscriptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventSubscriptions400ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventSubscriptions400ApplicationProblemPlusJSONResponse) VisitListEventSubscriptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventSubscriptions401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventSubscriptions401ApplicationProblemPlusJSONResponse) VisitListEventSubscriptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventSubscriptions403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventSubscriptions403ApplicationProblemPlusJSONResponse) VisitListEventSubscriptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventSubscriptions404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventSubscriptions404ApplicationProblemPlusJSONResponse) VisitListEventSubscriptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventSubscriptions409ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventSubscriptions409ApplicationProblemPlusJSONResponse) VisitListEventSubscriptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventSubscriptions413ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventSubscriptions413ApplicationProblemPlusJSONResponse) VisitListEventSubscriptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventSubscriptions415ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventSubscriptions415ApplicationProblemPlusJSONResponse) VisitListEventSubscriptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventSubscriptions422ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventSubscriptions422ApplicationProblemPlusJSONResponse) VisitListEventSubscriptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventSubscriptions500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventSubscriptions500ApplicationProblemPlusJSONResponse) VisitListEventSubscriptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventSubscriptions503ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventSubscriptions503ApplicationProblemPlusJSONResponse) VisitListEventSubscriptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEventSubscriptionRequestObject struct {
+	Body *CreateEventSubscriptionJSONRequestBody
+}
+
+type CreateEventSubscriptionResponseObject interface {
+	VisitCreateEventSubscriptionResponse(w http.ResponseWriter) error
+}
+
+type CreateEventSubscription201JSONResponse CreatedEventSubscription
+
+func (response CreateEventSubscription201JSONResponse) VisitCreateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEventSubscription400ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateEventSubscription400ApplicationProblemPlusJSONResponse) VisitCreateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEventSubscription401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateEventSubscription401ApplicationProblemPlusJSONResponse) VisitCreateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEventSubscription403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateEventSubscription403ApplicationProblemPlusJSONResponse) VisitCreateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEventSubscription404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateEventSubscription404ApplicationProblemPlusJSONResponse) VisitCreateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEventSubscription409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateEventSubscription409ApplicationProblemPlusJSONResponse) VisitCreateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEventSubscription413ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateEventSubscription413ApplicationProblemPlusJSONResponse) VisitCreateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEventSubscription415ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateEventSubscription415ApplicationProblemPlusJSONResponse) VisitCreateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEventSubscription422ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateEventSubscription422ApplicationProblemPlusJSONResponse) VisitCreateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEventSubscription500ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateEventSubscription500ApplicationProblemPlusJSONResponse) VisitCreateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEventSubscription503ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateEventSubscription503ApplicationProblemPlusJSONResponse) VisitCreateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEventSubscriptionRequestObject struct {
+	SubscriptionId string `json:"subscriptionId"`
+}
+
+type DeleteEventSubscriptionResponseObject interface {
+	VisitDeleteEventSubscriptionResponse(w http.ResponseWriter) error
+}
+
+type DeleteEventSubscription204Response struct {
+}
+
+func (response DeleteEventSubscription204Response) VisitDeleteEventSubscriptionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteEventSubscription400ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteEventSubscription400ApplicationProblemPlusJSONResponse) VisitDeleteEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEventSubscription401ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteEventSubscription401ApplicationProblemPlusJSONResponse) VisitDeleteEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEventSubscription403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteEventSubscription403ApplicationProblemPlusJSONResponse) VisitDeleteEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEventSubscription404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteEventSubscription404ApplicationProblemPlusJSONResponse) VisitDeleteEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEventSubscription409ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteEventSubscription409ApplicationProblemPlusJSONResponse) VisitDeleteEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEventSubscription413ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteEventSubscription413ApplicationProblemPlusJSONResponse) VisitDeleteEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEventSubscription415ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteEventSubscription415ApplicationProblemPlusJSONResponse) VisitDeleteEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEventSubscription422ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteEventSubscription422ApplicationProblemPlusJSONResponse) VisitDeleteEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEventSubscription500ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteEventSubscription500ApplicationProblemPlusJSONResponse) VisitDeleteEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEventSubscription503ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteEventSubscription503ApplicationProblemPlusJSONResponse) VisitDeleteEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventSubscriptionRequestObject struct {
+	SubscriptionId string `json:"subscriptionId"`
+}
+
+type GetEventSubscriptionResponseObject interface {
+	VisitGetEventSubscriptionResponse(w http.ResponseWriter) error
+}
+
+type GetEventSubscription200JSONResponse EventSubscription
+
+func (response GetEventSubscription200JSONResponse) VisitGetEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventSubscription400ApplicationProblemPlusJSONResponse Problem
+
+func (response GetEventSubscription400ApplicationProblemPlusJSONResponse) VisitGetEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventSubscription401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetEventSubscription401ApplicationProblemPlusJSONResponse) VisitGetEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventSubscription403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetEventSubscription403ApplicationProblemPlusJSONResponse) VisitGetEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventSubscription404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetEventSubscription404ApplicationProblemPlusJSONResponse) VisitGetEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventSubscription409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetEventSubscription409ApplicationProblemPlusJSONResponse) VisitGetEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventSubscription413ApplicationProblemPlusJSONResponse Problem
+
+func (response GetEventSubscription413ApplicationProblemPlusJSONResponse) VisitGetEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventSubscription415ApplicationProblemPlusJSONResponse Problem
+
+func (response GetEventSubscription415ApplicationProblemPlusJSONResponse) VisitGetEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventSubscription422ApplicationProblemPlusJSONResponse Problem
+
+func (response GetEventSubscription422ApplicationProblemPlusJSONResponse) VisitGetEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventSubscription500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetEventSubscription500ApplicationProblemPlusJSONResponse) VisitGetEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventSubscription503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetEventSubscription503ApplicationProblemPlusJSONResponse) VisitGetEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEventSubscriptionRequestObject struct {
+	SubscriptionId string `json:"subscriptionId"`
+	Params         UpdateEventSubscriptionParams
+	Body           *UpdateEventSubscriptionJSONRequestBody
+}
+
+type UpdateEventSubscriptionResponseObject interface {
+	VisitUpdateEventSubscriptionResponse(w http.ResponseWriter) error
+}
+
+type UpdateEventSubscription200JSONResponse EventSubscription
+
+func (response UpdateEventSubscription200JSONResponse) VisitUpdateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEventSubscription400ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateEventSubscription400ApplicationProblemPlusJSONResponse) VisitUpdateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEventSubscription401ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateEventSubscription401ApplicationProblemPlusJSONResponse) VisitUpdateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEventSubscription403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateEventSubscription403ApplicationProblemPlusJSONResponse) VisitUpdateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEventSubscription404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateEventSubscription404ApplicationProblemPlusJSONResponse) VisitUpdateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEventSubscription409ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateEventSubscription409ApplicationProblemPlusJSONResponse) VisitUpdateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEventSubscription413ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateEventSubscription413ApplicationProblemPlusJSONResponse) VisitUpdateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEventSubscription415ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateEventSubscription415ApplicationProblemPlusJSONResponse) VisitUpdateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEventSubscription422ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateEventSubscription422ApplicationProblemPlusJSONResponse) VisitUpdateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEventSubscription500ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateEventSubscription500ApplicationProblemPlusJSONResponse) VisitUpdateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEventSubscription503ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateEventSubscription503ApplicationProblemPlusJSONResponse) VisitUpdateEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventDeliveriesRequestObject struct {
+	SubscriptionId string `json:"subscriptionId"`
+}
+
+type ListEventDeliveriesResponseObject interface {
+	VisitListEventDeliveriesResponse(w http.ResponseWriter) error
+}
+
+type ListEventDeliveries200JSONResponse EventDeliveryList
+
+func (response ListEventDeliveries200JSONResponse) VisitListEventDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventDeliveries400ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventDeliveries400ApplicationProblemPlusJSONResponse) VisitListEventDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventDeliveries401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventDeliveries401ApplicationProblemPlusJSONResponse) VisitListEventDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventDeliveries403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventDeliveries403ApplicationProblemPlusJSONResponse) VisitListEventDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventDeliveries404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventDeliveries404ApplicationProblemPlusJSONResponse) VisitListEventDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventDeliveries409ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventDeliveries409ApplicationProblemPlusJSONResponse) VisitListEventDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventDeliveries413ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventDeliveries413ApplicationProblemPlusJSONResponse) VisitListEventDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventDeliveries415ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventDeliveries415ApplicationProblemPlusJSONResponse) VisitListEventDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventDeliveries422ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventDeliveries422ApplicationProblemPlusJSONResponse) VisitListEventDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventDeliveries500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventDeliveries500ApplicationProblemPlusJSONResponse) VisitListEventDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventDeliveries503ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventDeliveries503ApplicationProblemPlusJSONResponse) VisitListEventDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeliverEventRequestObject struct {
+	SubscriptionId string `json:"subscriptionId"`
+	DeliveryId     string `json:"deliveryId"`
+}
+
+type RedeliverEventResponseObject interface {
+	VisitRedeliverEventResponse(w http.ResponseWriter) error
+}
+
+type RedeliverEvent202JSONResponse EventDelivery
+
+func (response RedeliverEvent202JSONResponse) VisitRedeliverEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeliverEvent400ApplicationProblemPlusJSONResponse Problem
+
+func (response RedeliverEvent400ApplicationProblemPlusJSONResponse) VisitRedeliverEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeliverEvent401ApplicationProblemPlusJSONResponse Problem
+
+func (response RedeliverEvent401ApplicationProblemPlusJSONResponse) VisitRedeliverEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeliverEvent403ApplicationProblemPlusJSONResponse Problem
+
+func (response RedeliverEvent403ApplicationProblemPlusJSONResponse) VisitRedeliverEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeliverEvent404ApplicationProblemPlusJSONResponse Problem
+
+func (response RedeliverEvent404ApplicationProblemPlusJSONResponse) VisitRedeliverEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeliverEvent409ApplicationProblemPlusJSONResponse Problem
+
+func (response RedeliverEvent409ApplicationProblemPlusJSONResponse) VisitRedeliverEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeliverEvent413ApplicationProblemPlusJSONResponse Problem
+
+func (response RedeliverEvent413ApplicationProblemPlusJSONResponse) VisitRedeliverEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeliverEvent415ApplicationProblemPlusJSONResponse Problem
+
+func (response RedeliverEvent415ApplicationProblemPlusJSONResponse) VisitRedeliverEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeliverEvent422ApplicationProblemPlusJSONResponse Problem
+
+func (response RedeliverEvent422ApplicationProblemPlusJSONResponse) VisitRedeliverEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeliverEvent500ApplicationProblemPlusJSONResponse Problem
+
+func (response RedeliverEvent500ApplicationProblemPlusJSONResponse) VisitRedeliverEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RedeliverEvent503ApplicationProblemPlusJSONResponse Problem
+
+func (response RedeliverEvent503ApplicationProblemPlusJSONResponse) VisitRedeliverEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateEventSubscriptionSecretRequestObject struct {
+	SubscriptionId string `json:"subscriptionId"`
+}
+
+type RotateEventSubscriptionSecretResponseObject interface {
+	VisitRotateEventSubscriptionSecretResponse(w http.ResponseWriter) error
+}
+
+type RotateEventSubscriptionSecret200JSONResponse CreatedEventSubscription
+
+func (response RotateEventSubscriptionSecret200JSONResponse) VisitRotateEventSubscriptionSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateEventSubscriptionSecret400ApplicationProblemPlusJSONResponse Problem
+
+func (response RotateEventSubscriptionSecret400ApplicationProblemPlusJSONResponse) VisitRotateEventSubscriptionSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateEventSubscriptionSecret401ApplicationProblemPlusJSONResponse Problem
+
+func (response RotateEventSubscriptionSecret401ApplicationProblemPlusJSONResponse) VisitRotateEventSubscriptionSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateEventSubscriptionSecret403ApplicationProblemPlusJSONResponse Problem
+
+func (response RotateEventSubscriptionSecret403ApplicationProblemPlusJSONResponse) VisitRotateEventSubscriptionSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateEventSubscriptionSecret404ApplicationProblemPlusJSONResponse Problem
+
+func (response RotateEventSubscriptionSecret404ApplicationProblemPlusJSONResponse) VisitRotateEventSubscriptionSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateEventSubscriptionSecret409ApplicationProblemPlusJSONResponse Problem
+
+func (response RotateEventSubscriptionSecret409ApplicationProblemPlusJSONResponse) VisitRotateEventSubscriptionSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateEventSubscriptionSecret413ApplicationProblemPlusJSONResponse Problem
+
+func (response RotateEventSubscriptionSecret413ApplicationProblemPlusJSONResponse) VisitRotateEventSubscriptionSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateEventSubscriptionSecret415ApplicationProblemPlusJSONResponse Problem
+
+func (response RotateEventSubscriptionSecret415ApplicationProblemPlusJSONResponse) VisitRotateEventSubscriptionSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateEventSubscriptionSecret422ApplicationProblemPlusJSONResponse Problem
+
+func (response RotateEventSubscriptionSecret422ApplicationProblemPlusJSONResponse) VisitRotateEventSubscriptionSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateEventSubscriptionSecret500ApplicationProblemPlusJSONResponse Problem
+
+func (response RotateEventSubscriptionSecret500ApplicationProblemPlusJSONResponse) VisitRotateEventSubscriptionSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateEventSubscriptionSecret503ApplicationProblemPlusJSONResponse Problem
+
+func (response RotateEventSubscriptionSecret503ApplicationProblemPlusJSONResponse) VisitRotateEventSubscriptionSecretResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestEventSubscriptionRequestObject struct {
+	SubscriptionId string `json:"subscriptionId"`
+}
+
+type TestEventSubscriptionResponseObject interface {
+	VisitTestEventSubscriptionResponse(w http.ResponseWriter) error
+}
+
+type TestEventSubscription202JSONResponse EventTestResult
+
+func (response TestEventSubscription202JSONResponse) VisitTestEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestEventSubscription400ApplicationProblemPlusJSONResponse Problem
+
+func (response TestEventSubscription400ApplicationProblemPlusJSONResponse) VisitTestEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestEventSubscription401ApplicationProblemPlusJSONResponse Problem
+
+func (response TestEventSubscription401ApplicationProblemPlusJSONResponse) VisitTestEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestEventSubscription403ApplicationProblemPlusJSONResponse Problem
+
+func (response TestEventSubscription403ApplicationProblemPlusJSONResponse) VisitTestEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestEventSubscription404ApplicationProblemPlusJSONResponse Problem
+
+func (response TestEventSubscription404ApplicationProblemPlusJSONResponse) VisitTestEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestEventSubscription409ApplicationProblemPlusJSONResponse Problem
+
+func (response TestEventSubscription409ApplicationProblemPlusJSONResponse) VisitTestEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestEventSubscription413ApplicationProblemPlusJSONResponse Problem
+
+func (response TestEventSubscription413ApplicationProblemPlusJSONResponse) VisitTestEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestEventSubscription415ApplicationProblemPlusJSONResponse Problem
+
+func (response TestEventSubscription415ApplicationProblemPlusJSONResponse) VisitTestEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestEventSubscription422ApplicationProblemPlusJSONResponse Problem
+
+func (response TestEventSubscription422ApplicationProblemPlusJSONResponse) VisitTestEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestEventSubscription500ApplicationProblemPlusJSONResponse Problem
+
+func (response TestEventSubscription500ApplicationProblemPlusJSONResponse) VisitTestEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestEventSubscription503ApplicationProblemPlusJSONResponse Problem
+
+func (response TestEventSubscription503ApplicationProblemPlusJSONResponse) VisitTestEventSubscriptionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventTypesRequestObject struct {
+}
+
+type ListEventTypesResponseObject interface {
+	VisitListEventTypesResponse(w http.ResponseWriter) error
+}
+
+type ListEventTypes200JSONResponse EventTypeList
+
+func (response ListEventTypes200JSONResponse) VisitListEventTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventTypes400ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventTypes400ApplicationProblemPlusJSONResponse) VisitListEventTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventTypes401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventTypes401ApplicationProblemPlusJSONResponse) VisitListEventTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventTypes403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventTypes403ApplicationProblemPlusJSONResponse) VisitListEventTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventTypes404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventTypes404ApplicationProblemPlusJSONResponse) VisitListEventTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventTypes409ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventTypes409ApplicationProblemPlusJSONResponse) VisitListEventTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventTypes413ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventTypes413ApplicationProblemPlusJSONResponse) VisitListEventTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventTypes415ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventTypes415ApplicationProblemPlusJSONResponse) VisitListEventTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventTypes422ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventTypes422ApplicationProblemPlusJSONResponse) VisitListEventTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventTypes500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventTypes500ApplicationProblemPlusJSONResponse) VisitListEventTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventTypes503ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEventTypes503ApplicationProblemPlusJSONResponse) VisitListEventTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventsRequestObject struct {
+	Params ListEventsParams
+}
+
+type ListEventsResponseObject interface {
+	VisitListEventsResponse(w http.ResponseWriter) error
+}
+
+type ListEvents200JSONResponse EventPage
+
+func (response ListEvents200JSONResponse) VisitListEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEvents400ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEvents400ApplicationProblemPlusJSONResponse) VisitListEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEvents401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEvents401ApplicationProblemPlusJSONResponse) VisitListEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEvents403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEvents403ApplicationProblemPlusJSONResponse) VisitListEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEvents404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEvents404ApplicationProblemPlusJSONResponse) VisitListEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEvents409ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEvents409ApplicationProblemPlusJSONResponse) VisitListEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEvents413ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEvents413ApplicationProblemPlusJSONResponse) VisitListEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEvents415ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEvents415ApplicationProblemPlusJSONResponse) VisitListEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEvents422ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEvents422ApplicationProblemPlusJSONResponse) VisitListEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEvents500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEvents500ApplicationProblemPlusJSONResponse) VisitListEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEvents503ApplicationProblemPlusJSONResponse Problem
+
+func (response ListEvents503ApplicationProblemPlusJSONResponse) VisitListEventsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -15007,9 +17288,6 @@ type StrictServerInterface interface {
 	// (DELETE /application-tokens/{tokenId})
 	RevokeApplicationToken(ctx context.Context, request RevokeApplicationTokenRequestObject) (RevokeApplicationTokenResponseObject, error)
 
-	// (GET /audit)
-	GetAudit(ctx context.Context, request GetAuditRequestObject) (GetAuditResponseObject, error)
-
 	// (DELETE /branding)
 	ResetBranding(ctx context.Context, request ResetBrandingRequestObject) (ResetBrandingResponseObject, error)
 
@@ -15033,6 +17311,39 @@ type StrictServerInterface interface {
 
 	// (POST /buildings/{buildingId}/floors)
 	CreateFloor(ctx context.Context, request CreateFloorRequestObject) (CreateFloorResponseObject, error)
+
+	// (GET /event-subscriptions)
+	ListEventSubscriptions(ctx context.Context, request ListEventSubscriptionsRequestObject) (ListEventSubscriptionsResponseObject, error)
+
+	// (POST /event-subscriptions)
+	CreateEventSubscription(ctx context.Context, request CreateEventSubscriptionRequestObject) (CreateEventSubscriptionResponseObject, error)
+
+	// (DELETE /event-subscriptions/{subscriptionId})
+	DeleteEventSubscription(ctx context.Context, request DeleteEventSubscriptionRequestObject) (DeleteEventSubscriptionResponseObject, error)
+
+	// (GET /event-subscriptions/{subscriptionId})
+	GetEventSubscription(ctx context.Context, request GetEventSubscriptionRequestObject) (GetEventSubscriptionResponseObject, error)
+
+	// (PUT /event-subscriptions/{subscriptionId})
+	UpdateEventSubscription(ctx context.Context, request UpdateEventSubscriptionRequestObject) (UpdateEventSubscriptionResponseObject, error)
+
+	// (GET /event-subscriptions/{subscriptionId}/deliveries)
+	ListEventDeliveries(ctx context.Context, request ListEventDeliveriesRequestObject) (ListEventDeliveriesResponseObject, error)
+
+	// (POST /event-subscriptions/{subscriptionId}/deliveries/{deliveryId}/redeliver)
+	RedeliverEvent(ctx context.Context, request RedeliverEventRequestObject) (RedeliverEventResponseObject, error)
+
+	// (POST /event-subscriptions/{subscriptionId}/secret)
+	RotateEventSubscriptionSecret(ctx context.Context, request RotateEventSubscriptionSecretRequestObject) (RotateEventSubscriptionSecretResponseObject, error)
+
+	// (POST /event-subscriptions/{subscriptionId}/test)
+	TestEventSubscription(ctx context.Context, request TestEventSubscriptionRequestObject) (TestEventSubscriptionResponseObject, error)
+
+	// (GET /event-types)
+	ListEventTypes(ctx context.Context, request ListEventTypesRequestObject) (ListEventTypesResponseObject, error)
+
+	// (GET /events)
+	ListEvents(ctx context.Context, request ListEventsRequestObject) (ListEventsResponseObject, error)
 
 	// (DELETE /floors/{floorId})
 	DeleteFloor(ctx context.Context, request DeleteFloorRequestObject) (DeleteFloorResponseObject, error)
@@ -15365,32 +17676,6 @@ func (sh *strictHandler) RevokeApplicationToken(w http.ResponseWriter, r *http.R
 	}
 }
 
-// GetAudit operation middleware
-func (sh *strictHandler) GetAudit(w http.ResponseWriter, r *http.Request, params GetAuditParams) {
-	var request GetAuditRequestObject
-
-	request.Params = params
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.GetAudit(ctx, request.(GetAuditRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetAudit")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(GetAuditResponseObject); ok {
-		if err := validResponse.VisitGetAuditResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
 // ResetBranding operation middleware
 func (sh *strictHandler) ResetBranding(w http.ResponseWriter, r *http.Request) {
 	var request ResetBrandingRequestObject
@@ -15613,6 +17898,302 @@ func (sh *strictHandler) CreateFloor(w http.ResponseWriter, r *http.Request, bui
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateFloorResponseObject); ok {
 		if err := validResponse.VisitCreateFloorResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListEventSubscriptions operation middleware
+func (sh *strictHandler) ListEventSubscriptions(w http.ResponseWriter, r *http.Request) {
+	var request ListEventSubscriptionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListEventSubscriptions(ctx, request.(ListEventSubscriptionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEventSubscriptions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListEventSubscriptionsResponseObject); ok {
+		if err := validResponse.VisitListEventSubscriptionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateEventSubscription operation middleware
+func (sh *strictHandler) CreateEventSubscription(w http.ResponseWriter, r *http.Request) {
+	var request CreateEventSubscriptionRequestObject
+
+	var body CreateEventSubscriptionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateEventSubscription(ctx, request.(CreateEventSubscriptionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateEventSubscription")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateEventSubscriptionResponseObject); ok {
+		if err := validResponse.VisitCreateEventSubscriptionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteEventSubscription operation middleware
+func (sh *strictHandler) DeleteEventSubscription(w http.ResponseWriter, r *http.Request, subscriptionId string) {
+	var request DeleteEventSubscriptionRequestObject
+
+	request.SubscriptionId = subscriptionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteEventSubscription(ctx, request.(DeleteEventSubscriptionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteEventSubscription")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteEventSubscriptionResponseObject); ok {
+		if err := validResponse.VisitDeleteEventSubscriptionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetEventSubscription operation middleware
+func (sh *strictHandler) GetEventSubscription(w http.ResponseWriter, r *http.Request, subscriptionId string) {
+	var request GetEventSubscriptionRequestObject
+
+	request.SubscriptionId = subscriptionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetEventSubscription(ctx, request.(GetEventSubscriptionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetEventSubscription")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetEventSubscriptionResponseObject); ok {
+		if err := validResponse.VisitGetEventSubscriptionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateEventSubscription operation middleware
+func (sh *strictHandler) UpdateEventSubscription(w http.ResponseWriter, r *http.Request, subscriptionId string, params UpdateEventSubscriptionParams) {
+	var request UpdateEventSubscriptionRequestObject
+
+	request.SubscriptionId = subscriptionId
+	request.Params = params
+
+	var body UpdateEventSubscriptionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateEventSubscription(ctx, request.(UpdateEventSubscriptionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateEventSubscription")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateEventSubscriptionResponseObject); ok {
+		if err := validResponse.VisitUpdateEventSubscriptionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListEventDeliveries operation middleware
+func (sh *strictHandler) ListEventDeliveries(w http.ResponseWriter, r *http.Request, subscriptionId string) {
+	var request ListEventDeliveriesRequestObject
+
+	request.SubscriptionId = subscriptionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListEventDeliveries(ctx, request.(ListEventDeliveriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEventDeliveries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListEventDeliveriesResponseObject); ok {
+		if err := validResponse.VisitListEventDeliveriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RedeliverEvent operation middleware
+func (sh *strictHandler) RedeliverEvent(w http.ResponseWriter, r *http.Request, subscriptionId string, deliveryId string) {
+	var request RedeliverEventRequestObject
+
+	request.SubscriptionId = subscriptionId
+	request.DeliveryId = deliveryId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RedeliverEvent(ctx, request.(RedeliverEventRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RedeliverEvent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RedeliverEventResponseObject); ok {
+		if err := validResponse.VisitRedeliverEventResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RotateEventSubscriptionSecret operation middleware
+func (sh *strictHandler) RotateEventSubscriptionSecret(w http.ResponseWriter, r *http.Request, subscriptionId string) {
+	var request RotateEventSubscriptionSecretRequestObject
+
+	request.SubscriptionId = subscriptionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RotateEventSubscriptionSecret(ctx, request.(RotateEventSubscriptionSecretRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RotateEventSubscriptionSecret")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RotateEventSubscriptionSecretResponseObject); ok {
+		if err := validResponse.VisitRotateEventSubscriptionSecretResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TestEventSubscription operation middleware
+func (sh *strictHandler) TestEventSubscription(w http.ResponseWriter, r *http.Request, subscriptionId string) {
+	var request TestEventSubscriptionRequestObject
+
+	request.SubscriptionId = subscriptionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.TestEventSubscription(ctx, request.(TestEventSubscriptionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestEventSubscription")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestEventSubscriptionResponseObject); ok {
+		if err := validResponse.VisitTestEventSubscriptionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListEventTypes operation middleware
+func (sh *strictHandler) ListEventTypes(w http.ResponseWriter, r *http.Request) {
+	var request ListEventTypesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListEventTypes(ctx, request.(ListEventTypesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEventTypes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListEventTypesResponseObject); ok {
+		if err := validResponse.VisitListEventTypesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListEvents operation middleware
+func (sh *strictHandler) ListEvents(w http.ResponseWriter, r *http.Request, params ListEventsParams) {
+	var request ListEventsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListEvents(ctx, request.(ListEventsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEvents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListEventsResponseObject); ok {
+		if err := validResponse.VisitListEventsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -17089,205 +19670,243 @@ func (sh *strictHandler) ResetUserPassword(w http.ResponseWriter, r *http.Reques
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"O3TopPTh9Envy8cv/28A",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

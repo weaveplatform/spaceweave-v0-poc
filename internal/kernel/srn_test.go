@@ -97,7 +97,7 @@ func TestUnitCatalogue(t *testing.T) {
 		}
 		seen[d.Action] = true
 	}
-	if !slices.Equal(kernel.Services(), []string{"floorplans", "places", "identity", "branding", "system"}) {
+	if !slices.Equal(kernel.Services(), []string{"floorplans", "places", "identity", "branding", "system", "events"}) {
 		t.Errorf("services %v", kernel.Services())
 	}
 	if !kernel.Known(kernel.GetFloorPlan) || kernel.Known("floorplans:Nope") {

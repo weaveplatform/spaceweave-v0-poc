@@ -89,8 +89,15 @@ func TestAccSingleSignOnWithOIDC(t *testing.T) {
 		t.Fatalf("forged: %s %v", refused, refused.header)
 	}
 	iss.SignWithOtherKey(false)
-	if r = send(t, v.base, call{method: "GET", path: "/operator/v1/audit", token: v.token}); !strings.Contains(string(r.body), "sso.refused") {
-		t.Fatalf("audit: %s", r)
+	if r = send(
+		t,
+		v.base,
+		call{method: "GET", path: "/operator/v1/events?type=spaceweave.identity.sign_in.refused", token: v.token},
+	); !strings.Contains(
+		string(r.body),
+		`"outcome":"refused"`,
+	) {
+		t.Fatalf("audit log: %s", r)
 	}
 
 	// Password sign-in off: the provider is the way in for everyone but
@@ -100,16 +107,20 @@ func TestAccSingleSignOnWithOIDC(t *testing.T) {
 	if json.Unmarshal(r.body, &settings) != nil {
 		t.Fatalf("settings: %s", r)
 	}
-	r = send(t, v.base, call{method: "PUT", path: fmt.Sprintf("/operator/v1/access-settings?basedOn=%d", settings.Version), token: v.token,
-		body: `{"anonymousViewing":false,"sessionIdleMinutes":480,"sessionMaxHours":168,"localSignIn":false}`})
+	r = send(t, v.base, call{
+		method: "PUT", path: fmt.Sprintf("/operator/v1/access-settings?basedOn=%d", settings.Version), token: v.token,
+		body: `{"anonymousViewing":false,"sessionIdleMinutes":480,"sessionMaxHours":168,"localSignIn":false}`,
+	})
 	if r.status != 200 {
 		t.Fatalf("password sign-in off: %s", r)
 	}
 	if r = send(t, v.base, call{method: "GET", path: "/api/v1/sign-in-options"}); !strings.Contains(string(r.body), `"localSignIn":false`) {
 		t.Fatalf("options: %s", r)
 	}
-	r = send(t, v.base, call{method: "POST", path: "/api/v1/session", guard: true,
-		body: `{"email":"admin@example.test","password":"` + adminPassword + `"}`})
+	r = send(t, v.base, call{
+		method: "POST", path: "/api/v1/session", guard: true,
+		body: `{"email":"admin@example.test","password":"` + adminPassword + `"}`,
+	})
 	if r.status != 200 {
 		t.Fatalf("an administrator's password: %s", r)
 	}

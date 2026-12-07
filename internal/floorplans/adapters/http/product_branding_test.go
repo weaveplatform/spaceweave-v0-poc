@@ -30,8 +30,10 @@ func brandFixture(t *testing.T) (*fixture, *store.Store) {
 	}
 	s, err := store.New(t.TempDir(), blobs, &brandapi.Brand{
 		Name: "Acme",
-		Themes: []brandapi.Theme{{ID: "acme-light", Title: "Acme light", Mode: brandapi.Light,
-			Tokens: map[string]string{"accent": "#0a7d5a"}}},
+		Themes: []brandapi.Theme{{
+			ID: "acme-light", Title: "Acme light", Mode: brandapi.Light,
+			Tokens: map[string]string{"accent": "#0a7d5a"},
+		}},
 		DefaultLight: "acme-light",
 	}, true)
 	if err != nil {
@@ -140,6 +142,7 @@ func (brokenBrand) CSS(context.Context) ([]byte, error) { return nil, errors.New
 func (brokenBrand) Logo(context.Context, brandapi.LogoKind) (io.ReadSeekCloser, brandapi.Logo, error) {
 	return nil, brandapi.Logo{}, errors.New("/private")
 }
+
 func (brokenBrand) Asset(context.Context, string) (io.ReadSeekCloser, brandapi.Logo, error) {
 	return nil, brandapi.Logo{}, errors.New("/private")
 }

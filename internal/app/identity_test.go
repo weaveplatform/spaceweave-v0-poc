@@ -36,6 +36,7 @@ type rig struct {
 	router http.Handler
 	people *identity.Module
 	conf   config.Config
+	events *Events
 }
 
 func newRig(t *testing.T) *rig {
@@ -47,16 +48,22 @@ func newRig(t *testing.T) *rig {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = dbs.Close() })
+	ev, err := OpenEvents(dbs, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
 	people, err := identity.New(identity.Deps{
 		Store: idstore.New(dbs.For("identity")), Hasher: password.New(password.Cheap), OIDC: oidc.New(oidc.Options{}),
+		Events: ev.Publisher,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	ev.Module.Name(people.Names)
 	dir, generated := site(t)
 	product := &server.Server{Identity: people, SetupCodeFile: SetupCodeFile(c)}
-	operator := &operations.Server{Identity: people}
-	return &rig{t: t, people: people, conf: c, router: Router(dir, generated, nil, product.Handler(), Surfaces{
+	operator := &operations.Server{Identity: people, Events: ev.Module}
+	return &rig{t: t, people: people, conf: c, events: ev, router: Router(dir, generated, nil, product.Handler(), Surfaces{
 		Product: product.ProductHandler(), Operator: operator.Handler(), Identity: people,
 		SSO: idhttp.SSO(people, slog.New(slog.DiscardHandler)),
 	})}
@@ -378,10 +385,12 @@ func TestUnitIdentityThroughTheRouter(t *testing.T) {
 	r.expect(exchange{method: "DELETE", path: "/operator/v1/application-tokens/" + app.Token.ID, token: admin}, 204, nil)
 	r.expect(exchange{method: "GET", path: "/api/v1/me", token: app.Secret}, 401, nil)
 
-	var audit struct{ Entries []struct{ Action string } }
-	r.expect(exchange{method: "GET", path: "/operator/v1/audit?limit=500", token: admin}, 200, &audit)
-	if len(audit.Entries) < 5 {
-		t.Fatalf("audit %+v", audit)
+	var audit struct {
+		Events []struct{ Type, Summary string }
+	}
+	r.expect(exchange{method: "GET", path: "/operator/v1/events?limit=200", token: admin}, 200, &audit)
+	if len(audit.Events) < 5 || audit.Events[0].Summary == "" {
+		t.Fatalf("audit log %+v", audit)
 	}
 }
 
@@ -482,7 +491,7 @@ func TestUnitOpenIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := OpenIdentity(dbs, slog.Default()); err == nil {
+	if _, err := OpenIdentity(dbs, slog.Default(), nil); err == nil {
 		t.Fatal("identity without its database")
 	}
 	dbs, err = OpenDatabases(t.Context(), c, Schemas, slog.New(slog.DiscardHandler))
@@ -490,7 +499,7 @@ func TestUnitOpenIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = dbs.Close() }()
-	if _, err := OpenIdentity(dbs, slog.Default()); err != nil {
+	if _, err := OpenIdentity(dbs, slog.Default(), nil); err != nil {
 		t.Fatal(err)
 	}
 }

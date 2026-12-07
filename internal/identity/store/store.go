@@ -718,34 +718,6 @@ func (s *Store) SaveSettings(ctx context.Context, in api.Settings, basedOn int) 
 	return basedOn + 1, s.versioned(res, err, "save settings")
 }
 
-// Audit records a change.
-func (s *Store) Audit(ctx context.Context, e api.AuditEntry) error {
-	_, err := s.db.Exec(ctx, "INSERT INTO identity_audit (at, actor, action, target, detail) VALUES (?, ?, ?, ?, ?)",
-		ms(e.At), e.Actor, e.Action, e.Target, e.Detail)
-	return wrap("audit", err)
-}
-
-// AuditTrail is the latest limit changes, newest first.
-func (s *Store) AuditTrail(ctx context.Context, limit int) ([]api.AuditEntry, error) {
-	rows, err := s.db.Query(ctx, "SELECT at, actor, action, target, detail FROM identity_audit "+
-		"ORDER BY id DESC LIMIT ?", limit)
-	if err != nil {
-		return nil, wrap("read audit", err)
-	}
-	defer func() { _ = rows.Close() }()
-	out := []api.AuditEntry{}
-	for rows.Next() {
-		var e api.AuditEntry
-		var at int64
-		if err := rows.Scan(&at, &e.Actor, &e.Action, &e.Target, &e.Detail); err != nil {
-			return nil, wrap("read audit", err)
-		}
-		e.At = time.UnixMilli(at).UTC()
-		out = append(out, e)
-	}
-	return out, wrap("read audit", rows.Err())
-}
-
 // Expire deletes sessions idle or older than the settings allow, and
 // expired tokens and codes.
 func (s *Store) Expire(ctx context.Context, now time.Time, set api.Settings) error {

@@ -70,8 +70,14 @@ var ManagedPolicies = []Managed{
 		doc(allow("Places", []string{"places:*"})),
 	},
 	{
-		"IdentityFullAccess", "People, groups, policies, tokens and sign-in.", kernel.KindIdentity,
-		doc(allow("Identity", []string{"identity:*"})),
+		"IdentityFullAccess", "People, groups, policies, tokens and sign-in, and reading the audit log.", kernel.KindIdentity,
+		// The audit log was identity's before every module recorded events;
+		// whoever manages people still reads who changed what.
+		doc(allow("Identity", []string{"identity:*"}), allow("ReadAuditLog", []string{"events:ListEvents", "events:ListEventTypes"})),
+	},
+	{
+		"EventsFullAccess", "The audit log and event subscriptions.", kernel.KindIdentity,
+		doc(allow("Events", []string{"events:*"})),
 	},
 	{
 		"BrandingFullAccess", "The brand.", kernel.KindIdentity,

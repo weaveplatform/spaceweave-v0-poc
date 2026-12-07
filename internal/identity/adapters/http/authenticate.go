@@ -127,11 +127,16 @@ func Authenticate(auth api.Authenticator, policy Policy, log *slog.Logger) func(
 			if az, ok := auth.(Authorizers); ok {
 				ctx = kernel.WithAuthorizer(ctx, az.Authorizer(ctx))
 			}
-			ok, err := allowed(ctx, p, rule)
+			ok, why, err := allowed(ctx, p, rule)
 			if err != nil {
 				log.Error("authorization failed; refusing", "path", r.URL.Path, "err", err)
 			}
 			if !ok {
+				if rs, records := kernel.AuthorizerFrom(ctx); records && err == nil && p.Kind != api.KindAnonymous {
+					if rec, ok := rs.(kernel.Refusals); ok {
+						rec.Refused(ctx, why.action, why.resource, why.decision)
+					}
+				}
 				refuse(w, r, p, rule)
 				return
 			}
@@ -177,32 +182,46 @@ func sameSite(r *http.Request) bool {
 	return err == nil && strings.EqualFold(u.Host, r.Host)
 }
 
+// refusal is what a refused request asked for, and the decision.
+type refusal struct {
+	action   kernel.Action
+	resource kernel.SRN
+	decision kernel.Decision
+}
+
 // allowed is the coarse check, that some policy allows the action at
 // all, then the decision on the resource when the rule names one. An
 // error denies.
-func allowed(ctx context.Context, p api.Principal, rule Rule) (bool, error) {
+func allowed(ctx context.Context, p api.Principal, rule Rule) (bool, refusal, error) {
+	no := refusal{action: rule.Action, resource: "*", decision: kernel.Decision{Outcome: kernel.ImplicitDeny, Reasons: []kernel.Reason{}}}
 	switch rule.Need {
 	case Anyone:
-		return true, nil
+		return true, no, nil
 	case SignedIn:
-		return p.Kind != api.KindAnonymous, nil
+		return p.Kind != api.KindAnonymous, no, nil
 	}
 	if rule.Service != "" {
-		return slices.ContainsFunc(p.Actions, func(a kernel.Action) bool { return a.Service() == rule.Service }), nil
-	}
-	if !p.May(rule.Action) {
-		return false, nil
+		no.action = kernel.Action(rule.Service + ":*")
+		return slices.ContainsFunc(p.Actions, func(a kernel.Action) bool { return a.Service() == rule.Service }), no, nil
 	}
 	az, ok := kernel.AuthorizerFrom(ctx)
-	if !ok || rule.Plan == "" && rule.Place == nil && rule.SRN == "" {
-		return true, nil
+	named := rule.Plan != "" || rule.Place != nil || rule.SRN != ""
+	if ok && named {
+		tree, err := az.Places(ctx)
+		if err != nil {
+			return false, no, err //nolint:wrapcheck // logged
+		}
+		no.resource = rule.resource(tree)
 	}
-	tree, err := az.Places(ctx)
-	if err != nil {
-		return false, err //nolint:wrapcheck // logged
+	if !p.May(rule.Action) {
+		return false, no, nil
 	}
-	d, err := az.Authorize(ctx, rule.Action, rule.resource(tree))
-	return d.Allowed(), err //nolint:wrapcheck // logged
+	if !ok || !named {
+		return true, no, nil
+	}
+	d, err := az.Authorize(ctx, rule.Action, no.resource)
+	no.decision = d
+	return d.Allowed(), no, err //nolint:wrapcheck // logged
 }
 
 func refuse(w http.ResponseWriter, r *http.Request, p api.Principal, rule Rule) {

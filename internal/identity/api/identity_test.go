@@ -3,9 +3,10 @@ package api
 import (
 	"context"
 	"errors"
-	"github.com/weaveplatform/spaceweave/internal/kernel"
 	"testing"
 	"time"
+
+	"github.com/weaveplatform/spaceweave/internal/kernel"
 )
 
 func TestUnitCapabilitiesAreDescribed(t *testing.T) {

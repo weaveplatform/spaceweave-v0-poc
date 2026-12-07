@@ -56,7 +56,11 @@ var (
 	BrandSRN        = srn("branding", "brand")
 	RuntimeSRN      = srn("system", "runtime")
 	SettingsSRN     = IdentitySRN(ResSettings, "")
+	EventLogSRN     = srn("events", string(ResEventLog))
 )
+
+// SubscriptionSRN names an event subscription.
+func SubscriptionSRN(id string) SRN { return srn("events", string(ResSubscription)+"/"+id) }
 
 // MatchSRN reports whether pattern names s. * matches any run of
 // characters, slashes included, as in IAM's resource element; matching is

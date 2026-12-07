@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -95,6 +96,17 @@ func TestAccPolicies(t *testing.T) {
 	sam, priya, raj, mia := signIn(t, v.base, people["Sam"]), signIn(t, v.base, people["Priya"]),
 		signIn(t, v.base, people["Raj"]), signIn(t, v.base, people["Mia"])
 	kiosk := people["lobby-kiosk"][0]
+
+	// The demo leaves an audit log to look at.
+	if seeded := auditLog(t, v.base, sam, url.Values{"type": {"spaceweave.identity.user.invited"}}); len(seeded) < 3 {
+		t.Fatal("the demo left no audit log")
+	}
+	// Two subscribers: one to group changes, one to floor plans whose
+	// endpoint is down at first.
+	groups := newHookReceiver(t, http.StatusNoContent)
+	subscribe(t, v.base, sam, groups, http.StatusNoContent, "spaceweave.identity.group.*")
+	down := newHookReceiver(t, http.StatusServiceUnavailable)
+	plansSub := subscribe(t, v.base, sam, down, http.StatusServiceUnavailable, "spaceweave.floorplans.*")
 	for name, c := range map[string]struct {
 		call call
 		want string
@@ -135,6 +147,7 @@ func TestAccPolicies(t *testing.T) {
 		{call{cookie: priya}, "DELETE", "london-g", "", http.StatusForbidden, "Priya deletes London G"},
 		{call{token: kiosk}, "POST", "london-g", "/approve", http.StatusForbidden, "the kiosk approves London G"},
 		{call{cookie: raj}, "POST", "london-l3", "/approve", http.StatusOK, "Raj approves L3"},
+		{call{cookie: priya}, "POST", "manchester-g", "/retrace", http.StatusForbidden, "Priya retraces Manchester G"},
 	} {
 		c.who.method, c.who.path = c.method, "/api/v1/floorplans/"+plans[c.plan]+c.verb
 		if c.method != "GET" {
@@ -197,9 +210,42 @@ func TestAccPolicies(t *testing.T) {
 	if got := listed(call{cookie: priya}); got != "london-g london-l3" {
 		t.Fatalf("Priya back in the group sees %q", got)
 	}
-	r = send(t, v.base, call{method: "GET", path: "/operator/v1/audit?limit=50", cookie: sam})
-	if r.status != http.StatusOK || !strings.Contains(string(r.body), "group.member.remove") ||
-		!strings.Contains(string(r.body), "group.member.add") {
-		t.Fatalf("audit: %s", r)
+	removed := groups.await(t, "spaceweave.identity.group.member_removed.v1")
+	if removed.id != removed.event.ID || removed.event.Sequence == 0 || !strings.Contains(string(removed.event.Data), me.ID) ||
+		!strings.HasPrefix(removed.event.Actor, "user/") {
+		t.Fatalf("member removed: %+v", removed)
 	}
+	if added := groups.await(t, "spaceweave.identity.group.member_added.v1"); added.event.ID == removed.event.ID {
+		t.Fatal("one event for both")
+	}
+
+	// Approvals are in the audit log, in words.
+	approved := auditLog(t, v.base, sam, url.Values{"type": {"spaceweave.floorplans.floor_plan.approved"}})
+	if len(approved) < 2 || !strings.Contains(approved[0].Summary, "approved") || approved[0].ActorName == "" ||
+		!strings.HasPrefix(approved[0].Event.Subject, "srn:spaceweave:floorplans::site/") {
+		t.Fatalf("approved: %+v", approved)
+	}
+	// So is Priya being refused, with what she tried and why.
+	denied := auditLog(t, v.base, sam, url.Values{"type": {"spaceweave.identity.access.denied"}, "actor": {"user/" + me.ID}})
+	i := slices.IndexFunc(denied, func(it auditItem) bool {
+		return strings.Contains(string(it.Event.Data), `"action":"floorplans:RetraceFloorPlan"`)
+	})
+	if i < 0 || denied[i].Outcome != "refused" || !strings.Contains(string(denied[i].Event.Data), `"reason":"no-allow"`) ||
+		!strings.Contains(denied[i].Summary, "was refused") {
+		t.Fatalf("denied: %+v", denied)
+	}
+
+	// The floor plan subscriber was down: its delivery waits to be
+	// retried; once it is back, redelivering sends it now.
+	const approvedType = "spaceweave.floorplans.floor_plan.approved.v1"
+	dlv := awaitDelivery(t, v.base, sam, plansSub, approvedType, "retrying")
+	down.set(down.secret, http.StatusOK)
+	if r := send(t, v.base, call{
+		method: "POST", path: "/operator/v1/event-subscriptions/" + plansSub + "/deliveries/" + dlv + "/redeliver",
+		cookie: sam, guard: true,
+	}); r.status != http.StatusAccepted {
+		t.Fatalf("redeliver: %s", r)
+	}
+	down.await(t, approvedType)
+	awaitDelivery(t, v.base, sam, plansSub, approvedType, "succeeded")
 }

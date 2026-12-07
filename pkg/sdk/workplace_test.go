@@ -67,10 +67,14 @@ func TestUnitWorkplace(t *testing.T) {
 			return err
 		}, `PUT /operator/v1/floors/l1?basedOn=1 {"name":"L2","ordinal":2}`},
 		{func() error { return c.DeleteFloor(ctx, "l1", 2) }, "DELETE /operator/v1/floors/l1?basedOn=2"},
-		{func() error { _, err := c.AssignFloorPlan(ctx, "l1", 1, "p", true); return err },
-			"PUT /operator/v1/floors/l1/plans/p?basedOn=1&current=true"},
-		{func() error { _, err := c.UnassignFloorPlan(ctx, "l1", 2, "p"); return err },
-			"DELETE /operator/v1/floors/l1/plans/p?basedOn=2"},
+		{
+			func() error { _, err := c.AssignFloorPlan(ctx, "l1", 1, "p", true); return err },
+			"PUT /operator/v1/floors/l1/plans/p?basedOn=1&current=true",
+		},
+		{
+			func() error { _, err := c.UnassignFloorPlan(ctx, "l1", 2, "p"); return err },
+			"DELETE /operator/v1/floors/l1/plans/p?basedOn=2",
+		},
 	}
 	for _, s := range steps {
 		got = nil

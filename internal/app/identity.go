@@ -16,6 +16,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/identity/adapters/oidc"
 	"github.com/weaveplatform/spaceweave/internal/identity/adapters/password"
 	idstore "github.com/weaveplatform/spaceweave/internal/identity/store"
+	"github.com/weaveplatform/spaceweave/internal/kernel"
 )
 
 // RetiredTokens are the shared credentials sign-in replaced; serve refuses
@@ -41,15 +42,16 @@ func CheckRetired(getenv func(string) (string, bool)) error {
 	return nil
 }
 
-// OpenIdentity is the Identity module over its database in dbs.
-func OpenIdentity(dbs *Databases, log *slog.Logger) (*identity.Module, error) {
+// OpenIdentity is the Identity module over its database in dbs, publishing
+// its events to events (nil for none).
+func OpenIdentity(dbs *Databases, log *slog.Logger, events kernel.Publisher) (*identity.Module, error) {
 	db := dbs.For("identity")
 	if db == nil {
 		return nil, errNoIdentityDB
 	}
 	m, err := identity.New(identity.Deps{
 		Store: idstore.New(db), Hasher: password.New(password.Default), OIDC: oidc.New(oidc.Options{}), Log: log,
-		Directory: googledir.New(googledir.Options{}),
+		Directory: googledir.New(googledir.Options{}), Events: events,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("identity: %w", err)

@@ -266,16 +266,3 @@ func (s *Server) RevokeApplicationToken(
 	})
 	return operator.RevokeApplicationToken204Response{}, err
 }
-
-// GetAudit is the latest changes to identity.
-func (s *Server) GetAudit(ctx context.Context, req operator.GetAuditRequestObject) (operator.GetAuditResponseObject, error) {
-	out, err := admin[operator.AuditTrail](ctx, s, false, func(struct{}) (any, error) {
-		limit := 0
-		if req.Params.Limit != nil {
-			limit = *req.Params.Limit
-		}
-		entries, err := s.Identity.Audit(ctx, limit)
-		return map[string]any{"entries": entries}, err //nolint:wrapcheck // admin answers it
-	})
-	return operator.GetAudit200JSONResponse(out), err
-}

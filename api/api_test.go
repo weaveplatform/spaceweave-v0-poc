@@ -68,7 +68,10 @@ func TestUnitCommittedContracts(t *testing.T) {
 				"listUsers", "inviteUser", "getUser", "updateUser", "resetUserPassword",
 				"listRoles", "createRole", "updateRole", "deleteRole", "listGroupMembers", "addGroupMembers", "removeGroupMember",
 				"getAccessSettings", "updateAccessSettings",
-				"listApplicationTokens", "createApplicationToken", "revokeApplicationToken", "getAudit",
+				"listApplicationTokens", "createApplicationToken", "revokeApplicationToken",
+				"listEvents", "listEventTypes", "listEventSubscriptions", "createEventSubscription", "getEventSubscription",
+				"updateEventSubscription", "deleteEventSubscription", "rotateEventSubscriptionSecret",
+				"testEventSubscription", "listEventDeliveries", "redeliverEvent",
 				"listIdentityProviders", "createIdentityProvider", "getIdentityProvider", "updateIdentityProvider",
 				"deleteIdentityProvider", "checkIdentityProvider",
 				"listPolicies", "createPolicy", "getPolicy", "deletePolicy", "listPolicyVersions", "createPolicyVersion",
@@ -93,7 +96,7 @@ func TestUnitCommittedContracts(t *testing.T) {
 var operatorWrites = []string{
 	"/branding", "/organisation", "/sites", "/buildings", "/floors",
 	"/users", "/roles", "/groups", "/access-settings", "/application-tokens", "/identity-providers",
-	"/policies", "/policy-validation", "/principals", "/guardrails",
+	"/policies", "/policy-validation", "/principals", "/guardrails", "/event-subscriptions",
 }
 
 func TestUnitProductMutationHeaderIsPartOfContract(t *testing.T) {

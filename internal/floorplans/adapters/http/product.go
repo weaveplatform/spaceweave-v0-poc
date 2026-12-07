@@ -289,6 +289,7 @@ func (p productServer) GetFloorplanProcessing(
 }
 
 func (p productServer) review(
+	ctx context.Context,
 	id string,
 	action api.Action,
 	body *transport.ReviewRequest,
@@ -297,7 +298,7 @@ func (p productServer) review(
 	if body != nil && body.Note != nil {
 		note = strings.TrimSpace(*body.Note)
 	}
-	was, e, err := p.server.Store.Review(id, action, note)
+	was, e, err := api.As(ctx, p.server.Store).Review(id, action, note)
 	if err != nil {
 		return p.failure(err)
 	}
@@ -306,31 +307,31 @@ func (p productServer) review(
 }
 
 func (p productServer) ApproveFloorplan(
-	_ context.Context,
+	ctx context.Context,
 	request transport.ApproveFloorplanRequestObject,
 ) (transport.ApproveFloorplanResponseObject, error) {
-	return p.review(request.Id, api.Approve, request.Body), nil
+	return p.review(ctx, request.Id, api.Approve, request.Body), nil
 }
 
 func (p productServer) RejectFloorplan(
-	_ context.Context,
+	ctx context.Context,
 	request transport.RejectFloorplanRequestObject,
 ) (transport.RejectFloorplanResponseObject, error) {
-	return p.review(request.Id, api.Reject, request.Body), nil
+	return p.review(ctx, request.Id, api.Reject, request.Body), nil
 }
 
 func (p productServer) RetraceFloorplan(
-	_ context.Context,
+	ctx context.Context,
 	request transport.RetraceFloorplanRequestObject,
 ) (transport.RetraceFloorplanResponseObject, error) {
-	return p.review(request.Id, api.Retrace, request.Body), nil
+	return p.review(ctx, request.Id, api.Retrace, request.Body), nil
 }
 
 func (p productServer) RetryFloorplan(
-	_ context.Context,
+	ctx context.Context,
 	request transport.RetryFloorplanRequestObject,
 ) (transport.RetryFloorplanResponseObject, error) {
-	return p.review(request.Id, api.Retry, request.Body), nil
+	return p.review(ctx, request.Id, api.Retry, request.Body), nil
 }
 
 func (p productServer) GetInfo(
