@@ -91,7 +91,7 @@ func readProductPart(got *received, part *multipart.Part, field string) productR
 }
 
 func (p productServer) UploadFloorplan(
-	_ context.Context,
+	ctx context.Context,
 	request transport.UploadFloorplanRequestObject,
 ) (transport.UploadFloorplanResponseObject, error) {
 	got, problem := p.receive(request.Body, "image")
@@ -99,7 +99,7 @@ func (p productServer) UploadFloorplan(
 		return problem, nil
 	}
 	defer got.close()
-	e, created, err := p.server.Store.Ingest(got.path)
+	e, created, err := api.As(ctx, p.server.Store).Ingest(got.path)
 	if err != nil {
 		return p.failure(err), nil
 	}
@@ -112,7 +112,7 @@ func (p productServer) UploadFloorplan(
 }
 
 func (p productServer) AttachFloorplanFile(
-	_ context.Context,
+	ctx context.Context,
 	request transport.AttachFloorplanFileRequestObject,
 ) (transport.AttachFloorplanFileResponseObject, error) {
 	got, problem := p.receive(request.Body, "file")
@@ -127,7 +127,7 @@ func (p productServer) AttachFloorplanFile(
 			"An attachment role must be spaces or reference.",
 		), nil
 	}
-	e, added, err := p.server.Store.Attach(request.Id, got.path, role)
+	e, added, err := api.As(ctx, p.server.Store).Attach(request.Id, got.path, role)
 	if err != nil {
 		return p.failure(err), nil
 	}
@@ -140,10 +140,10 @@ func (p productServer) AttachFloorplanFile(
 }
 
 func (p productServer) DetachFloorplanFile(
-	_ context.Context,
+	ctx context.Context,
 	request transport.DetachFloorplanFileRequestObject,
 ) (transport.DetachFloorplanFileResponseObject, error) {
-	e, err := p.server.Store.Detach(request.Id, request.Sha)
+	e, err := api.As(ctx, p.server.Store).Detach(request.Id, request.Sha)
 	if err != nil {
 		return p.failure(err), nil
 	}

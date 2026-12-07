@@ -9,6 +9,7 @@
 package catalog
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -100,7 +101,8 @@ type Store struct {
 	// would import it again.
 	Inbox string
 
-	mu sync.Mutex
+	mu     sync.Mutex
+	events Events
 }
 
 // Open prepares the output directory.
@@ -227,19 +229,31 @@ func (s *Store) lock() (func(), error) {
 // Transition moves a plan to a new status, applying mutate to the entry in
 // the same locked update.
 func (s *Store) Transition(id string, to Status, mutate func(*Entry)) error {
-	return s.Update(func(c *Catalog) error {
+	var (
+		was Status
+		now Entry
+	)
+	err := s.Update(func(c *Catalog) error {
 		e, err := c.find(id)
 		if err != nil {
 			return err
 		}
+		was = e.Status
 		if err := core.Transition(e, to, s.Now); err != nil {
 			return err //nolint:wrapcheck // lifecycle errors identify the plan
 		}
 		if mutate != nil {
 			mutate(e)
 		}
+		now = *e
 		return nil
 	})
+	if err == nil && was != to {
+		d := planMoved(now, was)
+		d.Error = now.Error
+		s.publish(context.Background(), api.TransitionEvent(to), d)
+	}
+	return err
 }
 
 // Claim takes the oldest queued plan and marks it converting, if it is a
@@ -267,6 +281,9 @@ func (s *Store) Claim() (Entry, bool, error) {
 		claimed, found = *oldest, true
 		return nil
 	})
+	if err == nil && found {
+		s.publish(context.Background(), api.TransitionEvent(claimed.Status), planMoved(claimed, Queued))
+	}
 	return claimed, found, err
 }
 
@@ -288,6 +305,10 @@ func (s *Store) SetProgress(id string, p Progress) error {
 // Review applies a reviewer's action and returns the status the plan had and
 // the entry as it is now. A rejection's note goes to the next attempt.
 func (s *Store) Review(id string, a Action, note string) (Status, Entry, error) {
+	return s.review(context.Background(), id, a, note)
+}
+
+func (s *Store) review(ctx context.Context, id string, a Action, note string) (Status, Entry, error) {
 	if err := core.ValidateAction(a); err != nil {
 		return "", Entry{}, err //nolint:wrapcheck // preserve the lifecycle error
 	}
@@ -306,6 +327,13 @@ func (s *Store) Review(id string, a Action, note string) (Status, Entry, error) 
 		now = *e
 		return nil
 	})
+	if err == nil {
+		d := planMoved(now, was)
+		if a == Reject {
+			d.Note = note
+		}
+		s.publish(ctx, api.ReviewEvent(a), d)
+	}
 	return was, now, err
 }
 
@@ -322,19 +350,25 @@ func (s *Store) Converted(id, source, drawing string, scale *Scale) (Entry, erro
 // Recover requeues plans left converting or tracing by a worker that stopped
 // mid-run, so they aren't stuck forever. Call it before starting workers.
 func (s *Store) Recover() (int, error) {
-	n := 0
+	var requeued []api.PlanEvent
 	err := s.Update(func(c *Catalog) error {
+		requeued = nil
 		for i := range c.Plans {
 			if st := c.Plans[i].Status; st == Tracing || st == Converting {
 				c.Plans[i].Status = Queued
 				c.Plans[i].UpdatedAt = s.Now().UTC()
 				c.Plans[i].Progress = nil
-				n++
+				requeued = append(requeued, planMoved(c.Plans[i], st))
 			}
 		}
 		return nil
 	})
-	return n, err
+	if err == nil {
+		for _, d := range requeued {
+			s.publish(context.Background(), api.EventPlanRequeued, d)
+		}
+	}
+	return len(requeued), err
 }
 
 // Ingest adds an image or drawing to the queue: it hashes the file, and
@@ -343,6 +377,10 @@ func (s *Store) Recover() (int, error) {
 // returned. The file's format comes from its name; callers check that the
 // content agrees (convert.Check) before ingesting.
 func (s *Store) Ingest(path string) (Entry, bool, error) {
+	return s.ingest(context.Background(), path)
+}
+
+func (s *Store) ingest(ctx context.Context, path string) (Entry, bool, error) {
 	format, ok := convert.ByExt(path)
 	if !ok {
 		return Entry{}, false, fmt.Errorf("%w: %s", ErrFormat, filepath.Base(path))
@@ -394,6 +432,9 @@ func (s *Store) Ingest(path string) (Entry, bool, error) {
 		created = true
 		return nil
 	})
+	if err == nil && created {
+		s.publish(ctx, api.EventPlanUploaded, api.PlanEvent{Plan: entry.ID, Title: entry.Original, Status: entry.Status})
+	}
 	return entry, created, err
 }
 

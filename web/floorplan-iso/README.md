@@ -305,9 +305,26 @@ checks again on every request.
 - **Access** (`identity.manage`): **People** to invite, disable, reset and
   give roles; **Roles**; **API tokens** for scripts; **Single sign-on**
   through Microsoft Entra ID, Google Workspace, Okta or another provider; **Sign-in settings** (password
-  sign-in, anonymous viewing, session lifetimes); and the **Audit log**. **Your
+  sign-in, anonymous viewing, session lifetimes); and the **Audit log** and
+  **Event subscriptions**, below. **Your
   tokens** (`tokens.own`) holds the signed-in person's own tokens. A new token
   or code is shown once, with a button to copy it.
+- **Audit log** (`events:ListEvents`) lists what changed and every refused
+  request, newest first, as a sentence with who did it and when; refusals
+  carry a badge. It filters by what happened (an event type, or a whole
+  area), who (a person, an application token or Spaceweave itself), which
+  resource (a resource name or the start of one) and when (the last hour,
+  day or week, or a range), and loads older events on request. Opening a row
+  shows each changed field before and after, the request it was part of, how
+  the actor signed in, and the whole event.
+- **Event subscriptions** (`events:ListSubscriptions`) send events to a URL
+  as they happen: an exact type, a whole area or every event. A new
+  subscription's signing secret is shown once; making a new one keeps the
+  old one signing for 24 hours. Each subscription can be edited, turned off
+  and on, sent a test event or deleted, and lists its deliveries with every
+  attempt, the receiver's answer and how long it took, with **Redeliver** to
+  send one again. One whose deliveries fail for three days is turned off,
+  and says so.
 
 ## Signing in
 

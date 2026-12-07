@@ -296,7 +296,8 @@ export const SECTIONS = [
   ['users', 'identity:ListUsers'], ['groups', 'identity:ListGroups'], ['api-tokens', 'identity:ListApplicationTokens'],
   ['policies', 'identity:ListPolicies'], ['guardrails', 'identity:ListGuardrails'],
   ['simulator', 'identity:SimulatePrincipalPolicy'],
-  ['sso', 'identity:ListIdentityProviders'], ['sign-in', 'identity:GetAccessSettings'], ['audit', 'identity:GetAuditLog'],
+  ['sso', 'identity:ListIdentityProviders'], ['sign-in', 'identity:GetAccessSettings'], ['audit', 'events:ListEvents'],
+  ['webhooks', 'events:ListSubscriptions'],
   ['tokens', 'identity:ListPersonalTokens'], ['actions', null],
 ];
 
@@ -312,7 +313,7 @@ export const homeFor = (me) => sectionsFor(me).find((s) => !['places', 'actions'
 // ---- policies, as IAM has them
 
 /** The kinds of detail page, by the prefix of their address, and the section each belongs to. */
-export const DETAIL_PAGES = { user: 'users', group: 'groups', token: 'api-tokens', policy: 'policies' };
+export const DETAIL_PAGES = { user: 'users', group: 'groups', token: 'api-tokens', policy: 'policies', webhook: 'webhooks' };
 
 /** detailOf reads "group/editor" as { kind: 'group', id: 'editor' }; null for a section. */
 export function detailOf(route) {
@@ -761,4 +762,236 @@ export function providerInput(v) {
 export function providerState(p) {
   if (!p.enabled) return { label: 'Off', tone: 'hollow' };
   return { label: 'On', tone: 'ok' };
+}
+
+// ---- the audit log and event subscriptions. The limits match
+// internal/events/core.
+
+export const EVENTS_PAGE = 50;
+export const MAX_SUBSCRIPTION_URL = 2000;
+export const MAX_SUBSCRIPTION_DESCRIPTION = 200;
+export const MAX_SUBSCRIPTION_TYPES = 100;
+/** How long a rotated secret keeps signing; the server's word, said in the dialog. */
+export const PREVIOUS_SECRET_HOURS = 24;
+
+/** The areas events come from, in the order the pickers list them. */
+export const EVENT_AREAS = { identity: 'Access', places: 'Places', floorplans: 'Floor plans', events: 'Event subscriptions' };
+
+export const areaLabel = (area) => EVENT_AREAS[area] ?? capitalWords(area ?? '');
+const areaOf = (type) => String(type ?? '').split('.')[1] ?? '';
+const capitalWords = (text) => (text ? text[0].toUpperCase() + text.slice(1) : '');
+
+/**
+ * eventTypeLabel names a type in words: spaceweave.identity.group.member_removed.v1
+ * is "Group member removed". Its version is left out, as is its area, which
+ * the picker's group heading says.
+ */
+export function eventTypeLabel(type) {
+  const parts = String(type ?? '').split('.');
+  if (parts[0] !== 'spaceweave' || parts.length < 3) return String(type ?? '');
+  const rest = parts.slice(2);
+  if (/^v\d+$/.test(rest[rest.length - 1])) rest.pop();
+  return capitalWords(rest.join(' ').replace(/_/g, ' '));
+}
+
+/** The catalogue grouped by area, the known areas first, each type in name order. */
+export function eventTypesByArea(types) {
+  const by = new Map(Object.keys(EVENT_AREAS).map((a) => [a, []]));
+  for (const t of types ?? []) {
+    if (!by.has(t.area)) by.set(t.area, []);
+    by.get(t.area).push(t);
+  }
+  const known = Object.keys(EVENT_AREAS);
+  return [...by]
+    .filter(([, list]) => list.length)
+    .sort(([a], [b]) => {
+      const ia = known.indexOf(a);
+      const ib = known.indexOf(b);
+      return (ia < 0 ? known.length : ia) - (ib < 0 ? known.length : ib) || a.localeCompare(b);
+    })
+    .map(([area, list]) => ({
+      area, label: areaLabel(area), pattern: `spaceweave.${area}.*`, prefix: `spaceweave.${area}.`,
+      types: [...list].sort((x, y) => eventTypeLabel(x.type).localeCompare(eventTypeLabel(y.type)) || x.type.localeCompare(y.type)),
+    }));
+}
+
+/** What a subscription's event-type pattern sends, in words. */
+export function patternLabel(pattern) {
+  if (pattern === '*') return 'Every event';
+  const area = /^spaceweave\.([^.]+)\.\*$/.exec(pattern ?? '')?.[1];
+  if (area) return `Everything in ${areaLabel(area)}`;
+  return eventTypeLabel(pattern);
+}
+
+/**
+ * normalisePatterns is the event types a subscription is saved with: once
+ * every event is chosen nothing else matters, and a type is dropped when
+ * its whole area is chosen.
+ */
+export function normalisePatterns(patterns) {
+  const list = [...new Set((patterns ?? []).map((p) => String(p).trim()).filter(Boolean))];
+  if (list.includes('*')) return ['*'];
+  const areas = new Set(list.filter((p) => p.endsWith('.*')).map(areaOf));
+  return list.filter((p) => p.endsWith('.*') || !areas.has(areaOf(p)));
+}
+
+/** The words for an event's sign-in method; one the page doesn't know is shown as it comes. */
+export const AUTH_METHODS = {
+  session: 'Signed in, in a browser',
+  password: 'Password',
+  sso: 'Single sign-on',
+  'personal-token': 'Personal token',
+  'application-token': 'Application token',
+  'setup-code': 'Setup code',
+  'invite-code': 'Invitation code',
+  'reset-code': 'Password reset code',
+  'server-console': "The server's console",
+  anonymous: 'Not signed in',
+  system: 'Spaceweave itself',
+};
+
+export const authMethodText = (method) => (method ? AUTH_METHODS[method] ?? capitalWords(method.replace(/[-_]/g, ' ')) : 'Not recorded');
+
+/** fieldLabel turns a data key such as sessionIdleMinutes into "Session idle minutes". */
+export function fieldLabel(key) {
+  const words = String(key).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase();
+  return capitalWords(words);
+}
+
+/** valueText shows one value of a change: lists joined, nothing as a dash. */
+export function valueText(value) {
+  if (value === undefined || value === null || value === '') return '—';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (Array.isArray(value) && value.every((v) => typeof v !== 'object')) return value.length ? value.join(', ') : '—';
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+}
+
+/**
+ * changes reads an update's before and after: data.previous holds the
+ * earlier value of each field that changed, and data the new one. A field
+ * the change removed has no new value.
+ */
+export function changes(data) {
+  const previous = data?.previous;
+  if (!previous || typeof previous !== 'object' || Array.isArray(previous)) return [];
+  return Object.keys(previous).map((key) => ({ key, label: fieldLabel(key), before: previous[key], after: data[key] }));
+}
+
+/** The audit log's time ranges; each but custom and any time reaches back from now. */
+export const TIME_RANGES = [
+  { id: 'hour', label: 'Last hour', ms: 3600e3 },
+  { id: 'day', label: 'Last 24 hours', ms: 24 * 3600e3 },
+  { id: 'week', label: 'Last 7 days', ms: 7 * 24 * 3600e3 },
+  { id: 'all', label: 'Any time' },
+  { id: 'custom', label: 'Between…' },
+];
+
+const isoOf = (local) => {
+  if (!local) return undefined;
+  const t = new Date(local);
+  return Number.isNaN(t.getTime()) ? undefined : t.toISOString();
+};
+
+/** What is wrong with the audit log's filters, or "". */
+export function eventFilterProblem({ range, since, until }) {
+  if (range !== 'custom') return '';
+  if (since && !isoOf(since)) return 'the start of the range is not a date and time';
+  if (until && !isoOf(until)) return 'the end of the range is not a date and time';
+  if (since && until && isoOf(since) >= isoOf(until)) return 'the end of the range must come after its start';
+  return '';
+}
+
+/**
+ * eventQuery is the audit log's filters as GET /operator/v1/events takes
+ * them. since and until are the form's local times; now is when the page
+ * asks, so "last hour" moves with the clock.
+ */
+export function eventQuery({ type = '', actor = '', subject = '', range = 'all', since = '', until = '' } = {}, { cursor, limit = EVENTS_PAGE, now = Date.now() } = {}) {
+  const q = { limit };
+  if (type) q.type = type;
+  if (actor.trim()) q.actor = actor.trim();
+  if (subject.trim()) q.subject = subject.trim();
+  const back = TIME_RANGES.find((r) => r.id === range)?.ms;
+  if (back) q.since = new Date(now - back).toISOString();
+  if (range === 'custom') {
+    if (isoOf(since)) q.since = isoOf(since);
+    if (isoOf(until)) q.until = isoOf(until);
+  }
+  if (cursor) q.cursor = cursor;
+  return q;
+}
+
+/** The actor references the "who" picker offers: people, application tokens and Spaceweave itself. */
+export function actorChoices({ users = [], tokens = [] } = {}) {
+  return [
+    ...users.map((u) => ({ ref: `user/${u.id}`, label: u.email ? `${u.name} (${u.email})` : u.name, group: 'People' })),
+    ...tokens.map((t) => ({ ref: `token/${t.id}`, label: t.name, group: 'Application tokens' })),
+    { ref: 'system', label: 'Spaceweave itself', group: 'Other' },
+  ];
+}
+
+/** A subscription's badge: on, failing, or off and why. */
+export function subscriptionState(s) {
+  if (!s.enabled && s.disabledReason === 'failing') return { label: 'Turned off: failing', tone: 'bad' };
+  if (!s.enabled) return { label: 'Off', tone: 'hollow' };
+  if (s.failingSince) return { label: 'Failing', tone: 'warn' };
+  return { label: 'On', tone: 'ok' };
+}
+
+export const DELIVERY_STATES = {
+  pending: { label: 'Waiting', tone: 'info' },
+  retrying: { label: 'Retrying', tone: 'warn' },
+  succeeded: { label: 'Delivered', tone: 'ok' },
+  failed: { label: 'Failed', tone: 'bad' },
+};
+
+export const deliveryState = (status) => DELIVERY_STATES[status] ?? { label: capitalWords(status ?? ''), tone: '' };
+
+/** The latest attempt of a delivery, or null before its first. */
+export const lastAttempt = (d) => (d?.attemptLog?.length ? d.attemptLog[d.attemptLog.length - 1] : null);
+
+/** What the receiver answered to one attempt. */
+export function answerText(a) {
+  if (!a) return '—';
+  if (a.status) return `${a.status}`;
+  return a.error ? 'No answer' : '—';
+}
+
+/** What is wrong with a subscription's URL, or "". HTTPS, or plain HTTP on this machine. */
+export function subscriptionUrlProblem(url) {
+  const v = (url ?? '').trim();
+  if (!v) return 'enter the URL to send events to';
+  if (v.length > MAX_SUBSCRIPTION_URL) return `the URL must be at most ${MAX_SUBSCRIPTION_URL} characters`;
+  let u;
+  try {
+    u = new URL(v);
+  } catch {
+    return 'the URL must be a full address, such as https://example.com/spaceweave-events';
+  }
+  if (u.username || u.password) return 'the URL must not hold a user name or password; the signing secret proves where events come from';
+  if (u.protocol === 'https:' || (u.protocol === 'http:' && LOOPBACK.test(u.hostname))) return '';
+  return 'the URL must start with https://, or http:// for this machine';
+}
+
+/** Problems with a subscription form, in the server's words. */
+export function checkSubscription({ url, description, eventTypes }) {
+  const out = [];
+  const problem = subscriptionUrlProblem(url);
+  if (problem) out.push(problem);
+  out.push(...checkText('the description', description, MAX_SUBSCRIPTION_DESCRIPTION, { required: false }));
+  const patterns = normalisePatterns(eventTypes);
+  if (!patterns.length) out.push('choose at least one kind of event to send');
+  else if (patterns.length > MAX_SUBSCRIPTION_TYPES) out.push(`choose at most ${MAX_SUBSCRIPTION_TYPES} kinds of event, or whole areas`);
+  return out;
+}
+
+/** A subscription form's values as the API takes them. */
+export function subscriptionInput({ url, description, enabled }, eventTypes) {
+  return {
+    url: url.trim(),
+    description: (description ?? '').trim(),
+    eventTypes: normalisePatterns(eventTypes),
+    enabled: enabled === 'on' || enabled === true,
+  };
 }

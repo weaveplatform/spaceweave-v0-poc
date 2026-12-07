@@ -499,19 +499,9 @@ func testMembers(t *testing.T, k *kit) {
 	ok(t, "remove an administrator", k.m.RemoveMember(admin, api.RoleAdministrator, adaID))
 
 	// admin still holds the administrator's policies it was signed in with.
-	trail, err := k.m.Audit(admin, 0)
-	ok(t, "audit", err)
-	var adds, removes int
-	for _, e := range trail {
-		switch e.Action {
-		case "group.member.add":
-			adds++
-		case "group.member.remove":
-			removes++
-		}
-	}
+	adds, removes := len(k.events(t, api.EventMemberAdded.Type)), len(k.events(t, api.EventMemberRemoved.Type))
 	if adds != 3 || removes != 2 {
-		t.Fatalf("audited %d adds and %d removes", adds, removes)
+		t.Fatalf("recorded %d adds and %d removes", adds, removes)
 	}
 }
 
@@ -521,7 +511,7 @@ func testMembers(t *testing.T, k *kit) {
 func TestUnitMembersOnABrokenTable(t *testing.T) {
 	for _, table := range []string{
 		"identity_roles", "identity_role_assignments", "identity_policy_versions",
-		"identity_policy_attachments", "identity_last_accessed", "identity_audit",
+		"identity_policy_attachments", "identity_last_accessed", "events",
 	} {
 		t.Run(table, func(t *testing.T) {
 			url := "sqlite:" + filepath.Join(t.TempDir(), "identity.db")

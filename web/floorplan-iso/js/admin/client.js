@@ -65,7 +65,19 @@ export function createAdminClient(fetchImpl = globalThis.fetch, { onSignedOut } 
     revokeApplicationToken: (id) => call(`application-tokens/${seg(id)}`, { method: 'DELETE' }),
     accessSettings: () => call('access-settings'),
     updateAccessSettings: (basedOn, input) => call('access-settings', { method: 'PUT', basedOn, body: input }),
-    audit: (limit = 100) => call('audit', { query: { limit } }),
+
+    // The audit log, the event catalogue and event subscriptions.
+    events: ({ type, actor, subject, since, until, cursor, limit } = {}) => call('events', { query: { type, actor, subject, since, until, cursor, limit } }),
+    eventTypes: () => call('event-types'),
+    eventSubscriptions: () => call('event-subscriptions'),
+    eventSubscription: (id) => call(`event-subscriptions/${seg(id)}`),
+    createEventSubscription: (input) => call('event-subscriptions', { method: 'POST', body: input }),
+    updateEventSubscription: (id, basedOn, input) => call(`event-subscriptions/${seg(id)}`, { method: 'PUT', basedOn, body: input }),
+    deleteEventSubscription: (id) => call(`event-subscriptions/${seg(id)}`, { method: 'DELETE' }),
+    rotateEventSubscriptionSecret: (id) => call(`event-subscriptions/${seg(id)}/secret`, { method: 'POST' }),
+    testEventSubscription: (id) => call(`event-subscriptions/${seg(id)}/test`, { method: 'POST' }),
+    eventDeliveries: (id) => call(`event-subscriptions/${seg(id)}/deliveries`),
+    redeliverEvent: (id, deliveryId) => call(`event-subscriptions/${seg(id)}/deliveries/${seg(deliveryId)}/redeliver`, { method: 'POST' }),
 
     // Single sign-on providers.
     providers: () => call('identity-providers'),

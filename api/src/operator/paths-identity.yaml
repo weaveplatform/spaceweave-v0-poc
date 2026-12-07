@@ -1600,85 +1600,6 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Temporarily unavailable
-  /audit:
-    get:
-      operationId: getAudit
-      parameters:
-        - in: query
-          name: limit
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 500
-      description: "The latest changes to people, roles, tokens, providers and settings, and single sign-on refusals, newest first. Needs identity.manage."
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/AuditTrail"
-          description: Success
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
   "/groups/{groupId}/members":
     get:
       operationId: listGroupMembers
@@ -1774,7 +1695,7 @@ paths:
           application/json:
             schema:
               "$ref": "#/components/schemas/GroupMembersInput"
-      description: "Adds people to a group, up to 100 at a time; anyone already in it is left as they are. Each addition is audited. Needs identity:AddUserToGroup."
+      description: "Adds people to a group, up to 100 at a time; anyone already in it is left as they are. Each addition is recorded in the audit log. Needs identity:AddUserToGroup."
       responses:
         "200":
           content:
@@ -1860,7 +1781,7 @@ paths:
             type: string
             minLength: 1
             maxLength: 64
-      description: "Takes a person out of a group, audited. Removing the last active administrator from Administrator is refused (409). Needs identity:RemoveUserFromGroup."
+      description: "Takes a person out of a group, recorded in the audit log. Removing the last active administrator from Administrator is refused (409). Needs identity:RemoveUserFromGroup."
       responses:
         "204":
           description: Removed
@@ -2304,35 +2225,6 @@ components:
           minimum: 0
           maximum: 366
           description: "Days until it stops working; 0 or absent never."
-    AuditEntry:
-      type: object
-      additionalProperties: false
-      required:
-        - at
-        - actor
-        - action
-      properties:
-        at:
-          type: string
-          format: date-time
-        actor:
-          type: string
-        action:
-          type: string
-        target:
-          type: string
-        detail:
-          type: string
-    AuditTrail:
-      type: object
-      additionalProperties: false
-      required:
-        - entries
-      properties:
-        entries:
-          type: array
-          items:
-            "$ref": "#/components/schemas/AuditEntry"
     Provider:
       type: object
       additionalProperties: false

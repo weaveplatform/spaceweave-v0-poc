@@ -254,15 +254,6 @@ type Session struct {
 	Principal Principal
 }
 
-// AuditEntry is one change made to identity, by whom.
-type AuditEntry struct {
-	At     time.Time `json:"at"`
-	Actor  string    `json:"actor"`
-	Action string    `json:"action"`
-	Target string    `json:"target,omitempty"`
-	Detail string    `json:"detail,omitempty"`
-}
-
 // ProviderKind is the protocol a single sign-on provider speaks.
 type ProviderKind string
 
@@ -521,8 +512,6 @@ type Admin interface {
 	DeleteProvider(ctx context.Context, id string, basedOn int) error
 	// CheckProvider reads the provider's discovery document.
 	CheckProvider(ctx context.Context, id string) (ProviderCheck, error)
-
-	Audit(ctx context.Context, limit int) ([]AuditEntry, error)
 }
 
 // Errors.

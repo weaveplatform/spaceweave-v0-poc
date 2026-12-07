@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	evapi "github.com/weaveplatform/spaceweave/internal/events/api"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
 	idapi "github.com/weaveplatform/spaceweave/internal/identity/api"
 	operator "github.com/weaveplatform/spaceweave/internal/platform/gen/operator"
@@ -36,6 +37,9 @@ type Server struct {
 	Identity idapi.Admin
 	// Access is policy administration; its routes answer 404 without it.
 	Access idapi.IAM
+	// Events is the audit log and event subscriptions; their routes
+	// answer 404 without it.
+	Events evapi.Service
 }
 
 var _ operator.StrictServerInterface = (*Server)(nil)

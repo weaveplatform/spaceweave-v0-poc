@@ -117,30 +117,44 @@ func TestUnitSingleSignOnThroughTheRouter(t *testing.T) {
 		Version     int
 	}
 	r.expect(exchange{method: "GET", path: "/operator/v1/access-settings", token: admin}, 200, &settings)
-	r.expect(exchange{method: "PUT", path: fmt.Sprintf("/operator/v1/access-settings?basedOn=%d", settings.Version), token: admin,
-		body: `{"anonymousViewing":false,"sessionIdleMinutes":480,"sessionMaxHours":168,"localSignIn":false}`}, 200, &settings)
-	r.expect(exchange{method: "PUT", path: fmt.Sprintf("/operator/v1/access-settings?basedOn=%d", settings.Version), token: admin,
-		body: `{"anonymousViewing":true,"sessionIdleMinutes":480,"sessionMaxHours":168}`}, 200, &settings)
+	r.expect(exchange{
+		method: "PUT", path: fmt.Sprintf("/operator/v1/access-settings?basedOn=%d", settings.Version), token: admin,
+		body: `{"anonymousViewing":false,"sessionIdleMinutes":480,"sessionMaxHours":168,"localSignIn":false}`,
+	}, 200, &settings)
+	r.expect(exchange{
+		method: "PUT", path: fmt.Sprintf("/operator/v1/access-settings?basedOn=%d", settings.Version), token: admin,
+		body: `{"anonymousViewing":true,"sessionIdleMinutes":480,"sessionMaxHours":168}`,
+	}, 200, &settings)
 	if settings.LocalSignIn {
 		t.Fatal("password sign-in turned back on by a change that didn't name it")
 	}
 	var invited struct{ Invitation struct{ Code string } }
-	r.expect(exchange{method: "POST", path: "/operator/v1/users", token: admin,
-		body: `{"email":"kim@example.test","name":"Kim","roles":["viewer"]}`}, 201, &invited)
-	w = r.expect(exchange{method: "POST", path: "/api/v1/invitations/accept",
-		body: fmt.Sprintf(`{"code":%q,"password":"a long enough password"}`, invited.Invitation.Code)}, 403, nil)
+	r.expect(exchange{
+		method: "POST", path: "/operator/v1/users", token: admin,
+		body: `{"email":"kim@example.test","name":"Kim","roles":["viewer"]}`,
+	}, 201, &invited)
+	w = r.expect(exchange{
+		method: "POST", path: "/api/v1/invitations/accept",
+		body: fmt.Sprintf(`{"code":%q,"password":"a long enough password"}`, invited.Invitation.Code),
+	}, 403, nil)
 	if !strings.Contains(w.Body.String(), "single sign-on") {
 		t.Fatalf("refusal %s", w.Body)
 	}
 
 	// The only way in can't be deleted; once passwords are back, it can.
-	r.expect(exchange{method: "DELETE", path: fmt.Sprintf("/operator/v1/identity-providers/entra?basedOn=%d", provider.Version),
-		token: admin}, 409, nil)
-	r.expect(exchange{method: "PUT", path: fmt.Sprintf("/operator/v1/access-settings?basedOn=%d", settings.Version), token: admin,
-		body: `{"anonymousViewing":false,"sessionIdleMinutes":480,"sessionMaxHours":168,"localSignIn":true}`}, 200, nil)
+	r.expect(exchange{
+		method: "DELETE", path: fmt.Sprintf("/operator/v1/identity-providers/entra?basedOn=%d", provider.Version),
+		token: admin,
+	}, 409, nil)
+	r.expect(exchange{
+		method: "PUT", path: fmt.Sprintf("/operator/v1/access-settings?basedOn=%d", settings.Version), token: admin,
+		body: `{"anonymousViewing":false,"sessionIdleMinutes":480,"sessionMaxHours":168,"localSignIn":true}`,
+	}, 200, nil)
 	r.expect(exchange{method: "PUT", path: "/operator/v1/identity-providers/entra?basedOn=1", token: admin, body: fmt.Sprintf(
 		`{"name":"Microsoft","issuer":%q,"clientId":"spaceweave","enabled":false}`, iss.URL)}, 200, &provider)
-	r.expect(exchange{method: "DELETE", path: fmt.Sprintf("/operator/v1/identity-providers/entra?basedOn=%d", provider.Version),
-		token: admin}, 204, nil)
+	r.expect(exchange{
+		method: "DELETE", path: fmt.Sprintf("/operator/v1/identity-providers/entra?basedOn=%d", provider.Version),
+		token: admin,
+	}, 204, nil)
 	r.expect(exchange{method: "GET", path: "/operator/v1/identity-providers/entra", token: admin}, 404, nil)
 }

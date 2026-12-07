@@ -172,6 +172,8 @@ func operatorAccess(method, path string) idhttp.Rule {
 	switch first {
 	case "runtime":
 		return actsOn(kernel.GetRuntimeDiagnostics, kernel.RuntimeSRN)
+	case "events", "event-types", "event-subscriptions":
+		return anyOf("events") // the audit log and subscriptions: the module decides
 	case "branding":
 		return actsOn(kernel.UpdateBranding, kernel.BrandSRN)
 	case "places":

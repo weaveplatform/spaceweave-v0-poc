@@ -18,7 +18,8 @@ rewrites it; the test fails while it is stale).
 |---|---|
 | `floorplans` | listing, opening, uploading, editing, retracing, deleting, approving and rejecting plans |
 | `places` | the organisation, sites, buildings and floors, and putting plans on floors |
-| `identity` | users, groups, policies, boundaries, guardrails, the simulator, tokens, single sign-on, sign-in settings, the audit log |
+| `identity` | users, groups, policies, boundaries, guardrails, the simulator, tokens, single sign-on, sign-in settings |
+| `events` | the audit log, the event catalogue, and event subscriptions with their deliveries |
 | `branding` | the brand |
 | `system` | runtime diagnostics |
 
@@ -36,6 +37,8 @@ srn:spaceweave:floorplans::plan/<planId>                    (a plan on no floor)
 srn:spaceweave:identity::user/<userId>
 srn:spaceweave:identity::policy/<name>
 srn:spaceweave:identity:spaceweave:policy/<name>            (Spaceweave managed)
+srn:spaceweave:events::event-log                           (the audit log)
+srn:spaceweave:events::event-subscription/<subscriptionId>
 ```
 
 The API returns each record's `srn`, and the admin page and the floor plans

@@ -72,6 +72,9 @@ func (ed Editor) SaveEdit(ctx context.Context, id string, basedOn time.Time, fur
 		now = *e
 		return nil
 	})
+	if err == nil {
+		ed.Store.publish(ctx, api.EventPlanEdited, api.PlanEvent{Plan: id, Status: now.Status})
+	}
 	return now, err
 }
 
@@ -112,13 +115,19 @@ func (ed Editor) PublishEdit(ctx context.Context, id string, basedOn time.Time, 
 		now = *e
 		return nil
 	})
+	if err == nil {
+		ed.Store.publish(ctx, api.EventPlanPublished, planMoved(now, was))
+	}
 	return was, now, err
 }
 
 // DiscardEdit drops the working copy. Discarding when there is none
 // succeeds, so a retried request does no harm.
-func (ed Editor) DiscardEdit(id string) (api.Entry, error) {
-	var now api.Entry
+func (ed Editor) DiscardEdit(ctx context.Context, id string) (api.Entry, error) {
+	var (
+		now api.Entry
+		had bool
+	)
 	err := ed.Store.Update(func(c *Catalog) error {
 		e, err := c.find(id)
 		if err != nil {
@@ -127,10 +136,14 @@ func (ed Editor) DiscardEdit(id string) (api.Entry, error) {
 		if err := os.Remove(filepath.Join(ed.Store.PlanDir(id), EditFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("remove edit: %w", err)
 		}
+		had = e.EditDraft != nil
 		e.EditDraft = nil
 		now = *e
 		return nil
 	})
+	if err == nil && had {
+		ed.Store.publish(ctx, api.EventEditDiscarded, api.PlanEvent{Plan: id, Status: now.Status})
+	}
 	return now, err
 }
 

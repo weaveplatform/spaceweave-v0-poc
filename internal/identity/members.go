@@ -90,8 +90,7 @@ func (m *Module) groupExists(ctx context.Context, id string) error {
 // AddMembers puts people in a group, each change audited; people already
 // in it are left as they are. It answers with the group's members.
 func (m *Module) AddMembers(ctx context.Context, groupID string, userIDs []string) ([]api.GroupMember, error) {
-	p, err := m.must(ctx, kernel.AddUserToGroup, group(groupID))
-	if err != nil {
+	if _, err := m.must(ctx, kernel.AddUserToGroup, group(groupID)); err != nil {
 		return nil, err
 	}
 	if err := m.groupExists(ctx, groupID); err != nil {
@@ -103,7 +102,7 @@ func (m *Module) AddMembers(ctx context.Context, groupID string, userIDs []strin
 	case len(userIDs) > MaxAddMembers:
 		return nil, invalid([]string{"add at most 100 people at a time"})
 	}
-	err = m.st.Tx(ctx, func(ctx context.Context) error {
+	err := m.st.Tx(ctx, func(ctx context.Context) error {
 		for _, id := range slices.Compact(slices.Sorted(slices.Values(userIDs))) {
 			u, err := m.st.UserByID(ctx, id)
 			if errors.Is(err, api.ErrNotFound) {
@@ -118,7 +117,7 @@ func (m *Module) AddMembers(ctx context.Context, groupID string, userIDs []strin
 			if err := m.st.AddMember(ctx, groupID, id, m.clock()); err != nil {
 				return err //nolint:wrapcheck // the store names it
 			}
-			if err := m.audit(ctx, p.Actor(), "group.member.add", "role:"+groupID, "user:"+id+" "+u.Email); err != nil {
+			if err := m.publish(ctx, api.EventMemberAdded.Draft(group(groupID), api.Membership{Group: groupID, User: id})); err != nil {
 				return err
 			}
 		}
@@ -133,8 +132,7 @@ func (m *Module) AddMembers(ctx context.Context, groupID string, userIDs []strin
 // RemoveMember takes a person out of a group, refusing to remove the last
 // active administrator so someone can always manage access.
 func (m *Module) RemoveMember(ctx context.Context, groupID, userID string) error {
-	p, err := m.must(ctx, kernel.RemoveUserFromGroup, group(groupID))
-	if err != nil {
+	if _, err := m.must(ctx, kernel.RemoveUserFromGroup, group(groupID)); err != nil {
 		return err
 	}
 	if err := m.groupExists(ctx, groupID); err != nil {
@@ -156,6 +154,6 @@ func (m *Module) RemoveMember(ctx context.Context, groupID, userID string) error
 		if err := m.st.RemoveMember(ctx, groupID, userID); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, p.Actor(), "group.member.remove", "role:"+groupID, "user:"+userID+" "+u.Email)
+		return m.publish(ctx, api.EventMemberRemoved.Draft(group(groupID), api.Membership{Group: groupID, User: userID}))
 	})
 }

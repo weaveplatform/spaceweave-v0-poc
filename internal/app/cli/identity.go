@@ -33,7 +33,11 @@ func identityCmd(app App, f *flags) *cobra.Command {
 				return err //nolint:wrapcheck // names the database and the migration
 			}
 			defer func() { _ = dbs.Close() }()
-			people, err := application.OpenIdentity(dbs, f.logger(app))
+			ev, err := application.OpenEvents(dbs, f.logger(app))
+			if err != nil {
+				return err //nolint:wrapcheck // says which database is wrong
+			}
+			people, err := application.OpenIdentity(dbs, f.logger(app), ev.Publisher)
 			if err != nil {
 				return err //nolint:wrapcheck // says what identity lacks
 			}
@@ -92,10 +96,16 @@ func demoCmd(app App, f *flags) *cobra.Command {
 				return err //nolint:wrapcheck // names the database and the migration
 			}
 			defer func() { _ = dbs.Close() }()
-			people, err := application.OpenIdentity(dbs, f.logger(app))
+			ev, err := application.OpenEvents(dbs, f.logger(app))
+			if err != nil {
+				return err //nolint:wrapcheck // says which database is wrong
+			}
+			people, err := application.OpenIdentity(dbs, f.logger(app), ev.Publisher)
 			if err != nil {
 				return err //nolint:wrapcheck // says what identity lacks
 			}
+			// The events wait in the outbox for the server's relay.
+			places.UsePublisher(ev.Publisher, f.logger(app))
 			demo, err := application.SeedDemo(cmd.Context(), people, places, plans, expires, time.Now())
 			if err != nil {
 				return err //nolint:wrapcheck // names the step that failed

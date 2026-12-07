@@ -54,8 +54,9 @@ Each group has its own page (**User groups**, then the group): its
 **Members**, with when each joined; its **Permissions**, the managed and
 inline policies everyone in it holds; and its **Access advisor**, when any
 member last used each action the group's policies allow. **Add people**
-adds several active people at once. Each addition and removal is audited
-(`group.member.add`, `group.member.remove`), and taking the last active
+adds several active people at once. Each addition and removal is recorded
+in the audit log (`spaceweave.identity.group.member_added.v1`,
+`spaceweave.identity.group.member_removed.v1`), and taking the last active
 administrator out of Administrator is refused. The API is
 `GET` and `POST /operator/v1/groups/{groupId}/members` (`{"userIds": [...]}`)
 and `DELETE /operator/v1/groups/{groupId}/members/{userId}`. Each person has
@@ -167,7 +168,8 @@ name can be changed under **Advanced**.
   as they were; for Entra, assign only the groups that matter to the app to
   avoid it.
 
-Every refusal is recorded in the audit log with its reason (an unknown account,
+Every refusal is recorded in the audit log
+(`spaceweave.identity.sign_in.refused.v1`) with its reason (an unknown account,
 a domain not allowed, a token that didn't check out), while the person sees a
 short explanation on the sign-in page.
 

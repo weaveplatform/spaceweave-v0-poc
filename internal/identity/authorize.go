@@ -229,6 +229,32 @@ func (r *requestAuthorizer) Authorize(ctx context.Context, action kernel.Action,
 	return d, nil
 }
 
+// Refused records a request the authorizer refused outright.
+func (r *requestAuthorizer) Refused(ctx context.Context, a kernel.Action, resource kernel.SRN, d kernel.Decision) {
+	r.m.refused(ctx, a, resource, d)
+}
+
+var _ kernel.Refusals = (*requestAuthorizer)(nil)
+
+// refused records a refused request as an event, saying what refused it.
+// It is written on its own, outside any transaction ctx carries, which the
+// refusal is about to roll back; and never for an anonymous request, which
+// is asked to sign in rather than refused.
+func (m *Module) refused(ctx context.Context, a kernel.Action, resource kernel.SRN, d kernel.Decision) {
+	p, ok := api.PrincipalFrom(ctx)
+	if !ok || p.Kind == api.KindAnonymous {
+		return
+	}
+	own := kernel.WithRequest(api.WithPrincipal(context.WithoutCancel(context.Background()), p), kernel.RequestFrom(ctx))
+	reason, pol, sid := api.DeniedBecause(d)
+	//nolint:contextcheck // outside the transaction, on purpose
+	if err := m.publish(own, api.EventAccessDenied.Draft(resource, api.AccessDenied{
+		Action: a, Resource: resource, Outcome: d.Outcome, Reason: reason, Policy: pol, Statement: sid,
+	})); err != nil {
+		m.log.Warn("refusal not recorded", "action", a, "err", err)
+	}
+}
+
 // touchEvery is how stale a last-accessed time may be before it is
 // written again, so a list of fifty plans writes once, not fifty times.
 const touchEvery = time.Minute
@@ -279,6 +305,7 @@ func (m *Module) must(ctx context.Context, action kernel.Action, resource kernel
 	case p.Kind == api.KindAnonymous:
 		return p, api.ErrUnauthenticated
 	}
+	m.refused(ctx, action, resource, d)
 	return p, fmt.Errorf("%w: %s on %s (%s)", api.ErrForbidden, action, resource, d.Outcome)
 }
 

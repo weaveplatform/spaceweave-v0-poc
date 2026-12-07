@@ -21,7 +21,7 @@ func TestUnitIdentityRecover(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	people, err := application.OpenIdentity(dbs, slog.New(slog.DiscardHandler))
+	people, err := application.OpenIdentity(dbs, slog.New(slog.DiscardHandler), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

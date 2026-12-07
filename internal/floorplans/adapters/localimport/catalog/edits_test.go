@@ -172,7 +172,7 @@ func TestUnitDiscardAnEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 { // a retried discard is harmless
-		got, err := ed.DiscardEdit(e.ID)
+		got, err := ed.DiscardEdit(t.Context(), e.ID)
 		if err != nil || got.EditDraft != nil || got.Status != Draft {
 			t.Fatalf("%+v %v", got, err)
 		}
@@ -180,7 +180,7 @@ func TestUnitDiscardAnEdit(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(ed.Store.PlanDir(e.ID), EditFile)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("the working copy is still there")
 	}
-	if _, err := ed.DiscardEdit("nope"); !errors.Is(err, api.ErrNotFound) {
+	if _, err := ed.DiscardEdit(t.Context(), "nope"); !errors.Is(err, api.ErrNotFound) {
 		t.Fatal(err)
 	}
 }

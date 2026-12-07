@@ -1,12 +1,14 @@
 package catalog
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/core"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/convert"
 )
@@ -34,6 +36,10 @@ func readsSpaces(format string) bool { return format == convert.DXF.ID || format
 // and publish a draft that looked as if it had read it. So is an approved
 // plan, which a reviewer must send back first.
 func (s *Store) Attach(id, path, role string) (Entry, bool, error) {
+	return s.attach(context.Background(), id, path, role)
+}
+
+func (s *Store) attach(ctx context.Context, id, path, role string) (Entry, bool, error) {
 	if role != RoleSpaces && role != RoleReference {
 		return Entry{}, false, fmt.Errorf("%w, not %q", ErrRole, role)
 	}
@@ -45,9 +51,13 @@ func (s *Store) Attach(id, path, role string) (Entry, bool, error) {
 	if err != nil {
 		return Entry{}, false, err
 	}
-	var now Entry
-	added := false
-	var replaced []string
+	var (
+		now      Entry
+		was      Status
+		file     File
+		added    bool
+		replaced []string
+	)
 	err = s.Update(func(c *Catalog) error {
 		e, err := c.find(id)
 		if err != nil {
@@ -57,6 +67,7 @@ func (s *Store) Attach(id, path, role string) (Entry, bool, error) {
 			now = *e
 			return nil
 		}
+		was = e.Status
 		if role == RoleSpaces && (!readsSpaces(format.ID) || !readsSpaces(e.Format)) {
 			return fmt.Errorf(
 				"%w: a space plan is read from a DXF or DWG and placed on the plan's own DXF or DWG; "+
@@ -100,13 +111,18 @@ func (s *Store) Attach(id, path, role string) (Entry, bool, error) {
 			})
 		}
 		e.Files = append(e.Files, f)
-		added, now = true, *e
+		added, now, file = true, *e, f
 		return nil
 	})
 	if err != nil {
 		return Entry{}, false, err
 	}
 	s.remove(id, replaced)
+	if added {
+		d := planMoved(now, was)
+		d.File = &api.FileRef{Role: file.Role, Name: file.Name, SHA256: file.SHA256}
+		s.publish(ctx, api.EventFileAttached, d)
+	}
 	return now, added, nil
 }
 
@@ -114,8 +130,16 @@ func (s *Store) Attach(id, path, role string) (Entry, bool, error) {
 // and queues the plan to be traced again without it, under the same rules
 // as Attach.
 func (s *Store) Detach(id, sum string) (Entry, error) {
-	var now Entry
-	var gone string
+	return s.detach(context.Background(), id, sum)
+}
+
+func (s *Store) detach(ctx context.Context, id, sum string) (Entry, error) {
+	var (
+		now  Entry
+		was  Status
+		file File
+		gone string
+	)
 	err := s.Update(func(c *Catalog) error {
 		e, err := c.find(id)
 		if err != nil {
@@ -128,6 +152,7 @@ func (s *Store) Detach(id, sum string) (Entry, error) {
 		case e.Files[i].Role == RoleArchitecture:
 			return ErrPrimary
 		}
+		was, file = e.Status, e.Files[i]
 		if err := s.requeue(e); err != nil {
 			return err
 		}
@@ -140,6 +165,9 @@ func (s *Store) Detach(id, sum string) (Entry, error) {
 		return Entry{}, err
 	}
 	s.remove(id, []string{gone})
+	d := planMoved(now, was)
+	d.File = &api.FileRef{Role: file.Role, Name: file.Name, SHA256: file.SHA256}
+	s.publish(ctx, api.EventFileDetached, d)
 	return now, nil
 }
 

@@ -1,14 +1,19 @@
 package app
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"log/slog"
+	"net"
 	"net/http"
+	"regexp"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/spaceweave/internal/gateway/portal"
 	idhttp "github.com/weaveplatform/spaceweave/internal/identity/adapters/http"
 	idapi "github.com/weaveplatform/spaceweave/internal/identity/api"
+	"github.com/weaveplatform/spaceweave/internal/kernel"
 )
 
 // Surfaces mounts the independently versioned product and operator
@@ -35,6 +40,7 @@ func Router(
 	}
 	guard := idhttp.Authenticate(surfaces.Identity, access, log)
 	r := chi.NewRouter()
+	r.Use(requests)
 	r.Handle("/api", guard(legacy))
 	r.Handle("/api/*", guard(legacy))
 	if surfaces.Product != nil {
@@ -49,4 +55,34 @@ func Router(
 		r.Handle("/operator/v1/*", guard(surfaces.Operator))
 	}
 	return portal.Handler(site, generated, hosts, r, portal.Options{FileMiddleware: guard})
+}
+
+// RequestIDHeader carries a request's id, given or made, back to the
+// caller; the events the request causes carry it too, so it is how a
+// change is found in the audit log.
+const RequestIDHeader = "X-Request-Id"
+
+// requestID is an id a caller may choose: short and plain, so it can't
+// forge another field of an event or a log line.
+var requestID = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,64}$`)
+
+// requests gives each request an id, keeping a well-formed one the caller
+// sent, and notes where it came from. The address is the connection's:
+// a forwarding header could be anyone's word, and nothing here says which
+// proxy to believe.
+func requests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := r.Header.Get(RequestIDHeader)
+		if !requestID.MatchString(id) {
+			b := make([]byte, 12)
+			_, _ = rand.Read(b)
+			id = "req_" + hex.EncodeToString(b)
+		}
+		ip, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			ip = r.RemoteAddr
+		}
+		w.Header().Set(RequestIDHeader, id)
+		next.ServeHTTP(w, r.WithContext(kernel.WithRequest(r.Context(), kernel.Request{ID: id, SourceIP: ip})))
+	})
 }

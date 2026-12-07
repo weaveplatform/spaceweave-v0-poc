@@ -23,8 +23,10 @@ var pngLogo = "\x89PNG\r\n\x1a\n" + strings.Repeat("\x00", 32)
 func configured() *api.Brand {
 	return &api.Brand{
 		Name: "Acme Spaces",
-		Themes: []api.Theme{{ID: "acme-light", Title: "Acme light", Mode: api.Light,
-			Tokens: map[string]string{"accent": "#0a7d5a"}}},
+		Themes: []api.Theme{{
+			ID: "acme-light", Title: "Acme light", Mode: api.Light,
+			Tokens: map[string]string{"accent": "#0a7d5a"},
+		}},
 		DefaultLight: "acme-light",
 	}
 }

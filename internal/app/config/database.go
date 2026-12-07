@@ -39,8 +39,14 @@ func (c Config) DatabaseURL() string {
 
 // DatabaseURLFor is the database module keeps its tables in.
 func (c Config) DatabaseURLFor(module string) string {
-	if module == "identity" && c.Database.IdentityURL != "" {
-		return c.Database.IdentityURL
+	// The outbox and the Events module's tables must be in identity's
+	// database: identity's changes publish their events in the same
+	// transaction, and a subscription's change likewise.
+	switch module {
+	case "identity", "outbox", "events":
+		if c.Database.IdentityURL != "" {
+			return c.Database.IdentityURL
+		}
 	}
 	return c.DatabaseURL()
 }

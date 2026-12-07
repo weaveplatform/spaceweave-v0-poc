@@ -8,11 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"cloud.google.com/go/storage"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/container"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
-
-	"cloud.google.com/go/storage"
 	"google.golang.org/api/option"
 
 	"github.com/weaveplatform/spaceweave/internal/app/config"
@@ -79,12 +78,18 @@ func TestUnitAzureClientCredentials(t *testing.T) {
 		in    config.BlobAzure
 		check func(t *testing.T, got azure.ClientConfig)
 	}{
-		"connection string": {with(func(a *config.BlobAzure) { a.ConnectionString = "cs" }),
-			func(t *testing.T, got azure.ClientConfig) { want(t, got.ConnectionString, "cs") }},
-		"shared key": {with(func(a *config.BlobAzure) { a.AccountKey = "k" }),
-			func(t *testing.T, got azure.ClientConfig) { want(t, got.AccountKey, "k") }},
-		"sas": {with(func(a *config.BlobAzure) { a.SASToken = "sv=1" }),
-			func(t *testing.T, got azure.ClientConfig) { want(t, got.SASToken, "sv=1") }},
+		"connection string": {
+			with(func(a *config.BlobAzure) { a.ConnectionString = "cs" }),
+			func(t *testing.T, got azure.ClientConfig) { want(t, got.ConnectionString, "cs") },
+		},
+		"shared key": {
+			with(func(a *config.BlobAzure) { a.AccountKey = "k" }),
+			func(t *testing.T, got azure.ClientConfig) { want(t, got.AccountKey, "k") },
+		},
+		"sas": {
+			with(func(a *config.BlobAzure) { a.SASToken = "sv=1" }),
+			func(t *testing.T, got azure.ClientConfig) { want(t, got.SASToken, "sv=1") },
+		},
 		"managed identity": {with(func(a *config.BlobAzure) {
 			a.Credential, a.ManagedIdentityClientID = config.AzureManagedIdentity, "id"
 		}), func(t *testing.T, got azure.ClientConfig) { want(t, got.ManagedIdentityClientID, "id") }},

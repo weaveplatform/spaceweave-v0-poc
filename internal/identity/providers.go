@@ -76,7 +76,7 @@ func apply(p *store.ProviderRecord, in api.ProviderInput) {
 
 // CreateProvider adds a single sign-on provider.
 func (m *Module) CreateProvider(ctx context.Context, in api.ProviderInput) (api.Provider, error) {
-	who, err := m.must(ctx, kernel.CreateProvider, kernel.IdentitySRN(kernel.ResProvider, "*"))
+	_, err := m.must(ctx, kernel.CreateProvider, kernel.IdentitySRN(kernel.ResProvider, "*"))
 	if err != nil {
 		return api.Provider{}, err
 	}
@@ -101,14 +101,15 @@ func (m *Module) CreateProvider(ctx context.Context, in api.ProviderInput) (api.
 		if err := m.st.CreateProvider(ctx, p); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, who.Actor(), "provider.create", "provider:"+p.ID, p.Name+" at "+p.Issuer)
+		return m.publish(ctx, api.EventProviderCreated.Draft(kernel.IdentitySRN(kernel.ResProvider, p.ID),
+			api.ProviderEvent{Provider: p.ID}))
 	})
 	return p.Provider, err //nolint:wrapcheck // from the transaction's steps
 }
 
 // UpdateProvider changes a provider.
 func (m *Module) UpdateProvider(ctx context.Context, id string, basedOn int, in api.ProviderInput) (api.Provider, error) {
-	who, err := m.must(ctx, kernel.UpdateProvider, kernel.IdentitySRN(kernel.ResProvider, id))
+	_, err := m.must(ctx, kernel.UpdateProvider, kernel.IdentitySRN(kernel.ResProvider, id))
 	if err != nil {
 		return api.Provider{}, err
 	}
@@ -129,16 +130,16 @@ func (m *Module) UpdateProvider(ctx context.Context, id string, basedOn int, in 
 				return err
 			}
 		}
+		d := api.ProviderEvent{Provider: id, Previous: &api.ProviderFields{}}
+		kernel.Changed(p.Name, in.Name, &d.Name, &d.Previous.Name)
+		kernel.Changed(p.Issuer, in.Issuer, &d.Issuer, &d.Previous.Issuer)
+		kernel.Changed(p.Enabled, in.Enabled, &d.Enabled, &d.Previous.Enabled)
 		apply(&p, in)
 		if err := m.st.SaveProvider(ctx, p, basedOn); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
 		p.Version = basedOn + 1
-		state := "off"
-		if p.Enabled {
-			state = "on"
-		}
-		return m.audit(ctx, who.Actor(), "provider.update", "provider:"+id, p.Name+" at "+p.Issuer+", "+state)
+		return m.publish(ctx, api.EventProviderUpdated.Draft(kernel.IdentitySRN(kernel.ResProvider, id), d))
 	})
 	return p.Provider, err //nolint:wrapcheck // from the transaction's steps
 }
@@ -146,18 +147,22 @@ func (m *Module) UpdateProvider(ctx context.Context, id string, basedOn int, in 
 // DeleteProvider removes a provider; people who signed in through it keep
 // their accounts, but can't sign in through it again.
 func (m *Module) DeleteProvider(ctx context.Context, id string, basedOn int) error {
-	who, err := m.must(ctx, kernel.DeleteProvider, kernel.IdentitySRN(kernel.ResProvider, id))
-	if err != nil {
+	if _, err := m.must(ctx, kernel.DeleteProvider, kernel.IdentitySRN(kernel.ResProvider, id)); err != nil {
 		return err
 	}
 	return m.st.Tx(ctx, func(ctx context.Context) error { //nolint:wrapcheck // from the transaction's steps
 		if err := m.keepASignIn(ctx, id); err != nil {
 			return err
 		}
+		p, err := m.st.Provider(ctx, id)
+		if err != nil {
+			return err //nolint:wrapcheck // the store names it
+		}
 		if err := m.st.DeleteProvider(ctx, id, basedOn); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, who.Actor(), "provider.delete", "provider:"+id, "")
+		return m.publish(ctx, api.EventProviderDeleted.Draft(kernel.IdentitySRN(kernel.ResProvider, id),
+			api.ProviderEvent{Provider: id, ProviderFields: api.ProviderFields{Name: &p.Name}}))
 	})
 }
 

@@ -459,3 +459,40 @@ pre.adm-json { margin: 0; white-space: pre-wrap; overflow: auto; max-height: 520
 .adm-sim textarea { min-height: 96px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 12.5px; }
 .adm-reasons { margin: 0; padding-left: 16px; font-size: 12.5px; }
 details.adm-cedar summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+
+/* ---- the audit log */
+.adm-event-filters { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.adm-event-filters .adm-select { width: 100%; height: 38px; }
+.adm-events { display: grid; }
+.adm-event { border-bottom: 1px solid var(--adm-border); }
+.adm-event:last-child { border-bottom: 0; }
+.adm-event > summary { display: grid; grid-template-columns: 14px minmax(0, 1fr) minmax(0, 180px) max-content; gap: 12px; align-items: center;
+  padding: 10px 0; cursor: pointer; list-style: none; font-size: 13.5px; }
+.adm-event > summary::-webkit-details-marker { display: none; }
+.adm-event > summary > .icon { color: var(--muted); transition: transform .15s; }
+.adm-event[open] > summary > .icon { transform: rotate(90deg); }
+.adm-event > summary:hover { background: var(--adm-fill); }
+.adm-event-what { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.adm-event-who { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-event > summary time { color: var(--muted); font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.adm-event-body { display: grid; gap: 14px; padding: 4px 0 16px 26px; }
+.adm-event-body dd .adm-btn { vertical-align: middle; }
+.adm-was { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+.adm-load-more { display: flex; justify-content: center; padding-top: 12px; }
+@media (max-width: 680px) {
+  .adm-event > summary { grid-template-columns: 14px minmax(0, 1fr); }
+  .adm-event-who, .adm-event > summary time { grid-column: 2; }
+  .adm-event-body { padding-left: 0; }
+}
+
+/* ---- event subscriptions */
+.adm-event-types { gap: 6px; }
+.adm-event-area { border: 1px solid var(--adm-border); border-radius: var(--adm-radius); padding: 8px 12px; }
+.adm-dialog details.adm-event-area { border-top: 1px solid var(--adm-border); padding-top: 8px; }
+.adm-event-area > summary { cursor: pointer; font-weight: 500; font-size: 13.5px; }
+.adm-event-area[open] > summary { margin-bottom: 10px; }
+.adm-event-area > .adm-check { margin-bottom: 8px; }
+.adm-event-area-types { display: grid; gap: 8px; padding-left: 22px; }
+.adm-check input:disabled + span { opacity: .55; }
+.adm-table tr.adm-attempts > td { background: var(--adm-fill); padding: 10px 12px; }
+.adm-table tr.adm-attempts .adm-table td { border-bottom-color: color-mix(in srgb, var(--adm-border) 60%, transparent); }

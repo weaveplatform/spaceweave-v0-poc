@@ -327,11 +327,18 @@ func serveCmd(app App, f *flags) *cobra.Command {
 			for _, m := range dbs.Schemas() {
 				d.log.Info("database", "module", m.Module, "at", dbs.For(m.Module).String())
 			}
-			people, err := application.OpenIdentity(dbs, d.log)
+			ev, err := application.OpenEvents(dbs, d.log)
+			if err != nil {
+				return err //nolint:wrapcheck // says which database is wrong
+			}
+			people, err := application.OpenIdentity(dbs, d.log, ev.Publisher)
 			if err != nil {
 				return err //nolint:wrapcheck // says what identity lacks
 			}
 			people.UsePlaces(application.PlaceTree(places))
+			ev.Module.Name(people.Names, application.PlaceNames(places), application.PlanNames(d.module.Plans()))
+			places.UsePublisher(ev.Publisher, d.log)
+			d.module.UseEvents(ev.Publisher, application.PlanLocator(places), d.log)
 			preset, _ := app.Getenv("SPACEWEAVE_SETUP_CODE")
 			setupFile, err := application.PrepareSetup(cmd.Context(), people, d.c, preset, d.log)
 			if err != nil {
@@ -382,6 +389,7 @@ func serveCmd(app App, f *flags) *cobra.Command {
 				Workplace: places,
 				Identity:  people,
 				Access:    people,
+				Events:    ev.Module,
 			}
 			hs := &http.Server{
 				Handler: application.Router(
@@ -402,6 +410,7 @@ func serveCmd(app App, f *flags) *cobra.Command {
 			d.log.Info("serving", "url", "http://"+ln.Addr().String()+"/", "site", s.Site)
 			return d.module.Run(cmd.Context(), func(ctx context.Context) error {
 				go application.Housekeep(ctx, people, d.c, time.Hour, d.log)
+				go ev.Run(ctx)
 				served := make(chan error, 1)
 				go func() { served <- hs.Serve(ln) }()
 				select {

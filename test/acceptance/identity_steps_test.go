@@ -95,8 +95,10 @@ func (w *featureWorld) navigate(path string) error {
 // revoke makes a personal token for role and revokes it with their
 // session, keeping it in w.revoked.
 func (w *featureWorld) revoke(role string) error {
-	r := send(w.t, w.server.base, call{method: "POST", path: "/api/v1/me/tokens", cookie: w.session(role), guard: true,
-		body: `{"name":"short-lived"}`})
+	r := send(w.t, w.server.base, call{
+		method: "POST", path: "/api/v1/me/tokens", cookie: w.session(role), guard: true,
+		body: `{"name":"short-lived"}`,
+	})
 	var issued struct {
 		Secret string
 		Token  struct{ ID string }
@@ -104,8 +106,10 @@ func (w *featureWorld) revoke(role string) error {
 	if err := json.Unmarshal(r.body, &issued); err != nil || r.status != http.StatusCreated {
 		return fmt.Errorf("token: %s", r)
 	}
-	r = send(w.t, w.server.base, call{method: "DELETE", path: "/api/v1/me/tokens/" + issued.Token.ID,
-		cookie: w.session(role), guard: true})
+	r = send(w.t, w.server.base, call{
+		method: "DELETE", path: "/api/v1/me/tokens/" + issued.Token.ID,
+		cookie: w.session(role), guard: true,
+	})
 	if r.status != http.StatusNoContent {
 		return fmt.Errorf("revoke: %s", r)
 	}
@@ -127,8 +131,10 @@ func (w *featureWorld) disable(role string) error {
 		return fmt.Errorf("find %s: %s", role, r)
 	}
 	u := page.Users[0]
-	r = send(w.t, w.server.base, call{method: "PATCH", token: admin, body: `{"status":"disabled"}`,
-		path: fmt.Sprintf("/operator/v1/users/%s?basedOn=%d", u.ID, u.Version)})
+	r = send(w.t, w.server.base, call{
+		method: "PATCH", token: admin, body: `{"status":"disabled"}`,
+		path: fmt.Sprintf("/operator/v1/users/%s?basedOn=%d", u.ID, u.Version),
+	})
 	if r.status != http.StatusOK {
 		return fmt.Errorf("disable: %s", r)
 	}
@@ -145,8 +151,10 @@ func (w *featureWorld) anonymousViewing(on bool) error {
 		return fmt.Errorf("settings: %s", r)
 	}
 	body := fmt.Sprintf(`{"anonymousViewing":%t,"sessionIdleMinutes":%d,"sessionMaxHours":%d}`, on, set.SessionIdleMinutes, set.SessionMaxHours)
-	r = send(w.t, w.server.base, call{method: "PUT", token: admin, body: body,
-		path: fmt.Sprintf("/operator/v1/access-settings?basedOn=%d", set.Version)})
+	r = send(w.t, w.server.base, call{
+		method: "PUT", token: admin, body: body,
+		path: fmt.Sprintf("/operator/v1/access-settings?basedOn=%d", set.Version),
+	})
 	if r.status != http.StatusOK {
 		return fmt.Errorf("update settings: %s", r)
 	}

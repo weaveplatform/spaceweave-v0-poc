@@ -43,7 +43,7 @@ func (m *Module) User(ctx context.Context, id string) (api.User, error) {
 
 // Invite adds a person who chooses their password with the returned code.
 func (m *Module) Invite(ctx context.Context, in api.UserInput) (api.User, api.Code, error) {
-	p, err := m.must(ctx, kernel.CreateUser, user("*"))
+	_, err := m.must(ctx, kernel.CreateUser, user("*"))
 	if err != nil {
 		return api.User{}, api.Code{}, err
 	}
@@ -79,7 +79,7 @@ func (m *Module) Invite(ctx context.Context, in api.UserInput) (api.User, api.Co
 		if code, err = m.code(ctx, store.CodeInvite, id); err != nil {
 			return err
 		}
-		return m.audit(ctx, p.Actor(), "user.invite", "user:"+id, u.Email+" as "+strings.Join(u.Roles, ", "))
+		return m.publish(ctx, api.EventUserInvited.Draft(user(id), api.UserInvited{User: id, Groups: u.Roles}))
 	})
 	if err != nil {
 		return api.User{}, api.Code{}, err //nolint:wrapcheck // from the transaction's steps
@@ -107,8 +107,7 @@ func (m *Module) code(ctx context.Context, purpose, userID string) (api.Code, er
 
 // UpdateUser changes a person's name, status or roles.
 func (m *Module) UpdateUser(ctx context.Context, id string, basedOn int, in api.UserUpdate) (api.User, error) {
-	p, err := m.must(ctx, kernel.UpdateUser, user(id))
-	if err != nil {
+	if _, err := m.must(ctx, kernel.UpdateUser, user(id)); err != nil {
 		return api.User{}, err
 	}
 	roles, err := m.roles(ctx)
@@ -166,7 +165,7 @@ func (m *Module) UpdateUser(ctx context.Context, id string, basedOn int, in api.
 				return err //nolint:wrapcheck // the store names it
 			}
 		}
-		return m.audit(ctx, p.Actor(), "user.update", "user:"+id, changes(was, u))
+		return m.publish(ctx, api.EventUserUpdated.Draft(user(id), changes(was, u)))
 	})
 	if err != nil {
 		return api.User{}, err //nolint:wrapcheck // from the transaction's steps
@@ -174,18 +173,12 @@ func (m *Module) UpdateUser(ctx context.Context, id string, basedOn int, in api.
 	return m.User(ctx, id)
 }
 
-func changes(was, now store.UserRecord) string {
-	var c []string
-	if was.Name != now.Name {
-		c = append(c, "name")
-	}
-	if was.Status != now.Status {
-		c = append(c, "status "+string(was.Status)+" → "+string(now.Status))
-	}
-	if !slices.Equal(was.Roles, now.Roles) {
-		c = append(c, "roles "+strings.Join(now.Roles, ", "))
-	}
-	return strings.Join(c, "; ")
+func changes(was, now store.UserRecord) api.UserUpdated {
+	d := api.UserUpdated{User: now.ID}
+	kernel.Changed(was.Name, now.Name, &d.Name, &d.Previous.Name)
+	kernel.Changed(was.Status, now.Status, &d.Status, &d.Previous.Status)
+	kernel.ChangedList(was.Roles, now.Roles, &d.Groups, &d.Previous.Groups)
+	return d
 }
 
 // keepAnAdministrator refuses a change that would leave nobody able to
@@ -210,12 +203,11 @@ func (m *Module) keepAnAdministrator(ctx context.Context, was, now store.UserRec
 // ResetPassword returns a code the person chooses a new password with, and
 // ends their sessions so whoever knew the old one is signed out.
 func (m *Module) ResetPassword(ctx context.Context, id string) (api.Code, error) {
-	p, err := m.must(ctx, kernel.ResetUserPassword, user(id))
-	if err != nil {
+	if _, err := m.must(ctx, kernel.ResetUserPassword, user(id)); err != nil {
 		return api.Code{}, err
 	}
 	var code api.Code
-	err = m.st.Tx(ctx, func(ctx context.Context) error {
+	err := m.st.Tx(ctx, func(ctx context.Context) error {
 		u, err := m.st.UserByID(ctx, id)
 		if err != nil {
 			return err //nolint:wrapcheck // the store names it
@@ -233,7 +225,7 @@ func (m *Module) ResetPassword(ctx context.Context, id string) (api.Code, error)
 		if err := m.st.EndSessions(ctx, id); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, p.Actor(), "user."+purpose, "user:"+id, "")
+		return m.publish(ctx, api.EventCodeIssued.Draft(user(id), api.CodeIssued{User: id, Purpose: purpose}))
 	})
 	return code, err //nolint:wrapcheck // from the transaction's steps
 }
@@ -267,7 +259,8 @@ func (m *Module) Recover(ctx context.Context, email string) (api.Code, error) {
 		if err := m.st.EndSessions(ctx, u.ID); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, "operator", "user.recover", "user:"+u.ID, "")
+		return m.publish(ctx, as(api.EventUserRecovered.Draft(user(u.ID), api.UserEvent{User: u.ID}),
+			kernel.ActorSystem, "server-console"))
 	})
 	return code, err //nolint:wrapcheck // from the transaction's steps
 }
@@ -291,8 +284,7 @@ func (m *Module) customRole(ctx context.Context, id string) (api.Role, []api.Rol
 
 // CreateRole adds a custom role.
 func (m *Module) CreateRole(ctx context.Context, in api.RoleInput) (api.Role, error) {
-	p, err := m.must(ctx, kernel.CreateGroup, group("*"))
-	if err != nil {
+	if _, err := m.must(ctx, kernel.CreateGroup, group("*")); err != nil {
 		return api.Role{}, err
 	}
 	all, err := m.roles(ctx)
@@ -314,15 +306,14 @@ func (m *Module) CreateRole(ctx context.Context, in api.RoleInput) (api.Role, er
 		if err := m.st.CreateRole(ctx, r, m.clock()); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, p.Actor(), "role.create", "role:"+id, r.Name)
+		return m.publish(ctx, api.EventGroupCreated.Draft(group(id), api.GroupEvent{Group: id}))
 	})
 	return r, err //nolint:wrapcheck // from the transaction's steps
 }
 
 // UpdateRole changes a custom role.
 func (m *Module) UpdateRole(ctx context.Context, id string, basedOn int, in api.RoleInput) (api.Role, error) {
-	p, err := m.must(ctx, kernel.UpdateGroup, group(id))
-	if err != nil {
+	if _, err := m.must(ctx, kernel.UpdateGroup, group(id)); err != nil {
 		return api.Role{}, err
 	}
 	r, others, err := m.customRole(ctx, id)
@@ -332,12 +323,15 @@ func (m *Module) UpdateRole(ctx context.Context, id string, basedOn int, in api.
 	if err := invalid(core.CheckRole(in, others)); err != nil {
 		return api.Role{}, err
 	}
+	d := api.GroupUpdated{Group: id}
+	kernel.Changed(r.Name, in.Name, &d.Name, &d.Previous.Name)
+	kernel.Changed(r.Description, in.Description, &d.Description, &d.Previous.Description)
 	r.Name, r.Description = in.Name, in.Description
 	err = m.st.Tx(ctx, func(ctx context.Context) error {
 		if err := m.st.SaveRole(ctx, r, basedOn); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, p.Actor(), "role.update", "role:"+id, r.Name)
+		return m.publish(ctx, api.EventGroupUpdated.Draft(group(id), d))
 	})
 	r.Version = basedOn + 1
 	return r, err //nolint:wrapcheck // from the transaction's steps
@@ -345,11 +339,11 @@ func (m *Module) UpdateRole(ctx context.Context, id string, basedOn int, in api.
 
 // DeleteRole removes a custom role from everyone who held it.
 func (m *Module) DeleteRole(ctx context.Context, id string, basedOn int) error {
-	p, err := m.must(ctx, kernel.DeleteGroup, group(id))
-	if err != nil {
+	if _, err := m.must(ctx, kernel.DeleteGroup, group(id)); err != nil {
 		return err
 	}
-	if _, _, err := m.customRole(ctx, id); err != nil {
+	r, _, err := m.customRole(ctx, id)
+	if err != nil {
 		return err
 	}
 	return m.st.Tx(ctx, func(ctx context.Context) error { //nolint:wrapcheck // from the transaction's steps
@@ -371,7 +365,7 @@ func (m *Module) DeleteRole(ctx context.Context, id string, basedOn int) error {
 		if err := m.st.ForgetPrincipal(ctx, api.PrincipalRef{Type: api.PrincipalGroup, ID: id}); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, p.Actor(), "role.delete", "role:"+id, "")
+		return m.publish(ctx, api.EventGroupDeleted.Draft(group(id), api.GroupDeleted{Group: id, Name: r.Name}))
 	})
 }
 
@@ -385,14 +379,17 @@ func (m *Module) Settings(ctx context.Context) (api.Settings, error) {
 
 // UpdateSettings changes the sign-in rules.
 func (m *Module) UpdateSettings(ctx context.Context, basedOn int, in api.Settings) (api.Settings, error) {
-	p, err := m.must(ctx, kernel.UpdateAccessSettings, kernel.SettingsSRN)
-	if err != nil {
+	if _, err := m.must(ctx, kernel.UpdateAccessSettings, kernel.SettingsSRN); err != nil {
 		return api.Settings{}, err
 	}
 	if err := invalid(core.CheckSettings(in)); err != nil {
 		return api.Settings{}, err
 	}
-	err = m.st.Tx(ctx, func(ctx context.Context) error {
+	err := m.st.Tx(ctx, func(ctx context.Context) error {
+		was, err := m.settings(ctx)
+		if err != nil {
+			return err
+		}
 		if !in.LocalSignIn {
 			opts, err := m.SignInOptions(ctx)
 			if err != nil {
@@ -410,9 +407,12 @@ func (m *Module) UpdateSettings(ctx context.Context, basedOn int, in api.Setting
 			return err //nolint:wrapcheck // the store names it
 		}
 		in.Version = v
-		return m.audit(ctx, p.Actor(), "settings.update", "settings",
-			fmt.Sprintf("anonymous viewing %v; password sign-in %v; sessions %s idle, %s in all",
-				in.AnonymousViewing, in.LocalSignIn, in.SessionIdle, in.SessionMax))
+		d := api.SettingsUpdated{}
+		kernel.Changed(was.AnonymousViewing, in.AnonymousViewing, &d.AnonymousViewing, &d.Previous.AnonymousViewing)
+		kernel.Changed(was.LocalSignIn, in.LocalSignIn, &d.LocalSignIn, &d.Previous.LocalSignIn)
+		kernel.Changed(was.SessionIdle.String(), in.SessionIdle.String(), &d.SessionIdle, &d.Previous.SessionIdle)
+		kernel.Changed(was.SessionMax.String(), in.SessionMax.String(), &d.SessionMax, &d.Previous.SessionMax)
+		return m.publish(ctx, api.EventSettingsUpdated.Draft(kernel.SettingsSRN, d))
 	})
 	return in, err //nolint:wrapcheck // from the transaction's steps
 }
@@ -437,25 +437,21 @@ func (m *Module) CreateApplicationToken(ctx context.Context, in api.TokenInput) 
 // RevokeApplicationToken revokes an application token; it stops working at
 // once.
 func (m *Module) RevokeApplicationToken(ctx context.Context, id string) error {
-	p, err := m.must(ctx, kernel.RevokeAppToken, token(id))
-	if err != nil {
+	if _, err := m.must(ctx, kernel.RevokeAppToken, token(id)); err != nil {
 		return err
 	}
 	return m.st.Tx(ctx, func(ctx context.Context) error { //nolint:wrapcheck // from the transaction's steps
+		name, err := m.tokenName(ctx, id, api.TokenApplication, "")
+		if err != nil {
+			return err
+		}
 		if err := m.st.DeleteToken(ctx, id, api.TokenApplication, ""); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
 		if err := m.st.ForgetPrincipal(ctx, api.PrincipalRef{Type: api.PrincipalToken, ID: id}); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
-		return m.audit(ctx, p.Actor(), "token.revoke", "token:"+id, "")
+		return m.publish(ctx, api.EventTokenRevoked.Draft(token(id),
+			api.TokenEvent{Token: id, Kind: api.TokenApplication, Name: name}))
 	})
-}
-
-// Audit is the latest changes to identity.
-func (m *Module) Audit(ctx context.Context, limit int) ([]api.AuditEntry, error) {
-	if _, err := m.must(ctx, kernel.GetAuditLog, kernel.SettingsSRN); err != nil {
-		return nil, err
-	}
-	return m.st.AuditTrail(ctx, kernel.Clamp(limit, 100, 500)) //nolint:wrapcheck // the store names it
 }

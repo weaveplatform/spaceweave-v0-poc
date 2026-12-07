@@ -83,19 +83,6 @@ func refusedFor(t *testing.T, err error, reason string) {
 	}
 }
 
-func audited(t *testing.T, k *kit, admin context.Context, action, detail string) {
-	t.Helper()
-	trail, err := k.m.Audit(admin, 200)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.ContainsFunc(trail, func(e api.AuditEntry) bool {
-		return e.Action == action && strings.Contains(e.Detail, detail)
-	}) {
-		t.Fatalf("no %s %q in %+v", action, detail, trail)
-	}
-}
-
 func testSSOSignIn(t *testing.T, k *kit) {
 	admin := k.setUp(t)
 	iss := issuer(t)
@@ -123,13 +110,13 @@ func testSSOSignIn(t *testing.T, k *kit) {
 		!slices.Equal(u.Roles, []string{api.RoleViewer}) {
 		t.Fatalf("user %+v %v", u, err)
 	}
-	audited(t, k, admin, "user.create", "pat@example.com from Entra")
-	audited(t, k, admin, "sso.sign-in", "through Entra")
+	recorded(t, k, api.EventUserCreated.Type, `"via":"sso"`)
+	recorded(t, k, api.EventSignedIn.Type, `"method":"sso"`)
 
 	// The same answer again is refused: the attempt was used.
 	_, _, err = k.m.FinishSSO(t.Context(), in)
 	refusedFor(t, err, api.SSOExpired)
-	audited(t, k, admin, "sso.refused", "expired")
+	recorded(t, k, api.EventSignInRefused.Type, `"reason":"expired"`)
 
 	// The subject, not the email, finds the account; a person the
 	// provider made takes the provider's name.
@@ -176,7 +163,7 @@ func testSSOAccounts(t *testing.T, k *kit) {
 		!slices.Equal(u.Roles, []string{api.RoleEditor, api.RoleViewer}) {
 		t.Fatalf("after linking %+v", u)
 	}
-	audited(t, k, admin, "sso.link", "bob-sub")
+	recorded(t, k, api.EventSSOLinked.Type, `"provider"`)
 
 	// Another person at the provider claiming the same address is not Bob.
 	iss.As(map[string]any{"sub": "impostor", "email": "bob@example.com"})
@@ -242,7 +229,7 @@ func testSSORoles(t *testing.T, k *kit) {
 	if !slices.Equal(roles(s), []string{api.RoleEditor, api.RoleViewer}) {
 		t.Fatalf("overage %v", roles(s))
 	}
-	audited(t, k, admin, "sso.sign-in", "roles unchanged")
+	recorded(t, k, api.EventSignedIn.Type, "too many groups")
 	// Leaving the group takes its role away.
 	iss.As(map[string]any{"sub": "carol", "email": "carol@example.com", "groups": []string{}})
 	if s, err = k.sso(t, iss, p.ID); err != nil || !slices.Equal(roles(s), []string{api.RoleViewer}) || s.Principal.Has(api.PlansEdit) {
@@ -468,7 +455,7 @@ func testSSOProviders(t *testing.T, k *kit) {
 	if _, err := k.m.User(admin, s.Principal.ID); err != nil {
 		t.Fatalf("the account went with the provider: %v", err)
 	}
-	audited(t, k, admin, "provider.delete", "")
+	recorded(t, k, api.EventProviderDeleted.Type, `"name"`)
 	again := k.provider(t, admin, iss, func(in *api.ProviderInput) { in.CreateUsers = false })
 	_, err = k.sso(t, iss, again.ID)
 	refusedFor(t, err, api.SSOTaken)
@@ -498,7 +485,7 @@ func testPasswordSignInOff(t *testing.T, k *kit) {
 	if opts, _ := k.m.SignInOptions(ctx); opts.LocalSignIn {
 		t.Fatal("password sign-in still offered")
 	}
-	audited(t, k, admin, "settings.update", "password sign-in false")
+	recorded(t, k, api.EventSettingsUpdated.Type, `"localSignIn":false`)
 
 	if _, err := k.m.SignIn(ctx, api.Credentials{Email: "viewer@example.com", Password: "a long enough password"}); !errors.Is(err, api.ErrLocalOff) {
 		t.Fatalf("viewer with the right password: %v", err)
@@ -595,7 +582,7 @@ func testSSOGoogle(t *testing.T, k *kit) {
 	if s, err = k.sso(t, iss, p.ID); err != nil || !slices.Equal(roles(s), []string{api.RoleViewer}) {
 		t.Fatalf("directory refused %v %v", roles(s), err)
 	}
-	audited(t, k, admin, "sso.sign-in", "groups couldn't be read")
+	recorded(t, k, api.EventSignedIn.Type, "couldn't be read")
 	if c, err := k.m.CheckProvider(admin, p.ID); err != nil || c.OK || !strings.Contains(c.Problems[0], "Groups Admin") {
 		t.Fatalf("check %+v %v", c, err)
 	}
@@ -619,7 +606,7 @@ func testSSOGoogle(t *testing.T, k *kit) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	audited(t, k, admin, "sso.sign-in", "can't reach Google's directory")
+	recorded(t, k, api.EventSignedIn.Type, "directory")
 	if c, err := blind.CheckProvider(admin, p.ID); err != nil || c.OK {
 		t.Fatalf("blind check %+v %v", c, err)
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/autotrace/profile"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/plan"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/trace"
+	"github.com/weaveplatform/spaceweave/internal/kernel"
 )
 
 // Options are resolved deployment settings, independent of CLI/YAML parsing.
@@ -228,7 +229,7 @@ func (d *Module) Profiles() *profile.Library { return profiles(d.options, d.stor
 
 // Trace imports and processes one plan, preserving duplicate-upload semantics.
 func (d *Module) Trace(ctx context.Context, path string) (api.Entry, bool, error) {
-	e, created, err := d.store.Ingest(path)
+	e, created, err := d.store.Bind(ctx).Ingest(path)
 	if err != nil || !created {
 		return e, created, err //nolint:wrapcheck // catalogue errors name their source
 	}
@@ -236,6 +237,7 @@ func (d *Module) Trace(ctx context.Context, path string) (api.Entry, bool, error
 	if e.Source == "" {
 		first = api.Converting
 	}
+	//nolint:contextcheck // the worker's own step, recorded as Spaceweave's like every other
 	if err := d.store.Transition(e.ID, first, func(x *api.Entry) { x.Attempts++ }); err != nil {
 		return e, true, err //nolint:wrapcheck // catalogue errors name their source
 	}
@@ -256,4 +258,10 @@ func (d *Module) Assets() api.Assets { return d.store }
 // Edits saves layout edits, checked by the validator every trace passes.
 func (d *Module) Edits() api.Edits {
 	return catalog.Editor{Store: d.store, Validator: d.worker.Options.Validator}
+}
+
+// UseEvents makes the module record each change to a plan as an event,
+// with locate naming a plan under its floor.
+func (d *Module) UseEvents(p kernel.Publisher, locate func(context.Context, string) kernel.SRN, log *slog.Logger) {
+	d.store.UseEvents(catalog.Events{Publisher: p, Locate: locate, Log: log})
 }
