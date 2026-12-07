@@ -80,3 +80,15 @@ func (c *Client) RemoveLogo(ctx context.Context, basedOn string, kind LogoKind) 
 func (c *Client) ResetBranding(ctx context.Context) (*operator.Branding, error) {
 	return decoded[operator.Branding](c.Operator.ResetBranding(ctx))
 }
+
+// GetBrandingAsset returns one of the current brand's logos by its SHA-256;
+// the caller must close Body.
+func (c *Client) GetBrandingAsset(ctx context.Context, sha string) (*http.Response, error) {
+	return checked(c.API.GetBrandingAsset(ctx, sha))
+}
+
+// GetBrandingFavicon returns the brand's favicon, else its icon logo; the
+// caller must close Body. A brand with neither is a 404 Problem.
+func (c *Client) GetBrandingFavicon(ctx context.Context) (*http.Response, error) {
+	return checked(c.API.GetBrandingFavicon(ctx))
+}
