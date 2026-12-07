@@ -30,7 +30,7 @@ func TestUnitGroupsAndProviders(t *testing.T) {
 		{func() error { _, err := c.UpdateUser(ctx, "usr_1", 2, operator.UserUpdate{}); return err },
 			"PATCH /operator/v1/users/usr_1?basedOn=2 {}"},
 		{func() error { _, err := c.ResetUserPassword(ctx, "usr_1"); return err }, "POST /operator/v1/users/usr_1/password-reset"},
-		{func() error { _, err := c.Roles(ctx); return err }, "GET /operator/v1/roles"},
+		{func() error { _, err := c.Groups(ctx); return err }, "GET /operator/v1/roles"},
 		{func() error { _, err := c.GroupMembers(ctx, "grp_1"); return err }, "GET /operator/v1/groups/grp_1/members"},
 		{func() error { _, err := c.AddGroupMembers(ctx, "grp_1", "usr_1"); return err },
 			`POST /operator/v1/groups/grp_1/members {"userIds":["usr_1"]}`},

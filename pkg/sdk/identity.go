@@ -58,8 +58,8 @@ func (c *Client) ResetUserPassword(ctx context.Context, id string) (*operator.On
 	return decoded[operator.OneTimeCode](c.Operator.ResetUserPassword(ctx, id))
 }
 
-// Roles is every user group, with its member count and attached policies.
-func (c *Client) Roles(ctx context.Context) (*operator.RoleList, error) {
+// Groups is every user group, with its member count and attached policies.
+func (c *Client) Groups(ctx context.Context) (*operator.RoleList, error) {
 	return decoded[operator.RoleList](c.Operator.ListRoles(ctx))
 }
 
