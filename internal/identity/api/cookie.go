@@ -27,6 +27,10 @@ func WithSecure(ctx context.Context, secure bool) context.Context {
 	return context.WithValue(ctx, secureKey{}, secure)
 }
 
+// SecureFrom reports whether the request came over HTTPS, for the
+// sw:SecureTransport condition key.
+func SecureFrom(ctx context.Context) bool { return secure(ctx) }
+
 func secure(ctx context.Context) bool {
 	s, _ := ctx.Value(secureKey{}).(bool)
 	return s

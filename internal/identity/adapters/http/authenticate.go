@@ -1,16 +1,21 @@
 // Package http works out who each request is from, and refuses it before
-// any handler runs unless the route's rule lets that principal through.
+// any handler runs unless the route's rule lets that principal through:
+// the route names the action, and the resource when the path names one,
+// and the request goes ahead only if the principal's policies allow it.
 package http
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/weaveplatform/spaceweave/internal/identity/api"
+	"github.com/weaveplatform/spaceweave/internal/kernel"
 	"github.com/weaveplatform/spaceweave/internal/platform/httpkit"
 )
 
@@ -24,16 +29,40 @@ const (
 	Anyone Need = iota
 	// SignedIn needs a person or application, whatever they may do.
 	SignedIn
-	// Holds needs the capability the rule names.
-	Holds
+	// Acts needs the action the rule names: allowed on the rule's
+	// resource when it names one, and otherwise allowed by some identity
+	// policy somewhere, the handler then deciding item by item. With
+	// Service instead of an action, any of the service's actions will do.
+	Acts
 )
 
 // Rule is a route's need. Page marks a page a browser navigates to, which
 // sends someone not signed in to the sign-in page instead of a 401.
 type Rule struct {
-	Need       Need
-	Capability api.Capability
-	Page       bool
+	Need    Need
+	Action  kernel.Action
+	Service string
+	// The resource: a plan, a place, or a fixed SRN.
+	Plan  string
+	Place *kernel.Place
+	SRN   kernel.SRN
+	Page  bool
+}
+
+// resource is the rule's resource's SRN, or "" when it names none.
+func (r Rule) resource(t kernel.PlaceTree) kernel.SRN {
+	switch {
+	case r.Plan != "":
+		return t.PlanSRN(r.Plan)
+	case r.Place != nil:
+		return t.PlaceSRN(*r.Place)
+	}
+	return r.SRN
+}
+
+// Authorizers make the authorizer a request's handlers ask.
+type Authorizers interface {
+	Authorizer(ctx context.Context) kernel.Authorizer
 }
 
 // Policy is the rule for a request; path is its path, cleaned of dot
@@ -94,11 +123,19 @@ func Authenticate(auth api.Authenticator, policy Policy, log *slog.Logger) func(
 					"A signed-in browser's changes must come from this site's own pages.")
 				return
 			}
-			if !allowed(p, rule) {
+			ctx = api.WithPrincipal(ctx, p)
+			if az, ok := auth.(Authorizers); ok {
+				ctx = kernel.WithAuthorizer(ctx, az.Authorizer(ctx))
+			}
+			ok, err := allowed(ctx, p, rule)
+			if err != nil {
+				log.Error("authorization failed; refusing", "path", r.URL.Path, "err", err)
+			}
+			if !ok {
 				refuse(w, r, p, rule)
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(api.WithPrincipal(ctx, p)))
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }
@@ -119,7 +156,7 @@ func bearerOf(r *http.Request) (string, bool) {
 // doesn't need to know what anonymous callers may do, so it skips asking.
 func anonymous(r *http.Request, auth api.Authenticator, rule Rule) (api.Principal, error) {
 	if rule.Need == Anyone {
-		return api.Principal{Kind: api.KindAnonymous, Via: api.ViaAnonymous, Capabilities: []api.Capability{}}, nil
+		return api.Principal{Kind: api.KindAnonymous, Via: api.ViaAnonymous, Capabilities: []api.Capability{}, Actions: []kernel.Action{}}, nil
 	}
 	return auth.Anonymous(r.Context()) //nolint:wrapcheck // reported as unavailable
 }
@@ -140,15 +177,32 @@ func sameSite(r *http.Request) bool {
 	return err == nil && strings.EqualFold(u.Host, r.Host)
 }
 
-func allowed(p api.Principal, rule Rule) bool {
+// allowed is the coarse check, that some policy allows the action at
+// all, then the decision on the resource when the rule names one. An
+// error denies.
+func allowed(ctx context.Context, p api.Principal, rule Rule) (bool, error) {
 	switch rule.Need {
 	case Anyone:
-		return true
+		return true, nil
 	case SignedIn:
-		return p.Kind != api.KindAnonymous
-	default:
-		return p.Has(rule.Capability)
+		return p.Kind != api.KindAnonymous, nil
 	}
+	if rule.Service != "" {
+		return slices.ContainsFunc(p.Actions, func(a kernel.Action) bool { return a.Service() == rule.Service }), nil
+	}
+	if !p.May(rule.Action) {
+		return false, nil
+	}
+	az, ok := kernel.AuthorizerFrom(ctx)
+	if !ok || rule.Plan == "" && rule.Place == nil && rule.SRN == "" {
+		return true, nil
+	}
+	tree, err := az.Places(ctx)
+	if err != nil {
+		return false, err //nolint:wrapcheck // logged
+	}
+	d, err := az.Authorize(ctx, rule.Action, rule.resource(tree))
+	return d.Allowed(), err //nolint:wrapcheck // logged
 }
 
 func refuse(w http.ResponseWriter, r *http.Request, p api.Principal, rule Rule) {

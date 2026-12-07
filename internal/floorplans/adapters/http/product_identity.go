@@ -58,7 +58,16 @@ func meOf(pr idapi.Principal, roles []string) transport.Me {
 	for i, c := range pr.Capabilities {
 		caps[i] = transport.MeCapabilities(c)
 	}
-	me := transport.Me{Id: pr.ID, Kind: transport.MeKind(pr.Kind), Name: pr.Name, Capabilities: caps, Roles: roles}
+	actions := make([]string, len(pr.Actions))
+	for i, a := range pr.Actions {
+		actions[i] = string(a)
+	}
+	groups := append([]string{}, pr.Groups...)
+	srn := string(pr.SRN())
+	me := transport.Me{
+		Id: pr.ID, Kind: transport.MeKind(pr.Kind), Name: pr.Name, Capabilities: caps, Roles: roles,
+		Actions: &actions, Groups: &groups, Srn: &srn,
+	}
 	if pr.Email != "" {
 		me.Email = &pr.Email
 	}

@@ -281,21 +281,163 @@ export function initials(name = '') {
   return letters.toUpperCase();
 }
 
+/** may says whether some policy of me's allows action somewhere. */
+export const may = (me, action) => Boolean(me?.actions?.includes(action));
+
 /**
- * The admin sections a person may open, in sidebar order. Places need
- * places.manage and Access needs identity.manage; everyone signed in may
- * keep their own tokens when they hold tokens.own.
+ * SECTIONS are the admin page's sections and the action each needs, in the
+ * order the sidebar lists them. Holding the action somewhere is enough to
+ * open a section: what it lists is filtered by the server on each record's
+ * SRN, as IAM's console lists only what the caller may see.
  */
+export const SECTIONS = [
+  ['overview', 'places:ListSites'], ['places', 'places:ListSites'], ['plans', 'places:ListSites'],
+  ['organisation', 'places:UpdateOrganisation'],
+  ['users', 'identity:ListUsers'], ['groups', 'identity:ListGroups'], ['api-tokens', 'identity:ListApplicationTokens'],
+  ['policies', 'identity:ListPolicies'], ['guardrails', 'identity:ListGuardrails'],
+  ['simulator', 'identity:SimulatePrincipalPolicy'],
+  ['sso', 'identity:ListIdentityProviders'], ['sign-in', 'identity:GetAccessSettings'], ['audit', 'identity:GetAuditLog'],
+  ['tokens', 'identity:ListPersonalTokens'], ['actions', null],
+];
+
+/** The sections me may open; the actions reference is everyone's. */
 export function sectionsFor(me) {
-  const out = [];
-  if (can(me, 'places.manage')) out.push('overview', 'places', 'plans', 'organisation');
-  if (can(me, 'identity.manage')) out.push('users', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit');
-  if (can(me, 'tokens.own')) out.push('tokens');
-  return out;
+  if (!me) return [];
+  return SECTIONS.filter(([, action]) => action === null || may(me, action)).map(([id]) => id);
 }
 
-/** Where a person lands: the first section they may open. */
-export const homeFor = (me) => sectionsFor(me).find((s) => s !== 'places') ?? 'none';
+/** Where a person lands: the first section they may open that does something. */
+export const homeFor = (me) => sectionsFor(me).find((s) => !['places', 'actions'].includes(s)) ?? 'none';
+
+// ---- policies, as IAM has them
+
+/** The kinds of detail page, by the prefix of their address, and the section each belongs to. */
+export const DETAIL_PAGES = { user: 'users', group: 'groups', token: 'api-tokens', policy: 'policies' };
+
+/** detailOf reads "user.usr_1" as { kind: 'user', id: 'usr_1' }; null for a section. */
+export function detailOf(route) {
+  const dot = route.indexOf('.');
+  if (dot < 0) return null;
+  const kind = route.slice(0, dot);
+  return DETAIL_PAGES[kind] ? { kind, id: route.slice(dot + 1) } : null;
+}
+
+export const POLICY_VERSION = '2026-12-01';
+export const MAX_POLICY_NAME = 128;
+export const MAX_POLICY_DESCRIPTION = 1000;
+export const MAX_POLICY_VERSIONS = 5;
+const POLICY_NAME = /^[A-Za-z0-9+=,.@_-]{1,128}$/;
+
+/** A new policy's starting document: an empty allow to fill in. */
+export function policyStarter(kind = 'identity') {
+  const statement = kind === 'guardrail'
+    ? [{ Sid: 'AllowEverythingElse', Effect: 'Allow', Action: '*', Resource: '*' },
+      { Sid: 'DenySomething', Effect: 'Deny', Action: ['floorplans:DeleteFloorPlan'], Resource: '*' }]
+    : [{ Sid: 'Statement1', Effect: 'Allow', Action: ['floorplans:GetFloorPlan', 'floorplans:ListFloorPlans'], Resource: '*' }];
+  return JSON.stringify({ Version: POLICY_VERSION, Statement: statement }, null, 2);
+}
+
+/** Problems with a policy's name, in the server's words. */
+export function checkPolicyName(name, { inline = false } = {}) {
+  const v = (name ?? '').trim();
+  if (!v) return ['enter a name'];
+  if (!POLICY_NAME.test(v)) return [`the name may have letters, digits and +=,.@_- only, up to ${MAX_POLICY_NAME}`];
+  if (inline && v === 'Capabilities') return ['Capabilities is the name of the policy a group\'s capabilities make; choose another'];
+  return [];
+}
+
+/**
+ * jsonProblem is what's wrong with text as JSON, before the server's
+ * fuller validation; '' when it parses.
+ */
+export function jsonProblem(text) {
+  try {
+    JSON.parse(text);
+    return '';
+  } catch (err) {
+    return `the policy isn't valid JSON: ${err.message}`;
+  }
+}
+
+/** Formats a stored document for the editor; text that isn't JSON stays as it is. */
+export function prettyPolicy(text) {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+}
+
+export const FINDING_TONES = { ERROR: 'bad', SECURITY_WARNING: 'warn', SUGGESTION: '' };
+export const FINDING_LABELS = { ERROR: 'Error', SECURITY_WARNING: 'Security warning', SUGGESTION: 'Suggestion' };
+/** Whether findings stop a policy being saved: only errors do, as in Access Analyzer. */
+export const blocking = (findings) => (findings ?? []).some((f) => f.severity === 'ERROR');
+
+export const OUTCOMES = {
+  allowed: { label: 'Allowed', tone: 'ok' },
+  explicitDeny: { label: 'Denied explicitly', tone: 'bad' },
+  implicitDeny: { label: 'Denied implicitly', tone: 'warn' },
+};
+
+/** reasonText says which statement decided: "DenyPlanDeletion v1 · OnlyAdministratorsDelete (guardrail)". */
+export function reasonText(r) {
+  const ceiling = r.ceiling ? ' (not allowed by it)' : '';
+  const kind = r.kind && r.kind !== 'identity' ? ` (${r.kind})` : '';
+  return `${r.policy}${r.version ? ` ${r.version}` : ''} · ${r.sid}${kind}${ceiling}`;
+}
+
+/** viaText says how a principal holds a policy. */
+export function viaText(via, groupNames = new Map()) {
+  if (!via || via === 'direct') return 'Directly';
+  if (via === 'inline') return 'Inline';
+  if (via === 'setting') return 'Sign-in setting';
+  const [, id, inline] = via.split(':');
+  const name = groupNames.get(id) ?? id;
+  return inline ? `Group ${name} (its capabilities)` : `Group ${name}`;
+}
+
+export const POLICY_TYPES = { 'spaceweave-managed': 'Spaceweave managed', 'customer-managed': 'Customer managed' };
+export const POLICY_KINDS = { identity: 'Permissions policy', guardrail: 'Guardrail' };
+
+/** filterPolicies narrows the list as IAM's console does: by type, kind and a name search. */
+export function filterPolicies(policies, { type = '', kind = '', query = '' } = {}) {
+  const q = query.trim().toLowerCase();
+  return (policies ?? []).filter((p) => (!type || p.type === type) && (!kind || p.kind === kind)
+    && (!q || p.name.toLowerCase().includes(q) || (p.description ?? '').toLowerCase().includes(q)));
+}
+
+/** filterActions narrows the catalogue by service, access level and a search of names and descriptions. */
+export function filterActions(actions, { service = '', level = '', query = '' } = {}) {
+  const q = query.trim().toLowerCase();
+  return (actions ?? []).filter((a) => (!service || a.action.startsWith(`${service}:`)) && (!level || a.accessLevel === level)
+    && (!q || a.action.toLowerCase().includes(q) || a.description.toLowerCase().includes(q)));
+}
+
+/** The services the catalogue names, in its order. */
+export const servicesOf = (actions) => [...new Set((actions ?? []).map((a) => a.action.split(':')[0]))];
+
+/** lines reads a textarea of one entry per line or comma. */
+export const lines = (text) => (text ?? '').split(/[\n,]/).map((l) => l.trim()).filter(Boolean);
+
+/** Problems with a simulation before it is sent. */
+export function checkSimulation({ principal, actions }) {
+  const p = [];
+  if (!principal) p.push('choose who to simulate');
+  if (!actions.length) p.push('enter at least one action, such as floorplans:GetFloorPlan or floorplans:*');
+  return p;
+}
+
+/** The input the simulator sends, from the form. */
+export function simulationInput({ principal, actions, resources, currentTime, authMethod }) {
+  const [type, ...id] = principal.split(':');
+  return {
+    principal: { type, id: id.join(':') },
+    actions: lines(actions),
+    ...(lines(resources).length ? { resources: lines(resources) } : {}),
+    ...(currentTime ? { currentTime: new Date(currentTime).toISOString() } : {}),
+    ...(authMethod ? { authMethod } : {}),
+  };
+}
 
 function checkText(label, value, most, { required = true } = {}) {
   const v = (value ?? '').trim();
@@ -312,21 +454,21 @@ export function checkInvite({ name, email, roles }) {
   ];
 }
 
-export function checkRole({ name, description, capabilities }, others = []) {
+// A group's capabilities are optional: its policies can be attached instead.
+export function checkRole({ name, description }, others = []) {
   const out = [...checkText('a name', name, MAX_ROLE_NAME), ...checkText('the description', description, MAX_DESCRIPTION, { required: false })];
-  if (others.some((r) => r.name.trim().toLowerCase() === (name ?? '').trim().toLowerCase())) out.push('another role has that name');
-  if (!capabilities?.length) out.push('choose at least one capability');
+  if (others.some((r) => r.name.trim().toLowerCase() === (name ?? '').trim().toLowerCase())) out.push('another group has that name');
   return out;
 }
 
 /** days is the form's text: blank for a token that never expires. */
-export function checkToken({ name, days, capabilities }, { application = false } = {}) {
+// A token's capabilities are optional too, for the same reason.
+export function checkToken({ name, days }) {
   const out = checkText('a name', name, MAX_TOKEN_NAME);
   if (days !== '' && days != null) {
     const n = Number(days);
     if (!Number.isInteger(n) || n < 1 || n > MAX_TOKEN_DAYS) out.push(`a token lasts from 1 to ${MAX_TOKEN_DAYS} days, or leave it blank for no end`);
   }
-  if (application && !capabilities?.length) out.push('choose at least one capability');
   return out;
 }
 

@@ -792,6 +792,22 @@ components:
         - capabilities
         - roles
       properties:
+        srn:
+          type: string
+          maxLength: 2048
+          description: "Its Spaceweave resource name, as policies name it."
+        actions:
+          type: array
+          description: "Actions some identity policy of theirs allows somewhere: what a page may offer, not a decision."
+          items:
+            type: string
+            maxLength: 128
+        groups:
+          type: array
+          description: "The groups they are in."
+          items:
+            type: string
+            maxLength: 128
         id:
           type: string
           minLength: 1
@@ -911,6 +927,10 @@ components:
         - createdBy
         - createdAt
       properties:
+        srn:
+          type: string
+          maxLength: 2048
+          description: "Its Spaceweave resource name, as policies name it."
         id:
           type: string
           minLength: 1

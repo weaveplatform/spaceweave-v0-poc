@@ -18,6 +18,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/autotrace/profile"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/convert"
+	"github.com/weaveplatform/spaceweave/internal/kernel"
 	transport "github.com/weaveplatform/spaceweave/internal/platform/gen/api"
 )
 
@@ -181,7 +182,7 @@ func productEntry(e api.Entry) api.Entry {
 }
 
 func (p productServer) ListFloorplans(
-	_ context.Context,
+	ctx context.Context,
 	request transport.ListFloorplansRequestObject,
 ) (transport.ListFloorplansResponseObject, error) {
 	limit := 50
@@ -206,7 +207,16 @@ func (p productServer) ListFloorplans(
 	}
 	entries = slices.Clone(entries)
 	slices.SortFunc(entries, func(a, b api.Entry) int { return strings.Compare(a.ID, b.ID) })
-	plans := make([]api.Entry, 0, limit)
+	tree, err := p.placeTree(ctx)
+	if err != nil {
+		return p.failure(err), nil
+	}
+	if entries, err = kernel.Filter(ctx, kernel.ListFloorPlans, entries, func(t kernel.PlaceTree, e api.Entry) kernel.SRN {
+		return t.PlanSRN(e.ID)
+	}); err != nil {
+		return p.failure(err), nil
+	}
+	plans := make([]planOut, 0, limit)
 	next := ""
 	for _, e := range entries {
 		if e.ID <= lastID {
@@ -216,23 +226,47 @@ func (p productServer) ListFloorplans(
 			next = base64.RawURLEncoding.EncodeToString([]byte(plans[len(plans)-1].ID))
 			break
 		}
-		plans = append(plans, productEntry(e))
+		plans = append(plans, planOut{productEntry(e), tree.PlanSRN(e.ID)})
 	}
 	return productJSON(http.StatusOK, struct {
-		Plans      []api.Entry `json:"plans"`
-		NextCursor string      `json:"nextCursor,omitempty"`
+		Plans      []planOut `json:"plans"`
+		NextCursor string    `json:"nextCursor,omitempty"`
 	}{plans, next}), nil
 }
 
 func (p productServer) GetFloorplan(
-	_ context.Context,
+	ctx context.Context,
 	request transport.GetFloorplanRequestObject,
 ) (transport.GetFloorplanResponseObject, error) {
 	e, err := p.server.Store.Get(request.Id)
 	if err != nil {
 		return p.failure(err), nil
 	}
-	return productJSON(http.StatusOK, productEntry(e)), nil
+	tree, err := p.placeTree(ctx)
+	if err != nil {
+		return p.failure(err), nil
+	}
+	return productJSON(http.StatusOK, planOut{productEntry(e), tree.PlanSRN(e.ID)}), nil
+}
+
+// planOut is a plan as the API sends it: with its SRN, which says where
+// it is in the place tree.
+type planOut struct {
+	api.Entry
+	SRN kernel.SRN `json:"srn,omitempty"`
+}
+
+// placeTree is the place tree plans' SRNs are made from: the request's
+// authorizer's, or the workplace's, or none.
+func (p productServer) placeTree(ctx context.Context) (kernel.PlaceTree, error) {
+	if az, ok := kernel.AuthorizerFrom(ctx); ok {
+		return az.Places(ctx) //nolint:wrapcheck // failure names it
+	}
+	if p.server.Workplace == nil {
+		return kernel.PlaceTree{}, nil
+	}
+	places, err := p.server.Workplace.Places(ctx)
+	return places.Kernel(), err //nolint:wrapcheck // failure names it
 }
 
 func (p productServer) GetFloorplanProcessing(

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1200" viewBox="0 0 2000 1200">
+<rect width="2000" height="1200" fill="white"/>
+<g stroke="black" stroke-width="12" fill="none">
+<rect x="100" y="100" width="1800" height="1000"/>
+<line x1="600" y1="100" x2="600" y2="1100"/>
+<line x1="600" y1="450" x2="1900" y2="450"/>
+<line x1="1200" y1="450" x2="1200" y2="1100"/>
+</g>
+</svg>

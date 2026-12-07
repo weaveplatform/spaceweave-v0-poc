@@ -331,6 +331,7 @@ func serveCmd(app App, f *flags) *cobra.Command {
 			if err != nil {
 				return err //nolint:wrapcheck // says what identity lacks
 			}
+			people.UsePlaces(application.PlaceTree(places))
 			preset, _ := app.Getenv("SPACEWEAVE_SETUP_CODE")
 			setupFile, err := application.PrepareSetup(cmd.Context(), people, d.c, preset, d.log)
 			if err != nil {
@@ -366,6 +367,7 @@ func serveCmd(app App, f *flags) *cobra.Command {
 				Branding:  brand,
 				Workplace: places,
 				Identity:  people,
+				Access:    people,
 				// The page only names the file; it is the server's own path,
 				// shown to whoever can already reach the site.
 				SetupCodeFile: setupFile,
@@ -379,6 +381,7 @@ func serveCmd(app App, f *flags) *cobra.Command {
 				Branding:  brand,
 				Workplace: places,
 				Identity:  people,
+				Access:    people,
 			}
 			hs := &http.Server{
 				Handler: application.Router(

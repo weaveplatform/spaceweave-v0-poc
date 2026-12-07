@@ -100,6 +100,9 @@ type Server struct {
 	// Identity signs people in and issues their tokens; the sign-in routes
 	// answer 404 without it.
 	Identity idapi.Service
+	// Access decides and simulates requests; the simulator and a plan's
+	// permissions answer 404 without it.
+	Access idapi.IAM
 	// SetupCodeFile is where the setup code was written, for the
 	// first-user page to point at.
 	SetupCodeFile string

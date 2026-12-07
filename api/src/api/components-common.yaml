@@ -51,6 +51,10 @@ components:
       type: object
     Floorplan:
       properties:
+        srn:
+          type: string
+          maxLength: 2048
+          description: "Its Spaceweave resource name, as policies name it."
         attempts:
           type: integer
         confidence:

@@ -6,10 +6,13 @@ import (
 	"slices"
 )
 
-// Capability is one thing a principal may do. Roles bundle them.
+// Capability is a coarse bundle of actions: what a role (a group) was
+// made of before policies, kept so a group can still be described by
+// ticking boxes. A group's capabilities become an inline policy allowing
+// their actions everywhere; nothing is decided by capability any more.
 type Capability string
 
-// Capabilities. Each names the actions it allows; nothing else grants them.
+// Capabilities, each the actions in CapabilityActions.
 const (
 	PlansView      Capability = "plans.view"      // see approved floor plans and places
 	PlansEdit      Capability = "plans.edit"      // upload, lay out, retrace and delete plans
@@ -40,6 +43,56 @@ func (c Capability) Describe() string {
 	}[c]
 }
 
+// CapabilityActions are the action patterns each capability allows.
+// tokens.own is the caller's own tokens only: ${sw:PrincipalId} is
+// replaced with the caller's id when the policy is compiled.
+var CapabilityActions = map[Capability][]string{
+	PlansView:      {"floorplans:Get*", "floorplans:List*", "places:Get*", "places:List*"},
+	PlansEdit:      {"floorplans:UploadFloorPlan", "floorplans:UpdateFloorPlan", "floorplans:RetraceFloorPlan", "floorplans:DeleteFloorPlan", "floorplans:ExportFloorPlans"},
+	PlansReview:    {"floorplans:ApproveFloorPlan", "floorplans:RejectFloorPlan"},
+	PlacesManage:   {"places:*"},
+	BrandingManage: {"branding:*"},
+	IdentityManage: {"identity:*"},
+	SystemView:     {"system:*"},
+	TokensOwn:      {"identity:*PersonalToken*"},
+}
+
+// CapabilityResource is the resource a capability's actions apply to.
+func CapabilityResource(c Capability) string {
+	if c == TokensOwn {
+		return "srn:spaceweave:identity::user/${sw:PrincipalId}"
+	}
+	return "*"
+}
+
+// CapabilityDocument is the policy a set of capabilities amounts to.
+func CapabilityDocument(cs []Capability) Document {
+	d := Document{Version: PolicyVersion}
+	for _, c := range cs {
+		d.Statement = append(d.Statement, Statement{
+			Sid: capitalSid(c), Effect: Allow, Action: StringList(CapabilityActions[c]), Resource: StringList{CapabilityResource(c)},
+		})
+	}
+	return d
+}
+
+func capitalSid(c Capability) string {
+	out := []byte{}
+	up := true
+	for _, r := range []byte(c) {
+		if r == '.' {
+			up = true
+			continue
+		}
+		if up && r >= 'a' && r <= 'z' {
+			r -= 'a' - 'A'
+		}
+		up = false
+		out = append(out, r)
+	}
+	return string(out)
+}
+
 // Kind is what a principal is.
 type Kind string
 
@@ -64,18 +117,46 @@ const (
 // personal token's principal is its owner, so the token never outlives the
 // owner's access; an application's is the application's own.
 type Principal struct {
-	ID           string
-	Kind         Kind
-	Name         string
-	Email        string
-	Via          Via
+	ID    string
+	Kind  Kind
+	Name  string
+	Email string
+	Via   Via
+	// Capabilities are the capabilities all of whose actions are in
+	// Actions, for pages that still think in capabilities.
 	Capabilities []Capability
+	// Policies are every identity policy the principal holds, attached,
+	// inline or through its groups, and its permissions boundary. Guardrails
+	// are the organisation's, read when a request is decided.
+	Policies []Policy
+	// Groups are the ids of the groups the principal is in.
+	Groups []string
+	// Actions are those some identity policy allows somewhere, ignoring
+	// resources, conditions, denies and ceilings: what a page may offer and
+	// a route checks before the real decision. Never a decision itself.
+	Actions []Action
 	// TokenID is the token used, when Via is ViaToken.
 	TokenID string
 }
 
-// Has reports whether p may do c.
+// Has reports whether p may do some of c somewhere.
 func (p Principal) Has(c Capability) bool { return slices.Contains(p.Capabilities, c) }
+
+// May reports whether some identity policy of p's allows a somewhere: the
+// coarse check, never the decision.
+func (p Principal) May(a Action) bool { return slices.Contains(p.Actions, a) }
+
+// SRN is the principal's resource name, which policies and conditions use.
+func (p Principal) SRN() SRN {
+	switch p.Kind {
+	case KindUser:
+		return IdentitySRN(ResUser, p.ID)
+	case KindApplication:
+		return IdentitySRN(ResToken, p.ID)
+	default:
+		return SRN(SRNPrefix + "identity::anonymous")
+	}
+}
 
 // Actor names p for an audit trail.
 func (p Principal) Actor() string {

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/weaveplatform/spaceweave/internal/identity/api"
+	"github.com/weaveplatform/spaceweave/internal/kernel"
 	"github.com/weaveplatform/spaceweave/internal/platform/sqldb"
 )
 
@@ -130,6 +131,7 @@ func scanUser(row interface{ Scan(...any) error }) (UserRecord, error) {
 	u.LastSignInAt = fromMS(signedIn)
 	u.CreatedAt = time.UnixMilli(created).UTC()
 	u.Roles = []string{}
+	u.SRN = kernel.IdentitySRN(kernel.ResUser, u.ID)
 	return u, nil
 }
 
@@ -379,6 +381,7 @@ func (s *Store) Roles(ctx context.Context) ([]api.Role, error) {
 			return nil, wrap("list roles", err)
 		}
 		r.Capabilities = parseCaps(cs)
+		r.SRN = kernel.IdentitySRN(kernel.ResGroup, r.ID)
 		out = append(out, r)
 	}
 	return out, wrap("list roles", rows.Err())
@@ -493,6 +496,7 @@ func scanToken(row interface{ Scan(...any) error }) (TokenRecord, error) {
 	}
 	t.CreatedAt = time.UnixMilli(created).UTC()
 	t.ExpiresAt, t.LastUsedAt = fromMS(expires), fromMS(used)
+	t.SRN = kernel.IdentitySRN(kernel.ResToken, t.ID)
 	return t, err //nolint:wrapcheck // wrapped by the caller
 }
 

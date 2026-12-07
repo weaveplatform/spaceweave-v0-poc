@@ -12,11 +12,14 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/weaveplatform/spaceweave/internal/identity/api"
 	"github.com/weaveplatform/spaceweave/internal/identity/core"
+	"github.com/weaveplatform/spaceweave/internal/identity/policy"
 	"github.com/weaveplatform/spaceweave/internal/identity/store"
+	"github.com/weaveplatform/spaceweave/internal/kernel"
 )
 
 // Hasher hashes and checks passwords.
@@ -52,11 +55,16 @@ type Module struct {
 	now    func() time.Time
 	random io.Reader
 	log    *slog.Logger
+	places PlaceSource
+
+	accessMu sync.Mutex
+	accessed map[string]time.Time
 }
 
 var (
 	_ api.Service = (*Module)(nil)
 	_ api.Admin   = (*Module)(nil)
+	_ api.IAM     = (*Module)(nil)
 )
 
 // New builds the module; it does no I/O.
@@ -67,7 +75,10 @@ func New(d Deps) (*Module, error) {
 	if d.Store == nil || d.Hasher == nil {
 		return nil, ErrDeps
 	}
-	m := &Module{st: d.Store, hasher: d.Hasher, oidc: d.OIDC, dir: d.Directory, now: d.Now, random: d.Random, log: d.Log}
+	m := &Module{
+		st: d.Store, hasher: d.Hasher, oidc: d.OIDC, dir: d.Directory, now: d.Now, random: d.Random, log: d.Log,
+		accessed: map[string]time.Time{},
+	}
 	if m.now == nil {
 		m.now = time.Now
 	}
@@ -116,22 +127,19 @@ func (m *Module) roles(ctx context.Context) ([]api.Role, error) {
 	return append(core.BuiltInRoles(), custom...), nil
 }
 
-// principal is what an active person may do now.
+// principal is what an active person may do now: the policies of their
+// own and of their groups, read on every request so a change applies at
+// once.
 func (m *Module) principal(ctx context.Context, u store.UserRecord, via api.Via) (api.Principal, error) {
-	all, err := m.roles(ctx)
+	groups, err := m.st.RolesOf(ctx, u.ID)
+	if err != nil {
+		return api.Principal{}, err //nolint:wrapcheck // the store names it
+	}
+	ps, err := m.heldPolicies(ctx, api.PrincipalRef{Type: api.PrincipalUser, ID: u.ID}, groups, nil)
 	if err != nil {
 		return api.Principal{}, err
 	}
-	held := []api.Role{}
-	for _, r := range all {
-		if slices.Contains(u.Roles, r.ID) {
-			held = append(held, r)
-		}
-	}
-	return api.Principal{
-		ID: u.ID, Kind: api.KindUser, Name: u.Name, Email: u.Email, Via: via,
-		Capabilities: core.Effective(held),
-	}, nil
+	return withPolicies(api.Principal{ID: u.ID, Kind: api.KindUser, Name: u.Name, Email: u.Email, Via: via}, ps, groups), nil
 }
 
 func (m *Module) audit(ctx context.Context, actor, action, target, detail string) error {
@@ -206,10 +214,11 @@ func (m *Module) Token(ctx context.Context, secret string) (api.Principal, error
 			return p, err
 		}
 	} else {
-		p = api.Principal{
-			ID: t.ID, Kind: api.KindApplication, Name: t.Name, Via: api.ViaToken,
-			Capabilities: core.Effective([]api.Role{{Capabilities: t.Capabilities}}),
+		ps, err := m.heldPolicies(ctx, api.PrincipalRef{Type: api.PrincipalToken, ID: t.ID}, nil, t.Capabilities)
+		if err != nil {
+			return api.Principal{}, err
 		}
+		p = withPolicies(api.Principal{ID: t.ID, Kind: api.KindApplication, Name: t.Name, Via: api.ViaToken}, ps, []string{})
 	}
 	p.TokenID = t.ID
 	if t.LastUsedAt == nil || now.Sub(*t.LastUsedAt) >= core.TouchEvery {
@@ -226,11 +235,12 @@ func (m *Module) Anonymous(ctx context.Context) (api.Principal, error) {
 	if err != nil {
 		return api.Principal{}, err
 	}
-	p := api.Principal{Kind: api.KindAnonymous, Via: api.ViaAnonymous, Capabilities: []api.Capability{}}
+	ps := []kernel.Policy{}
 	if set.AnonymousViewing {
-		p.Capabilities = []api.Capability{api.PlansView}
+		view, _ := policy.ManagedNamed("ViewOnlyAccess")
+		ps = append(ps, view.Policy(kernel.KindIdentity, "setting"))
 	}
-	return p, nil
+	return withPolicies(api.Principal{Kind: api.KindAnonymous, Via: api.ViaAnonymous}, ps, []string{}), nil
 }
 
 // SetupNeeded reports whether nobody has an account yet.
@@ -475,20 +485,17 @@ func (m *Module) Me(ctx context.Context) (api.Principal, []string, error) {
 	return p, roles, err //nolint:wrapcheck // the store names it
 }
 
-func (m *Module) person(ctx context.Context) (api.Principal, error) {
-	if err := api.Require(ctx, api.TokensOwn); err != nil {
-		return api.Principal{}, err //nolint:wrapcheck // the api's own sentinel
-	}
-	p, _ := api.PrincipalFrom(ctx)
-	if p.Kind != api.KindUser {
+func (m *Module) person(ctx context.Context, action kernel.Action) (api.Principal, error) {
+	p, ok := api.PrincipalFrom(ctx)
+	if ok && p.Kind == api.KindApplication {
 		return p, fmt.Errorf("%w: only people have personal tokens", api.ErrForbidden)
 	}
-	return p, nil
+	return m.must(ctx, action, kernel.IdentitySRN(kernel.ResUser, p.ID))
 }
 
 // MyTokens is the signed-in person's tokens.
 func (m *Module) MyTokens(ctx context.Context) ([]api.Token, error) {
-	p, err := m.person(ctx)
+	p, err := m.person(ctx, kernel.ListPersonalTokens)
 	if err != nil {
 		return nil, err
 	}
@@ -497,7 +504,7 @@ func (m *Module) MyTokens(ctx context.Context) ([]api.Token, error) {
 
 // CreateMyToken issues a personal token.
 func (m *Module) CreateMyToken(ctx context.Context, in api.TokenInput) (api.Issued, error) {
-	p, err := m.person(ctx)
+	p, err := m.person(ctx, kernel.CreatePersonalToken)
 	if err != nil {
 		return api.Issued{}, err
 	}
@@ -506,7 +513,7 @@ func (m *Module) CreateMyToken(ctx context.Context, in api.TokenInput) (api.Issu
 
 // RevokeMyToken revokes one of the signed-in person's tokens.
 func (m *Module) RevokeMyToken(ctx context.Context, id string) error {
-	p, err := m.person(ctx)
+	p, err := m.person(ctx, kernel.RevokePersonalToken)
 	if err != nil {
 		return err
 	}

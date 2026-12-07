@@ -34,6 +34,9 @@ func (s *Server) GetOperatorPlaces(
 	if err != nil {
 		return nil, placeFailure(err)
 	}
+	if p, err = p.Visible(ctx, nil); err != nil {
+		return nil, placeFailure(err)
+	}
 	out, err := as[operator.Places](p.Tree())
 	return operator.GetOperatorPlaces200JSONResponse(out), err
 }
