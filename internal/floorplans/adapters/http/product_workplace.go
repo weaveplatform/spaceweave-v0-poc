@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
+	idapi "github.com/weaveplatform/spaceweave/internal/identity/api"
 	transport "github.com/weaveplatform/spaceweave/internal/platform/gen/api"
 	wpapi "github.com/weaveplatform/spaceweave/internal/workplace/api"
 )
@@ -50,20 +51,24 @@ func (p productServer) GetPlaces(
 		}
 		places.Floors[i] = f
 	}
-	if p.server.Access != nil {
-		places = seen(places, approved)
+	if ch, err := p.server.checker(ctx); err != nil {
+		return p.refusal(err), nil
+	} else if ch != nil {
+		places = seen(places, func(f wpapi.Floor) bool {
+			return approved[f.Current] || ch.Check(idapi.PlansView, idapi.TypeFloor+":"+f.ID, nil).Allowed
+		})
 	}
 	return productJSON(http.StatusOK, places.Tree()), nil
 }
 
-// seen is the places with a plan the person may see, and the sites and
-// buildings on the way to them: someone with access to one floor sees
-// that floor in its building and site, and nothing else.
-func seen(places wpapi.Places, shown map[string]bool) wpapi.Places {
+// seen is the floors the person may see, or whose plan they may see, and
+// the sites and buildings on the way to them: someone with access to one
+// floor sees that floor in its building and site, and nothing else.
+func seen(places wpapi.Places, shown func(wpapi.Floor) bool) wpapi.Places {
 	floors := []wpapi.Floor{}
 	buildings := map[string]bool{}
 	for _, f := range places.Floors {
-		if shown[f.Current] {
+		if shown(f) {
 			floors = append(floors, f)
 			buildings[f.BuildingID] = true
 		}
