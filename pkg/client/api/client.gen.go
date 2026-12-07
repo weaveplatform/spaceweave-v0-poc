@@ -18,6 +18,30 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AccessPlaceKind.
+const (
+	AccessPlaceKindBuilding     AccessPlaceKind = "building"
+	AccessPlaceKindFloor        AccessPlaceKind = "floor"
+	AccessPlaceKindOrganisation AccessPlaceKind = "organisation"
+	AccessPlaceKindSite         AccessPlaceKind = "site"
+)
+
+// Valid indicates whether the value is a known member of the AccessPlaceKind enum.
+func (e AccessPlaceKind) Valid() bool {
+	switch e {
+	case AccessPlaceKindBuilding:
+		return true
+	case AccessPlaceKindFloor:
+		return true
+	case AccessPlaceKindOrganisation:
+		return true
+	case AccessPlaceKindSite:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BrandThemeMode.
 const (
 	Dark  BrandThemeMode = "dark"
@@ -126,6 +150,63 @@ func (e MeKind) Valid() bool {
 	case MeKindApplication:
 		return true
 	case MeKindUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PermissionCapability.
+const (
+	PermissionCapabilityBrandingManage PermissionCapability = "branding.manage"
+	PermissionCapabilityIdentityManage PermissionCapability = "identity.manage"
+	PermissionCapabilityPlacesManage   PermissionCapability = "places.manage"
+	PermissionCapabilityPlansEdit      PermissionCapability = "plans.edit"
+	PermissionCapabilityPlansReview    PermissionCapability = "plans.review"
+	PermissionCapabilityPlansView      PermissionCapability = "plans.view"
+	PermissionCapabilitySystemView     PermissionCapability = "system.view"
+	PermissionCapabilityTokensOwn      PermissionCapability = "tokens.own"
+)
+
+// Valid indicates whether the value is a known member of the PermissionCapability enum.
+func (e PermissionCapability) Valid() bool {
+	switch e {
+	case PermissionCapabilityBrandingManage:
+		return true
+	case PermissionCapabilityIdentityManage:
+		return true
+	case PermissionCapabilityPlacesManage:
+		return true
+	case PermissionCapabilityPlansEdit:
+		return true
+	case PermissionCapabilityPlansReview:
+		return true
+	case PermissionCapabilityPlansView:
+		return true
+	case PermissionCapabilitySystemView:
+		return true
+	case PermissionCapabilityTokensOwn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PlanPermissionsCapabilities.
+const (
+	PlanPermissionsCapabilitiesPlansEdit   PlanPermissionsCapabilities = "plans.edit"
+	PlanPermissionsCapabilitiesPlansReview PlanPermissionsCapabilities = "plans.review"
+	PlanPermissionsCapabilitiesPlansView   PlanPermissionsCapabilities = "plans.view"
+)
+
+// Valid indicates whether the value is a known member of the PlanPermissionsCapabilities enum.
+func (e PlanPermissionsCapabilities) Valid() bool {
+	switch e {
+	case PlanPermissionsCapabilitiesPlansEdit:
+		return true
+	case PlanPermissionsCapabilitiesPlansReview:
+		return true
+	case PlanPermissionsCapabilitiesPlansView:
 		return true
 	default:
 		return false
@@ -592,6 +673,16 @@ type AcceptRequest struct {
 	Password string `json:"password"`
 }
 
+// AccessPlace A node of the place tree. A role held at a place holds at every place beneath it.
+type AccessPlace struct {
+	// Id The organisation's id is "default".
+	Id   string          `json:"id"`
+	Kind AccessPlaceKind `json:"kind"`
+}
+
+// AccessPlaceKind defines model for AccessPlace.Kind.
+type AccessPlaceKind string
+
 // BrandInput Everything about a brand but its logos, which are uploaded on their own.
 type BrandInput struct {
 	// DefaultDark The dark theme Auto uses; omitted for the built-in one.
@@ -877,6 +968,21 @@ type Organisation struct {
 	Version int `json:"version"`
 }
 
+// Permission defines model for Permission.
+type Permission struct {
+	Capability PermissionCapability `json:"capability"`
+	Everywhere bool                 `json:"everywhere"`
+	Places     []AccessPlace        `json:"places"`
+}
+
+// PermissionCapability defines model for Permission.Capability.
+type PermissionCapability string
+
+// PermissionList defines model for PermissionList.
+type PermissionList struct {
+	Permissions []Permission `json:"permissions"`
+}
+
 // PersonalTokenRequest defines model for PersonalTokenRequest.
 type PersonalTokenRequest struct {
 	// ExpiresInDays Days until it stops working; 0 or absent never.
@@ -890,6 +996,14 @@ type Places struct {
 	Organisation Organisation `json:"organisation"`
 	Sites        []Site       `json:"sites"`
 }
+
+// PlanPermissions defines model for PlanPermissions.
+type PlanPermissions struct {
+	Capabilities []PlanPermissionsCapabilities `json:"capabilities"`
+}
+
+// PlanPermissionsCapabilities defines model for PlanPermissions.Capabilities.
+type PlanPermissionsCapabilities string
 
 // Problem defines model for Problem.
 type Problem struct {
@@ -1455,6 +1569,11 @@ type ClientInterface interface {
 	// DownloadFloorplanFile performs a GET /floorplans/{id}/files/{sha} (the `DownloadFloorplanFile` operationId) request.
 	DownloadFloorplanFile(ctx context.Context, id string, sha string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetFloorplanPermissions performs a GET /floorplans/{id}/permissions (the `GetFloorplanPermissions` operationId) request.
+	//
+	// What the signed-in person or application may do with this floor plan: the capabilities they hold at its floor or above it, or across the organisation while it is on no floor.
+	GetFloorplanPermissions(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetFloorplanProcessing performs a GET /floorplans/{id}/processing (the `GetFloorplanProcessing` operationId) request.
 	//
 	// Current processing attempt of this floorplan. Retracing advances attempt and changes this view; this is not a permanent operation-history reference. Draft/approved means tracing finished; failed means processing failed.
@@ -1514,6 +1633,11 @@ type ClientInterface interface {
 	//
 	// The signed-in person or application and what they may do.
 	GetMe(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetMyPermissions performs a GET /me/permissions (the `GetMyPermissions` operationId) request.
+	//
+	// Where the signed-in person or application holds each capability now: everywhere, or at the listed places and everything beneath them.
+	GetMyPermissions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListMyTokens performs a GET /me/tokens (the `ListMyTokens` operationId) request.
 	//
@@ -1861,6 +1985,21 @@ func (c *Client) DownloadFloorplanFile(ctx context.Context, id string, sha strin
 	return c.Client.Do(req)
 }
 
+// GetFloorplanPermissions performs a GET /floorplans/{id}/permissions (the `GetFloorplanPermissions` operationId) request.
+//
+// What the signed-in person or application may do with this floor plan: the capabilities they hold at its floor or above it, or across the organisation while it is on no floor.
+func (c *Client) GetFloorplanPermissions(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetFloorplanPermissionsRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetFloorplanProcessing performs a GET /floorplans/{id}/processing (the `GetFloorplanProcessing` operationId) request.
 //
 // Current processing attempt of this floorplan. Retracing advances attempt and changes this view; this is not a permanent operation-history reference. Draft/approved means tracing finished; failed means processing failed.
@@ -2051,6 +2190,21 @@ func (c *Client) PutLayerProfile(ctx context.Context, name string, params *PutLa
 // The signed-in person or application and what they may do.
 func (c *Client) GetMe(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetMeRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetMyPermissions performs a GET /me/permissions (the `GetMyPermissions` operationId) request.
+//
+// Where the signed-in person or application holds each capability now: everywhere, or at the listed places and everything beneath them.
+func (c *Client) GetMyPermissions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMyPermissionsRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -2963,6 +3117,40 @@ func NewDownloadFloorplanFileRequest(server string, id string, sha string) (*htt
 	return req, nil
 }
 
+// NewGetFloorplanPermissionsRequest constructs an http.Request for the GetFloorplanPermissions method
+func NewGetFloorplanPermissionsRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/floorplans/%s/permissions", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetFloorplanProcessingRequest constructs an http.Request for the GetFloorplanProcessing method
 func NewGetFloorplanProcessingRequest(server string, id string) (*http.Request, error) {
 	var err error
@@ -3361,6 +3549,33 @@ func NewGetMeRequest(server string) (*http.Request, error) {
 	}
 
 	operationPath := fmt.Sprintf("/me")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetMyPermissionsRequest constructs an http.Request for the GetMyPermissions method
+func NewGetMyPermissionsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/me/permissions")
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -3897,6 +4112,13 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	DownloadFloorplanFileWithResponse(ctx context.Context, id string, sha string, reqEditors ...RequestEditorFn) (*DownloadFloorplanFileResponse, error)
 
+	// GetFloorplanPermissionsWithResponse performs a GET /floorplans/{id}/permissions (the `GetFloorplanPermissions` operationId) request.
+	//
+	// What the signed-in person or application may do with this floor plan: the capabilities they hold at its floor or above it, or across the organisation while it is on no floor.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetFloorplanPermissionsWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetFloorplanPermissionsResponse, error)
+
 	// GetFloorplanProcessingWithResponse performs a GET /floorplans/{id}/processing (the `GetFloorplanProcessing` operationId) request.
 	//
 	// Current processing attempt of this floorplan. Retracing advances attempt and changes this view; this is not a permanent operation-history reference. Draft/approved means tracing finished; failed means processing failed.
@@ -3974,6 +4196,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	GetMeWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMeResponse, error)
+
+	// GetMyPermissionsWithResponse performs a GET /me/permissions (the `GetMyPermissions` operationId) request.
+	//
+	// Where the signed-in person or application holds each capability now: everywhere, or at the listed places and everything beneath them.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetMyPermissionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMyPermissionsResponse, error)
 
 	// ListMyTokensWithResponse performs a GET /me/tokens (the `ListMyTokens` operationId) request.
 	//
@@ -5816,6 +6045,117 @@ func (r DownloadFloorplanFileResponse) ContentType() string {
 	return ""
 }
 
+type GetFloorplanPermissionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PlanPermissions
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *Problem
+	// ApplicationproblemJSON415 the response for an HTTP 415 `application/problem+json` response
+	ApplicationproblemJSON415 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetFloorplanPermissionsResponse) GetJSON200() *PlanPermissions {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON413() *Problem {
+	return r.ApplicationproblemJSON413
+}
+
+// GetApplicationproblemJSON415 returns the response for an HTTP 415 `application/problem+json` response
+func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON415() *Problem {
+	return r.ApplicationproblemJSON415
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetFloorplanPermissionsResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetFloorplanPermissionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetFloorplanPermissionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetFloorplanPermissionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetFloorplanPermissionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetFloorplanProcessingResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -6816,6 +7156,117 @@ func (r GetMeResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetMeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetMyPermissionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PermissionList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *Problem
+	// ApplicationproblemJSON415 the response for an HTTP 415 `application/problem+json` response
+	ApplicationproblemJSON415 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetMyPermissionsResponse) GetJSON200() *PermissionList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetMyPermissionsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetMyPermissionsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetMyPermissionsResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetMyPermissionsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r GetMyPermissionsResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r GetMyPermissionsResponse) GetApplicationproblemJSON413() *Problem {
+	return r.ApplicationproblemJSON413
+}
+
+// GetApplicationproblemJSON415 returns the response for an HTTP 415 `application/problem+json` response
+func (r GetMyPermissionsResponse) GetApplicationproblemJSON415() *Problem {
+	return r.ApplicationproblemJSON415
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GetMyPermissionsResponse) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetMyPermissionsResponse) GetApplicationproblemJSON500() *Problem {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetMyPermissionsResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetMyPermissionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMyPermissionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMyPermissionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMyPermissionsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -8070,6 +8521,19 @@ func (c *ClientWithResponses) DownloadFloorplanFileWithResponse(ctx context.Cont
 	return ParseDownloadFloorplanFileResponse(rsp)
 }
 
+// GetFloorplanPermissionsWithResponse performs a GET /floorplans/{id}/permissions (the `GetFloorplanPermissions` operationId) request.
+//
+// What the signed-in person or application may do with this floor plan: the capabilities they hold at its floor or above it, or across the organisation while it is on no floor.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetFloorplanPermissionsWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetFloorplanPermissionsResponse, error) {
+	rsp, err := c.GetFloorplanPermissions(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetFloorplanPermissionsResponse(rsp)
+}
+
 // GetFloorplanProcessingWithResponse performs a GET /floorplans/{id}/processing (the `GetFloorplanProcessing` operationId) request.
 //
 // Current processing attempt of this floorplan. Retracing advances attempt and changes this view; this is not a permanent operation-history reference. Draft/approved means tracing finished; failed means processing failed.
@@ -8230,6 +8694,19 @@ func (c *ClientWithResponses) GetMeWithResponse(ctx context.Context, reqEditors 
 		return nil, err
 	}
 	return ParseGetMeResponse(rsp)
+}
+
+// GetMyPermissionsWithResponse performs a GET /me/permissions (the `GetMyPermissions` operationId) request.
+//
+// Where the signed-in person or application holds each capability now: everywhere, or at the listed places and everything beneath them.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetMyPermissionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMyPermissionsResponse, error) {
+	rsp, err := c.GetMyPermissions(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMyPermissionsResponse(rsp)
 }
 
 // ListMyTokensWithResponse performs a GET /me/tokens (the `ListMyTokens` operationId) request.
@@ -9949,6 +10426,102 @@ func ParseDownloadFloorplanFileResponse(rsp *http.Response) (*DownloadFloorplanF
 	return response, nil
 }
 
+// ParseGetFloorplanPermissionsResponse parses an HTTP response from a GetFloorplanPermissionsWithResponse call
+func ParseGetFloorplanPermissionsResponse(rsp *http.Response) (*GetFloorplanPermissionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetFloorplanPermissionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PlanPermissions
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON415 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetFloorplanProcessingResponse parses an HTTP response from a GetFloorplanProcessingWithResponse call
 func ParseGetFloorplanProcessingResponse(rsp *http.Response) (*GetFloorplanProcessingResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -10746,6 +11319,102 @@ func ParseGetMeResponse(rsp *http.Response) (*GetMeResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Me
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON415 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetMyPermissionsResponse parses an HTTP response from a GetMyPermissionsWithResponse call
+func ParseGetMyPermissionsResponse(rsp *http.Response) (*GetMyPermissionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMyPermissionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PermissionList
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

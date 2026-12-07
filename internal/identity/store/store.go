@@ -259,10 +259,17 @@ func (s *Store) RecordFailure(ctx context.Context, id string, until func(failure
 	})
 }
 
-// RolesOf is the ids of the roles a person holds, in id order.
+// orgWide matches the assignments the people page shows and edits as a
+// person's roles: held at the organisation, with no dates. Assignments with
+// a narrower scope or dates belong to the access page, and editing someone's
+// roles must leave them alone.
+const orgWide = "scope = 'org' AND valid_from IS NULL AND valid_until IS NULL"
+
+// RolesOf is the ids of the roles a person holds across the organisation,
+// with no dates, in id order.
 func (s *Store) RolesOf(ctx context.Context, userID string) ([]string, error) {
-	rows, err := s.db.Query(ctx, "SELECT role_id FROM identity_role_assignments "+
-		"WHERE principal_type = 'user' AND principal_id = ? AND scope = 'org' ORDER BY role_id", userID)
+	rows, err := s.db.Query(ctx, "SELECT DISTINCT role_id FROM identity_role_assignments "+
+		"WHERE principal_type = 'user' AND principal_id = ? AND "+orgWide+" ORDER BY role_id", userID)
 	if err != nil {
 		return nil, wrap("read roles", err)
 	}
@@ -278,22 +285,27 @@ func (s *Store) RolesOf(ctx context.Context, userID string) ([]string, error) {
 	return out, wrap("read roles", rows.Err())
 }
 
-// SetRoles replaces the roles a person holds.
+// SetRoles replaces the roles a person holds across the organisation.
 func (s *Store) SetRoles(ctx context.Context, userID string, roles []string) error {
 	return s.Tx(ctx, func(ctx context.Context) error {
 		if _, err := s.db.Exec(ctx, "DELETE FROM identity_role_assignments "+
-			"WHERE principal_type = 'user' AND principal_id = ?", userID); err != nil {
+			"WHERE principal_type = 'user' AND principal_id = ? AND "+orgWide, userID); err != nil {
 			return wrap("set roles", err)
 		}
 		for _, r := range roles {
-			if _, err := s.db.Exec(ctx, "INSERT INTO identity_role_assignments "+
-				"(principal_type, principal_id, role_id, scope, origin) VALUES ('user', ?, ?, 'org', ?)",
-				userID, r, originDirect); err != nil {
+			if err := s.insertOrgWide(ctx, userID, r, originDirect); err != nil {
 				return wrap("set roles", err)
 			}
 		}
 		return nil
 	})
+}
+
+func (s *Store) insertOrgWide(ctx context.Context, userID, role, origin string) error {
+	_, err := s.db.Exec(ctx, "INSERT INTO identity_role_assignments "+
+		"(id, principal_type, principal_id, role_id, scope, origin) VALUES (?, 'user', ?, ?, 'org', ?)",
+		NewAssignmentID(), userID, role, origin)
+	return err //nolint:wrapcheck // wrapped by the caller
 }
 
 // SyncRoles makes a person's provider-given roles exactly roles: those
@@ -309,7 +321,7 @@ func (s *Store) SyncRoles(ctx context.Context, userID string, roles []string) (b
 		for role, origin := range held {
 			if origin == originIdP && !slices.Contains(roles, role) {
 				if _, err := s.db.Exec(ctx, "DELETE FROM identity_role_assignments WHERE principal_type = 'user' "+
-					"AND principal_id = ? AND role_id = ?", userID, role); err != nil {
+					"AND principal_id = ? AND role_id = ? AND "+orgWide, userID, role); err != nil {
 					return wrap("sync roles", err)
 				}
 				changed = true
@@ -319,9 +331,7 @@ func (s *Store) SyncRoles(ctx context.Context, userID string, roles []string) (b
 			if _, ok := held[role]; ok {
 				continue
 			}
-			if _, err := s.db.Exec(ctx, "INSERT INTO identity_role_assignments "+
-				"(principal_type, principal_id, role_id, scope, origin) VALUES ('user', ?, ?, 'org', ?)",
-				userID, role, originIdP); err != nil {
+			if err := s.insertOrgWide(ctx, userID, role, originIdP); err != nil {
 				return wrap("sync roles", err)
 			}
 			changed = true
@@ -339,7 +349,7 @@ const (
 
 func (s *Store) assignments(ctx context.Context, userID string) (map[string]string, error) {
 	rows, err := s.db.Query(ctx, "SELECT role_id, origin FROM identity_role_assignments "+
-		"WHERE principal_type = 'user' AND principal_id = ?", userID)
+		"WHERE principal_type = 'user' AND principal_id = ? AND "+orgWide, userID)
 	if err != nil {
 		return nil, wrap("read roles", err)
 	}
@@ -355,12 +365,15 @@ func (s *Store) assignments(ctx context.Context, userID string) (map[string]stri
 	return out, wrap("read roles", rows.Err())
 }
 
-// HoldersOf counts the active people holding a role.
+// HoldersOf counts the active people holding a role across the
+// organisation with no end date: the ones who can't lose it by a clock
+// running out, which is what keeping an administrator needs.
 func (s *Store) HoldersOf(ctx context.Context, roleID string) (int, error) {
 	var n int
-	err := s.db.QueryRow(ctx, "SELECT count(*) FROM identity_role_assignments a "+
+	err := s.db.QueryRow(ctx, "SELECT count(DISTINCT u.id) FROM identity_role_assignments a "+
 		"JOIN identity_users u ON a.principal_type = 'user' AND u.id = a.principal_id "+
-		"WHERE a.role_id = ? AND u.status = ?", roleID, api.StatusActive).Scan(&n)
+		"WHERE a.role_id = ? AND u.status = ? AND a.scope = 'org' AND a.valid_until IS NULL",
+		roleID, api.StatusActive).Scan(&n)
 	return n, wrap("count holders", err)
 }
 

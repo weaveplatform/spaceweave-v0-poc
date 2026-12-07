@@ -457,6 +457,11 @@ func (m *Module) RevokeApplicationToken(ctx context.Context, id string) error {
 		if err := m.st.DeleteToken(ctx, id, api.TokenApplication, ""); err != nil {
 			return err //nolint:wrapcheck // the store names it
 		}
+		// Its assignments go with it, so a token issued later can't
+		// inherit them.
+		if err := m.st.DeleteAssignmentsOf(ctx, api.PrincipalApplication, id); err != nil {
+			return err //nolint:wrapcheck // the store names it
+		}
 		return m.audit(ctx, p.Actor(), "token.revoke", "token:"+id, "")
 	})
 }

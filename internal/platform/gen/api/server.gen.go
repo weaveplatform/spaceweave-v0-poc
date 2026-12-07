@@ -25,6 +25,30 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AccessPlaceKind.
+const (
+	AccessPlaceKindBuilding     AccessPlaceKind = "building"
+	AccessPlaceKindFloor        AccessPlaceKind = "floor"
+	AccessPlaceKindOrganisation AccessPlaceKind = "organisation"
+	AccessPlaceKindSite         AccessPlaceKind = "site"
+)
+
+// Valid indicates whether the value is a known member of the AccessPlaceKind enum.
+func (e AccessPlaceKind) Valid() bool {
+	switch e {
+	case AccessPlaceKindBuilding:
+		return true
+	case AccessPlaceKindFloor:
+		return true
+	case AccessPlaceKindOrganisation:
+		return true
+	case AccessPlaceKindSite:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BrandThemeMode.
 const (
 	Dark  BrandThemeMode = "dark"
@@ -133,6 +157,63 @@ func (e MeKind) Valid() bool {
 	case MeKindApplication:
 		return true
 	case MeKindUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PermissionCapability.
+const (
+	PermissionCapabilityBrandingManage PermissionCapability = "branding.manage"
+	PermissionCapabilityIdentityManage PermissionCapability = "identity.manage"
+	PermissionCapabilityPlacesManage   PermissionCapability = "places.manage"
+	PermissionCapabilityPlansEdit      PermissionCapability = "plans.edit"
+	PermissionCapabilityPlansReview    PermissionCapability = "plans.review"
+	PermissionCapabilityPlansView      PermissionCapability = "plans.view"
+	PermissionCapabilitySystemView     PermissionCapability = "system.view"
+	PermissionCapabilityTokensOwn      PermissionCapability = "tokens.own"
+)
+
+// Valid indicates whether the value is a known member of the PermissionCapability enum.
+func (e PermissionCapability) Valid() bool {
+	switch e {
+	case PermissionCapabilityBrandingManage:
+		return true
+	case PermissionCapabilityIdentityManage:
+		return true
+	case PermissionCapabilityPlacesManage:
+		return true
+	case PermissionCapabilityPlansEdit:
+		return true
+	case PermissionCapabilityPlansReview:
+		return true
+	case PermissionCapabilityPlansView:
+		return true
+	case PermissionCapabilitySystemView:
+		return true
+	case PermissionCapabilityTokensOwn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PlanPermissionsCapabilities.
+const (
+	PlanPermissionsCapabilitiesPlansEdit   PlanPermissionsCapabilities = "plans.edit"
+	PlanPermissionsCapabilitiesPlansReview PlanPermissionsCapabilities = "plans.review"
+	PlanPermissionsCapabilitiesPlansView   PlanPermissionsCapabilities = "plans.view"
+)
+
+// Valid indicates whether the value is a known member of the PlanPermissionsCapabilities enum.
+func (e PlanPermissionsCapabilities) Valid() bool {
+	switch e {
+	case PlanPermissionsCapabilitiesPlansEdit:
+		return true
+	case PlanPermissionsCapabilitiesPlansReview:
+		return true
+	case PlanPermissionsCapabilitiesPlansView:
 		return true
 	default:
 		return false
@@ -599,6 +680,16 @@ type AcceptRequest struct {
 	Password string `json:"password"`
 }
 
+// AccessPlace A node of the place tree. A role held at a place holds at every place beneath it.
+type AccessPlace struct {
+	// Id The organisation's id is "default".
+	Id   string          `json:"id"`
+	Kind AccessPlaceKind `json:"kind"`
+}
+
+// AccessPlaceKind defines model for AccessPlace.Kind.
+type AccessPlaceKind string
+
 // BrandInput Everything about a brand but its logos, which are uploaded on their own.
 type BrandInput struct {
 	// DefaultDark The dark theme Auto uses; omitted for the built-in one.
@@ -884,6 +975,21 @@ type Organisation struct {
 	Version int `json:"version"`
 }
 
+// Permission defines model for Permission.
+type Permission struct {
+	Capability PermissionCapability `json:"capability"`
+	Everywhere bool                 `json:"everywhere"`
+	Places     []AccessPlace        `json:"places"`
+}
+
+// PermissionCapability defines model for Permission.Capability.
+type PermissionCapability string
+
+// PermissionList defines model for PermissionList.
+type PermissionList struct {
+	Permissions []Permission `json:"permissions"`
+}
+
 // PersonalTokenRequest defines model for PersonalTokenRequest.
 type PersonalTokenRequest struct {
 	// ExpiresInDays Days until it stops working; 0 or absent never.
@@ -897,6 +1003,14 @@ type Places struct {
 	Organisation Organisation `json:"organisation"`
 	Sites        []Site       `json:"sites"`
 }
+
+// PlanPermissions defines model for PlanPermissions.
+type PlanPermissions struct {
+	Capabilities []PlanPermissionsCapabilities `json:"capabilities"`
+}
+
+// PlanPermissionsCapabilities defines model for PlanPermissions.Capabilities.
+type PlanPermissionsCapabilities string
 
 // Problem defines model for Problem.
 type Problem struct {
@@ -1350,6 +1464,9 @@ type ServerInterface interface {
 	// (GET /floorplans/{id}/files/{sha})
 	DownloadFloorplanFile(w http.ResponseWriter, r *http.Request, id string, sha string)
 
+	// (GET /floorplans/{id}/permissions)
+	GetFloorplanPermissions(w http.ResponseWriter, r *http.Request, id string)
+
 	// (GET /floorplans/{id}/processing)
 	GetFloorplanProcessing(w http.ResponseWriter, r *http.Request, id string)
 
@@ -1376,6 +1493,9 @@ type ServerInterface interface {
 
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+
+	// (GET /me/permissions)
+	GetMyPermissions(w http.ResponseWriter, r *http.Request)
 
 	// (GET /me/tokens)
 	ListMyTokens(w http.ResponseWriter, r *http.Request)
@@ -1489,6 +1609,11 @@ func (_ Unimplemented) DownloadFloorplanFile(w http.ResponseWriter, r *http.Requ
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /floorplans/{id}/permissions)
+func (_ Unimplemented) GetFloorplanPermissions(w http.ResponseWriter, r *http.Request, id string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /floorplans/{id}/processing)
 func (_ Unimplemented) GetFloorplanProcessing(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -1531,6 +1656,11 @@ func (_ Unimplemented) PutLayerProfile(w http.ResponseWriter, r *http.Request, n
 
 // (GET /me)
 func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /me/permissions)
+func (_ Unimplemented) GetMyPermissions(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2230,6 +2360,32 @@ func (siw *ServerInterfaceWrapper) DownloadFloorplanFile(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// GetFloorplanPermissions operation middleware
+func (siw *ServerInterfaceWrapper) GetFloorplanPermissions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFloorplanPermissions(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetFloorplanProcessing operation middleware
 func (siw *ServerInterfaceWrapper) GetFloorplanProcessing(w http.ResponseWriter, r *http.Request) {
 
@@ -2562,6 +2718,20 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyPermissions operation middleware
+func (siw *ServerInterfaceWrapper) GetMyPermissions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyPermissions(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3023,6 +3193,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/floorplans/{id}/files/{sha}", wrapper.DownloadFloorplanFile)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/floorplans/{id}/permissions", wrapper.GetFloorplanPermissions)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/floorplans/{id}/processing", wrapper.GetFloorplanProcessing)
 	})
 	r.Group(func(r chi.Router) {
@@ -3048,6 +3221,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/me", wrapper.GetMe)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/me/permissions", wrapper.GetMyPermissions)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/me/tokens", wrapper.ListMyTokens)
@@ -6081,6 +6257,168 @@ func (response DownloadFloorplanFile503ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type GetFloorplanPermissionsRequestObject struct {
+	Id string `json:"id"`
+}
+
+type GetFloorplanPermissionsResponseObject interface {
+	VisitGetFloorplanPermissionsResponse(w http.ResponseWriter) error
+}
+
+type GetFloorplanPermissions200JSONResponse PlanPermissions
+
+func (response GetFloorplanPermissions200JSONResponse) VisitGetFloorplanPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFloorplanPermissions400ApplicationProblemPlusJSONResponse Problem
+
+func (response GetFloorplanPermissions400ApplicationProblemPlusJSONResponse) VisitGetFloorplanPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFloorplanPermissions401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetFloorplanPermissions401ApplicationProblemPlusJSONResponse) VisitGetFloorplanPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFloorplanPermissions403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetFloorplanPermissions403ApplicationProblemPlusJSONResponse) VisitGetFloorplanPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFloorplanPermissions404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetFloorplanPermissions404ApplicationProblemPlusJSONResponse) VisitGetFloorplanPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFloorplanPermissions409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetFloorplanPermissions409ApplicationProblemPlusJSONResponse) VisitGetFloorplanPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFloorplanPermissions413ApplicationProblemPlusJSONResponse Problem
+
+func (response GetFloorplanPermissions413ApplicationProblemPlusJSONResponse) VisitGetFloorplanPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFloorplanPermissions415ApplicationProblemPlusJSONResponse Problem
+
+func (response GetFloorplanPermissions415ApplicationProblemPlusJSONResponse) VisitGetFloorplanPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFloorplanPermissions422ApplicationProblemPlusJSONResponse Problem
+
+func (response GetFloorplanPermissions422ApplicationProblemPlusJSONResponse) VisitGetFloorplanPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFloorplanPermissions500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetFloorplanPermissions500ApplicationProblemPlusJSONResponse) VisitGetFloorplanPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFloorplanPermissions503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetFloorplanPermissions503ApplicationProblemPlusJSONResponse) VisitGetFloorplanPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetFloorplanProcessingRequestObject struct {
 	Id string `json:"id"`
 }
@@ -7545,6 +7883,167 @@ func (response GetMe500ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w 
 type GetMe503ApplicationProblemPlusJSONResponse Problem
 
 func (response GetMe503ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPermissionsRequestObject struct {
+}
+
+type GetMyPermissionsResponseObject interface {
+	VisitGetMyPermissionsResponse(w http.ResponseWriter) error
+}
+
+type GetMyPermissions200JSONResponse PermissionList
+
+func (response GetMyPermissions200JSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPermissions400ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMyPermissions400ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPermissions401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMyPermissions401ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPermissions403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMyPermissions403ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPermissions404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMyPermissions404ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPermissions409ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMyPermissions409ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPermissions413ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMyPermissions413ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPermissions415ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMyPermissions415ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPermissions422ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMyPermissions422ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPermissions500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMyPermissions500ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyPermissions503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMyPermissions503ApplicationProblemPlusJSONResponse) VisitGetMyPermissionsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -9095,6 +9594,9 @@ type StrictServerInterface interface {
 	// (GET /floorplans/{id}/files/{sha})
 	DownloadFloorplanFile(ctx context.Context, request DownloadFloorplanFileRequestObject) (DownloadFloorplanFileResponseObject, error)
 
+	// (GET /floorplans/{id}/permissions)
+	GetFloorplanPermissions(ctx context.Context, request GetFloorplanPermissionsRequestObject) (GetFloorplanPermissionsResponseObject, error)
+
 	// (GET /floorplans/{id}/processing)
 	GetFloorplanProcessing(ctx context.Context, request GetFloorplanProcessingRequestObject) (GetFloorplanProcessingResponseObject, error)
 
@@ -9121,6 +9623,9 @@ type StrictServerInterface interface {
 
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+
+	// (GET /me/permissions)
+	GetMyPermissions(ctx context.Context, request GetMyPermissionsRequestObject) (GetMyPermissionsResponseObject, error)
 
 	// (GET /me/tokens)
 	ListMyTokens(ctx context.Context, request ListMyTokensRequestObject) (ListMyTokensResponseObject, error)
@@ -9647,6 +10152,32 @@ func (sh *strictHandler) DownloadFloorplanFile(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// GetFloorplanPermissions operation middleware
+func (sh *strictHandler) GetFloorplanPermissions(w http.ResponseWriter, r *http.Request, id string) {
+	var request GetFloorplanPermissionsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetFloorplanPermissions(ctx, request.(GetFloorplanPermissionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFloorplanPermissions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFloorplanPermissionsResponseObject); ok {
+		if err := validResponse.VisitGetFloorplanPermissionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetFloorplanProcessing operation middleware
 func (sh *strictHandler) GetFloorplanProcessing(w http.ResponseWriter, r *http.Request, id string) {
 	var request GetFloorplanProcessingRequestObject
@@ -9925,6 +10456,30 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetMyPermissions operation middleware
+func (sh *strictHandler) GetMyPermissions(w http.ResponseWriter, r *http.Request) {
+	var request GetMyPermissionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyPermissions(ctx, request.(GetMyPermissionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyPermissions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyPermissionsResponseObject); ok {
+		if err := validResponse.VisitGetMyPermissionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListMyTokens operation middleware
 func (sh *strictHandler) ListMyTokens(w http.ResponseWriter, r *http.Request) {
 	var request ListMyTokensRequestObject
@@ -10178,135 +10733,141 @@ func (sh *strictHandler) GetSignInOptions(w http.ResponseWriter, r *http.Request
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"dbXiyXFyQCt2cPU0ufl4818DAA==",
+	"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",
+	"N8+Su6u7/z8A",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

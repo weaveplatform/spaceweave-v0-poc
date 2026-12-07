@@ -15,8 +15,10 @@ import (
 	"time"
 
 	"github.com/weaveplatform/spaceweave/internal/identity/api"
+	"github.com/weaveplatform/spaceweave/internal/identity/authz"
 	"github.com/weaveplatform/spaceweave/internal/identity/core"
 	"github.com/weaveplatform/spaceweave/internal/identity/store"
+	"github.com/weaveplatform/spaceweave/internal/kernel"
 )
 
 // Hasher hashes and checks passwords.
@@ -41,6 +43,9 @@ type Deps struct {
 	Now    func() time.Time
 	Random io.Reader
 	Log    *slog.Logger
+	// Places is the place tree assignments are scoped to; without it every
+	// place is taken to sit directly under the organisation.
+	Places func(ctx context.Context) (api.PlaceTree, error)
 }
 
 // Module implements api.Service and api.Admin.
@@ -52,6 +57,7 @@ type Module struct {
 	now    func() time.Time
 	random io.Reader
 	log    *slog.Logger
+	places func(ctx context.Context) (api.PlaceTree, error)
 }
 
 var (
@@ -67,7 +73,10 @@ func New(d Deps) (*Module, error) {
 	if d.Store == nil || d.Hasher == nil {
 		return nil, ErrDeps
 	}
-	m := &Module{st: d.Store, hasher: d.Hasher, oidc: d.OIDC, dir: d.Directory, now: d.Now, random: d.Random, log: d.Log}
+	m := &Module{
+		st: d.Store, hasher: d.Hasher, oidc: d.OIDC, dir: d.Directory, now: d.Now, random: d.Random, log: d.Log,
+		places: d.Places,
+	}
 	if m.now == nil {
 		m.now = time.Now
 	}
@@ -116,21 +125,20 @@ func (m *Module) roles(ctx context.Context) ([]api.Role, error) {
 	return append(core.BuiltInRoles(), custom...), nil
 }
 
-// principal is what an active person may do now.
+// principal is what an active person may do now: their grants, direct and
+// through their groups, and the capabilities those hold somewhere.
 func (m *Module) principal(ctx context.Context, u store.UserRecord, via api.Via) (api.Principal, error) {
-	all, err := m.roles(ctx)
+	groups, err := m.st.GroupsOf(ctx, u.ID)
+	if err != nil {
+		return api.Principal{}, err //nolint:wrapcheck // the store names it
+	}
+	grants, err := m.grants(ctx, api.PrincipalUser, u.ID, groups)
 	if err != nil {
 		return api.Principal{}, err
 	}
-	held := []api.Role{}
-	for _, r := range all {
-		if slices.Contains(u.Roles, r.ID) {
-			held = append(held, r)
-		}
-	}
 	return api.Principal{
 		ID: u.ID, Kind: api.KindUser, Name: u.Name, Email: u.Email, Via: via,
-		Capabilities: core.Effective(held),
+		Capabilities: authz.Held(grants, m.clock()), Grants: grants, Groups: groups,
 	}, nil
 }
 
@@ -206,9 +214,19 @@ func (m *Module) Token(ctx context.Context, secret string) (api.Principal, error
 			return p, err
 		}
 	} else {
+		grants, err := m.grants(ctx, api.PrincipalApplication, t.ID, nil)
+		if err != nil {
+			return api.Principal{}, err
+		}
+		// The capabilities chosen when the token was issued are its
+		// organisation-wide grant; assignments can add narrower ones.
+		grants = append(grants, api.Grant{
+			ID: "token:" + t.ID, Role: "application token", Scope: api.Place(kernel.Organisation),
+			Capabilities: core.Effective([]api.Role{{Capabilities: t.Capabilities}}),
+		})
 		p = api.Principal{
 			ID: t.ID, Kind: api.KindApplication, Name: t.Name, Via: api.ViaToken,
-			Capabilities: core.Effective([]api.Role{{Capabilities: t.Capabilities}}),
+			Capabilities: authz.Held(grants, now), Grants: grants,
 		}
 	}
 	p.TokenID = t.ID
@@ -228,7 +246,13 @@ func (m *Module) Anonymous(ctx context.Context) (api.Principal, error) {
 	}
 	p := api.Principal{Kind: api.KindAnonymous, Via: api.ViaAnonymous, Capabilities: []api.Capability{}}
 	if set.AnonymousViewing {
+		// The setting is the one grant nobody is assigned: it stands for
+		// "everyone", who can't be named in an assignment.
 		p.Capabilities = []api.Capability{api.PlansView}
+		p.Grants = []api.Grant{{
+			ID: "setting:anonymous-viewing", Role: "anonymous viewing", Scope: kernel.Organisation,
+			Capabilities: []api.Capability{api.PlansView},
+		}}
 	}
 	return p, nil
 }

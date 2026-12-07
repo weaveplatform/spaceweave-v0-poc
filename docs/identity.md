@@ -42,6 +42,39 @@ page also gives a link that fills it in. A
 disabled person's sessions end and their tokens stop working at once. The last
 active administrator can't be disabled or lose the role.
 
+### Where a role holds: role assignments
+
+Every permission comes from a **role assignment**: a role, given to a person,
+a single sign-on group or an application token, at a place, optionally from
+and until set times. The place is the organisation, a site, a building or a
+floor, and a role holds there and everywhere beneath it: Editor at a site
+edits every floor plan on its floors, and Editor at one floor edits only that
+floor's plans. A plan on no floor yet is held from the organisation, so only
+organisation-wide holders see it, and uploading a new plan needs `plans.edit`
+across the organisation.
+
+`identity.manage`, `branding.manage`, `system.view` and `tokens.own` aren't
+anywhere in the place tree, so a role given below the organisation doesn't
+give them, and a role made of nothing else can only be given to the
+organisation. Roles chosen on the **People** page are organisation-wide; the
+admin page's **Role assignments** section gives them at places and for set
+times, removes them, and checks whether someone may do something somewhere,
+naming the assignments that allow it. Nobody can give a role to themselves,
+and the last organisation administrator can't be removed.
+
+Each request is decided with [Cedar](https://www.cedarpolicy.com): each of
+the caller's assignments is one permit, and the places are entities whose
+parents are the places above them. Lists of plans and places show only what
+the caller's assignments cover, and `GET /api/v1/floorplans/{id}/permissions`
+says what they may do with one plan. The API is
+`/operator/v1/role-assignments`, `/operator/v1/groups`,
+`/operator/v1/access-check` and `/api/v1/me/permissions`.
+
+`make demo` traces three drawings, makes a fresh server in `.demo` with two
+sites, four people and assignments at different places, one of them ending
+soon, and writes their sign-in details to `.demo/generated/.demo-accounts`;
+`make demo-serve` serves it on <http://127.0.0.1:8000>.
+
 Sign-in is required by default. Turning on **anonymous viewing** in the access
 settings lets anyone see approved floor plans, and nothing else.
 

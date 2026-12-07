@@ -126,3 +126,28 @@ test('the client asks for the sign-in options', async () => {
   assert.deepEqual(await api.signInOptions(), { localSignIn: true, providers: [] });
   assert.match(urls[0], /\/api\/v1\/sign-in-options$/);
 });
+
+test('a plan shows only the controls its permissions allow', async () => {
+  const { showFor, startAccount } = await import('../js/account.js');
+  const el = (extra = {}) => ({ hidden: true, textContent: '', title: '', href: '', addEventListener() {}, setAttribute() {}, contains: () => false, ...extra });
+  const nodes = new Map();
+  const doc = {
+    documentElement: { dataset: {} },
+    querySelector: (sel) => { if (!nodes.has(sel)) nodes.set(sel, el()); return nodes.get(sel); },
+    addEventListener() {},
+  };
+  const perms = { p1: ['plans.view', 'plans.edit'], p2: ['plans.view'] };
+  const api = {
+    me: async () => ({ name: 'Mia', capabilities: ['plans.view', 'plans.edit', 'plans.review'] }),
+    permissions: async (id) => { if (!perms[id]) throw new Error('404'); return { capabilities: perms[id] }; },
+  };
+  // Before the account is known nothing is asked.
+  await showFor('p1', doc);
+  await startAccount(doc, api);
+  assert.equal(doc.documentElement.dataset.cannot, 'plans.review');
+  await showFor('p2', doc);
+  assert.equal(doc.documentElement.dataset.cannot, 'plans.edit plans.review');
+  // A built-in example falls back to what is held anywhere.
+  await showFor('office', doc);
+  assert.equal(doc.documentElement.dataset.cannot, '');
+});

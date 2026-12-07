@@ -265,3 +265,19 @@ func (p productServer) RevokeMyToken(ctx context.Context, req transport.RevokeMy
 	}
 	return transport.RevokeMyToken204Response{}, nil
 }
+
+// GetMyPermissions is where the signed-in principal holds each capability.
+func (p productServer) GetMyPermissions(
+	ctx context.Context,
+	_ transport.GetMyPermissionsRequestObject,
+) (transport.GetMyPermissionsResponseObject, error) {
+	id, problem := p.identity()
+	if problem != nil {
+		return *problem, nil
+	}
+	perms, err := id.MyPermissions(ctx)
+	if err != nil {
+		return p.identityFailure(err), nil
+	}
+	return productJSON(http.StatusOK, map[string]any{"permissions": perms}), nil
+}

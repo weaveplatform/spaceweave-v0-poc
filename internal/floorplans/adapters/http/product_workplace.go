@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
+	"github.com/weaveplatform/spaceweave/internal/kernel"
 	transport "github.com/weaveplatform/spaceweave/internal/platform/gen/api"
 	wpapi "github.com/weaveplatform/spaceweave/internal/workplace/api"
 )
@@ -25,6 +26,12 @@ func (p productServer) GetPlaces(
 		p.server.log().Error("places unavailable", "err", err)
 		return productProblem(http.StatusServiceUnavailable, "The places are temporarily unavailable."), nil
 	}
+	scope, err := kernel.ScopesOf(ctx, kernel.PlansView)
+	if err != nil {
+		p.server.log().Error("access unavailable", "err", err)
+		return productProblem(http.StatusServiceUnavailable, "The places are temporarily unavailable."), nil
+	}
+	places = places.Within(scope)
 	entries, err := p.server.Store.List()
 	if err != nil {
 		return p.failure(err), nil

@@ -2,6 +2,10 @@ package cli
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -9,7 +13,8 @@ import (
 )
 
 func identityCmd(app App, f *flags) *cobra.Command {
-	cmd := &cobra.Command{Use: "identity", Short: "Recover access to this server's sign-in"}
+	cmd := &cobra.Command{Use: "identity", Short: "Recover access to this server's sign-in, or fill a new one with a demo"}
+	cmd.AddCommand(demoCmd(app, f))
 	cmd.AddCommand(&cobra.Command{
 		Use:   "recover EMAIL",
 		Short: "Print a one-time code an administrator sets a new password with",
@@ -40,5 +45,74 @@ func identityCmd(app App, f *flags) *cobra.Command {
 			return nil
 		},
 	})
+	return cmd
+}
+
+// DemoAccountsFile is where the demo's sign-in details go: a dotfile in
+// the output folder the site never serves, readable only by its owner,
+// like the setup code.
+func DemoAccountsFile(output string) string { return filepath.Join(output, ".demo-accounts") }
+
+func demoCmd(app App, f *flags) *cobra.Command {
+	var expires time.Duration
+	cmd := &cobra.Command{
+		Use:   "demo",
+		Short: "Fill a new server with places, people and role assignments to try access on",
+		Long: "Makes Acme: London (building B1, floors G and L3) and Manchester (building M1, floor G); " +
+			"Priya, an administrator; Raj, Workplace admin at London; Mia, an editor on L3 only; and Sam, " +
+			"a viewer at Manchester who also reviews London's ground floor until --expires-in from now. " +
+			"Plans already traced are shared across the floors. It refuses a server someone has set up. " +
+			"Sign-in details are written to <output>/.demo-accounts, never printed.",
+		Args: usageArgs(0),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			c, err := f.load(cmd, app)
+			if err != nil {
+				return err
+			}
+			places, err := application.OpenWorkplace(c)
+			if err != nil {
+				return err //nolint:wrapcheck // names the problem with the organisation
+			}
+			catalogue, err := openStore(c)
+			if err != nil {
+				return err
+			}
+			entries, err := catalogue.List()
+			if err != nil {
+				return err //nolint:wrapcheck // names itself
+			}
+			plans := make([]string, 0, len(entries))
+			for _, e := range entries {
+				plans = append(plans, e.ID)
+			}
+			dbs, err := application.OpenDatabases(cmd.Context(), c, app.schemas(), f.logger(app))
+			if err != nil {
+				return err //nolint:wrapcheck // names the database and the migration
+			}
+			defer func() { _ = dbs.Close() }()
+			people, err := application.OpenIdentity(dbs, f.logger(app))
+			if err != nil {
+				return err //nolint:wrapcheck // says what identity lacks
+			}
+			demo, err := application.SeedDemo(cmd.Context(), people, places, plans, expires, time.Now())
+			if err != nil {
+				return err //nolint:wrapcheck // names the step that failed
+			}
+			var b strings.Builder
+			b.WriteString("# Demo accounts for this local server. Sign in at /login.html.\n")
+			for _, a := range demo.Accounts {
+				fmt.Fprintf(&b, "\n%s\n  email:    %s\n  password: %s\n  access:   %s\n", a.Name, a.Email, a.Password, a.Access)
+			}
+			file := DemoAccountsFile(c.Output)
+			if err := os.WriteFile(file, []byte(b.String()), 0o600); err != nil {
+				return fmt.Errorf("write %s: %w", file, err)
+			}
+			_ = os.Remove(application.SetupCodeFile(c)) // claimed by the demo's administrator
+			_, _ = fmt.Fprintf(app.Stdout, "demo ready: %d people, %d plans on floors; sign-in details in %s\n",
+				len(demo.Accounts), len(plans), file)
+			return nil
+		},
+	}
+	cmd.Flags().DurationVar(&expires, "expires-in", 2*time.Hour, "how long Sam's reviewer assignment lasts")
 	return cmd
 }

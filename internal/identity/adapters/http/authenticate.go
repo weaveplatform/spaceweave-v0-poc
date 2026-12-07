@@ -3,7 +3,9 @@
 package http
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -11,6 +13,8 @@ import (
 	"strings"
 
 	"github.com/weaveplatform/spaceweave/internal/identity/api"
+	"github.com/weaveplatform/spaceweave/internal/identity/authz"
+	"github.com/weaveplatform/spaceweave/internal/kernel"
 	"github.com/weaveplatform/spaceweave/internal/platform/httpkit"
 )
 
@@ -30,10 +34,24 @@ const (
 
 // Rule is a route's need. Page marks a page a browser navigates to, which
 // sends someone not signed in to the sign-in page instead of a 401.
+//
+// A rule that Holds a capability may name what the request acts on: a
+// place, or a plan, which is held from its floor. The capability must then
+// be held there, not just somewhere. Without a target, holding it anywhere
+// lets the request through, and the handler narrows what it returns.
 type Rule struct {
 	Need       Need
 	Capability api.Capability
 	Page       bool
+	Place      *api.Place
+	Plan       string
+}
+
+// Authorizer decides where a principal holds a capability. The Identity
+// module is one; without one, rules are only checked for the capability.
+type Authorizer interface {
+	api.Authorizer
+	PlanPlace(ctx context.Context, planID string) (api.Place, error)
 }
 
 // Policy is the rule for a request; path is its path, cleaned of dot
@@ -98,7 +116,20 @@ func Authenticate(auth api.Authenticator, policy Policy, log *slog.Logger) func(
 				refuse(w, r, p, rule)
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(api.WithPrincipal(ctx, p)))
+			ctx = api.WithPrincipal(ctx, p)
+			if az, ok := auth.(Authorizer); ok {
+				ctx = kernel.WithAuthorizer(ctx, az)
+				ok, err := allowedAt(ctx, az, rule)
+				if err != nil {
+					unavailable(w, log, err)
+					return
+				}
+				if !ok {
+					refuse(w, r, p, rule)
+					return
+				}
+			}
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }
@@ -149,6 +180,32 @@ func allowed(p api.Principal, rule Rule) bool {
 	default:
 		return p.Has(rule.Capability)
 	}
+}
+
+// allowedAt checks the rule's target, when it has one, with the Cedar
+// decision.
+func allowedAt(ctx context.Context, az Authorizer, rule Rule) (bool, error) {
+	if rule.Need != Holds || rule.Place == nil && rule.Plan == "" {
+		return true, nil
+	}
+	at := rule.Place
+	if at == nil {
+		p, err := az.PlanPlace(ctx, rule.Plan)
+		if err != nil {
+			return false, fmt.Errorf("plan place: %w", err)
+		}
+		at = &p
+	}
+	d, err := az.Authorize(ctx, rule.Capability, *at)
+	if err != nil {
+		// A policy that fails to evaluate refuses, as Cedar's own errors
+		// do, rather than answering 503 and inviting a retry.
+		if errors.Is(err, authz.ErrEvaluation) {
+			return false, nil
+		}
+		return false, fmt.Errorf("authorize: %w", err)
+	}
+	return d.Allowed, nil
 }
 
 func refuse(w http.ResponseWriter, r *http.Request, p api.Principal, rule Rule) {

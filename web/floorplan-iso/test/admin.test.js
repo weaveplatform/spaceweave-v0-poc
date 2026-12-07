@@ -226,8 +226,8 @@ const ADMIN = { capabilities: ['plans.view', 'places.manage', 'identity.manage',
 test('sections follow the capabilities', () => {
   assert.equal(can(ADMIN, 'identity.manage'), true);
   assert.equal(can(null, 'identity.manage'), false);
-  assert.deepEqual(sectionsFor(ADMIN), ['overview', 'places', 'plans', 'organisation', 'users', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit', 'tokens']);
-  assert.deepEqual(sectionsFor({ capabilities: ['identity.manage'] }), ['users', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit']);
+  assert.deepEqual(sectionsFor(ADMIN), ['overview', 'places', 'plans', 'organisation', 'users', 'roles', 'access', 'api-tokens', 'sso', 'sign-in', 'audit', 'tokens']);
+  assert.deepEqual(sectionsFor({ capabilities: ['identity.manage'] }), ['users', 'roles', 'access', 'api-tokens', 'sso', 'sign-in', 'audit']);
   assert.equal(homeFor(ADMIN), 'overview');
   assert.equal(homeFor({ capabilities: ['identity.manage'] }), 'users');
   assert.equal(homeFor({ capabilities: ['plans.view', 'tokens.own'] }), 'tokens');
@@ -417,4 +417,27 @@ test('each identity provider has its own form', () => {
   assert.deepEqual(okta.scopes, ['openid', 'profile', 'email', 'groups']);
   assert.equal('googleGroups' in okta, false);
   assert.equal(providerInput({ ...base, vendor: 'ping', issuer: 'https://x.io' }).vendor, 'oidc');
+});
+
+test('role assignments: scopes, states and checks', async () => {
+  const { scopeKey, placeOf, scopeOptions, scopeLabel, assignmentState, checkAssignment, sectionsFor } = await import('../js/admin/model.js');
+  assert.equal(scopeKey({ kind: 'organisation', id: 'default' }), 'org');
+  assert.equal(scopeKey({ kind: 'floor', id: 'l3' }), 'floor:l3');
+  assert.deepEqual(placeOf('org'), { kind: 'organisation', id: 'default' });
+  assert.deepEqual(placeOf('site:a:b'), { kind: 'site', id: 'a:b' });
+  const opts = scopeOptions({ sites: [{ id: 's', name: 'London', buildings: [{ id: 'b', name: 'B1', floors: [{ id: 'f', name: 'L3' }] }] }] });
+  assert.deepEqual(opts.map((o) => o.key), ['org', 'site:s', 'building:b', 'floor:f']);
+  assert.equal(scopeLabel({ kind: 'floor', id: 'f' }, opts), 'London › B1 › L3');
+  assert.match(scopeLabel({ kind: 'floor', id: 'gone' }, opts), /no longer exists/);
+  const now = Date.parse('2026-06-01T00:00:00Z');
+  assert.equal(assignmentState({}, now).label, 'In force');
+  assert.equal(assignmentState({ validFrom: '2026-07-01T00:00:00Z' }, now).label, 'Starts later');
+  assert.equal(assignmentState({ validUntil: '2026-05-01T00:00:00Z' }, now).label, 'Ended');
+  assert.equal(assignmentState({ validUntil: '2026-07-01T00:00:00Z' }, now).label, 'Until a date');
+  assert.deepEqual(checkAssignment({ principalType: 'user', principalId: 'u', roleId: 'viewer' }), []);
+  assert.equal(checkAssignment({ principalType: 'x', principalId: '', roleId: '' }).length, 3);
+  assert.match(checkAssignment({ principalType: 'group', principalId: ' ', roleId: 'r' })[0], /group/);
+  assert.match(checkAssignment({ principalType: 'user', principalId: 'u', roleId: 'r', validFrom: '2030-01-02', validUntil: '2030-01-01' })[0], /after the start/);
+  assert.match(checkAssignment({ principalType: 'user', principalId: 'u', roleId: 'r', validUntil: '2001-01-01' })[0], /future/);
+  assert.ok(sectionsFor({ capabilities: ['identity.manage'] }).includes('access'));
 });

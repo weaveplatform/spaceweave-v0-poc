@@ -3,6 +3,8 @@ package api
 import (
 	"errors"
 	"testing"
+
+	"github.com/weaveplatform/spaceweave/internal/kernel"
 )
 
 func TestUnitTreeNestsAndSorts(t *testing.T) {
@@ -52,5 +54,36 @@ func TestUnitErrors(t *testing.T) {
 	err = &InvalidError{Kind: ErrInvalid, Problems: []string{"a", "b"}}
 	if !errors.Is(err, ErrInvalid) || err.Error() != "workplace: invalid: a; b" {
 		t.Fatal(err)
+	}
+}
+
+func TestUnitKernelAndWithin(t *testing.T) {
+	p := Places{
+		Sites:     []Site{{ID: "lon"}, {ID: "man"}},
+		Buildings: []Building{{ID: "b1", SiteID: "lon"}, {ID: "m1", SiteID: "man"}},
+		Floors: []Floor{
+			{ID: "l3", BuildingID: "b1", Plans: []PlanRef{{ID: "p1"}}},
+			{ID: "g", BuildingID: "b1"},
+			{ID: "mg", BuildingID: "m1"},
+		},
+	}
+	tree := p.Kernel()
+	l3 := kernel.Place{Kind: kernel.PlaceFloor, ID: "l3"}
+	if c := tree.Chain(l3); len(c) != 4 || c[3] != kernel.Organisation || tree.PlanPlace("p1") != l3 {
+		t.Fatalf("chain %v, p1 on %v", c, tree.PlanPlace("p1"))
+	}
+	if got := p.Within(kernel.Scope{All: true}); len(got.Floors) != 3 {
+		t.Fatalf("everywhere: %+v", got)
+	}
+	got := p.Within(kernel.Scope{Places: []kernel.Place{l3}})
+	if len(got.Sites) != 1 || got.Sites[0].ID != "lon" || len(got.Buildings) != 1 || len(got.Floors) != 1 || got.Floors[0].ID != "l3" {
+		t.Fatalf("one floor: %+v", got)
+	}
+	got = p.Within(kernel.Scope{Places: []kernel.Place{{Kind: kernel.PlaceSite, ID: "man"}}})
+	if len(got.Sites) != 1 || got.Sites[0].ID != "man" || len(got.Floors) != 1 || got.Floors[0].ID != "mg" {
+		t.Fatalf("one site: %+v", got)
+	}
+	if got := p.Within(kernel.Scope{}); len(got.Sites)+len(got.Buildings)+len(got.Floors) != 0 {
+		t.Fatalf("nowhere: %+v", got)
 	}
 }

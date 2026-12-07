@@ -469,6 +469,8 @@ type Service interface {
 	MyTokens(ctx context.Context) ([]Token, error)
 	CreateMyToken(ctx context.Context, in TokenInput) (Issued, error)
 	RevokeMyToken(ctx context.Context, id string) error
+
+	Permissions
 }
 
 // Admin is what an administrator does. Every call checks the context's
@@ -506,6 +508,8 @@ type Admin interface {
 	CheckProvider(ctx context.Context, id string) (ProviderCheck, error)
 
 	Audit(ctx context.Context, limit int) ([]AuditEntry, error)
+
+	Access
 }
 
 // Errors.

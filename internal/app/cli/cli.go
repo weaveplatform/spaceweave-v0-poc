@@ -331,6 +331,7 @@ func serveCmd(app App, f *flags) *cobra.Command {
 			if err != nil {
 				return err //nolint:wrapcheck // says what identity lacks
 			}
+			people.UsePlaces(application.PlaceTree(places))
 			preset, _ := app.Getenv("SPACEWEAVE_SETUP_CODE")
 			setupFile, err := application.PrepareSetup(cmd.Context(), people, d.c, preset, d.log)
 			if err != nil {

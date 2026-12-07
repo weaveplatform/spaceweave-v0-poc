@@ -289,7 +289,7 @@ export function initials(name = '') {
 export function sectionsFor(me) {
   const out = [];
   if (can(me, 'places.manage')) out.push('overview', 'places', 'plans', 'organisation');
-  if (can(me, 'identity.manage')) out.push('users', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit');
+  if (can(me, 'identity.manage')) out.push('users', 'roles', 'access', 'api-tokens', 'sso', 'sign-in', 'audit');
   if (can(me, 'tokens.own')) out.push('tokens');
   return out;
 }
@@ -574,3 +574,58 @@ export function providerState(p) {
   if (!p.enabled) return { label: 'Off', tone: 'hollow' };
   return { label: 'On', tone: 'ok' };
 }
+
+// ---- role assignments
+
+/** The scope a place is stored as: "org", or "<kind>:<id>". */
+export const scopeKey = (place) => (!place || place.kind === 'organisation' ? 'org' : `${place.kind}:${place.id}`);
+
+/** The place a scope key names. */
+export function placeOf(key) {
+  if (!key || key === 'org') return { kind: 'organisation', id: 'default' };
+  const i = key.indexOf(':');
+  return { kind: key.slice(0, i), id: key.slice(i + 1) };
+}
+
+/**
+ * Every place a role can be held at, top down, each with its path, for a
+ * picker and for naming a scope in a list. Places the tree no longer has
+ * are named by scopeLabel.
+ */
+export function scopeOptions(places) {
+  const out = [{ key: 'org', label: 'Organisation (everywhere)', depth: 0 }];
+  for (const s of places?.sites ?? []) {
+    out.push({ key: `site:${s.id}`, label: s.name, depth: 1 });
+    for (const b of s.buildings ?? []) {
+      out.push({ key: `building:${b.id}`, label: `${s.name} › ${b.name}`, depth: 2 });
+      for (const f of b.floors ?? []) out.push({ key: `floor:${f.id}`, label: `${s.name} › ${b.name} › ${f.name}`, depth: 3 });
+    }
+  }
+  return out;
+}
+
+export function scopeLabel(place, options) {
+  const key = scopeKey(place);
+  return options.find((o) => o.key === key)?.label ?? `${place.kind} ${place.id} (no longer exists)`;
+}
+
+/** Whether an assignment is in force now, coming, or over. */
+export function assignmentState(a, now = Date.now()) {
+  if (a.validFrom && Date.parse(a.validFrom) > now) return { label: 'Starts later', tone: 'info' };
+  if (a.validUntil && Date.parse(a.validUntil) <= now) return { label: 'Ended', tone: 'bad' };
+  if (a.validUntil) return { label: 'Until a date', tone: 'warn' };
+  return { label: 'In force', tone: 'ok' };
+}
+
+export function checkAssignment({ principalType, principalId, roleId, validFrom, validUntil }) {
+  const p = [];
+  if (!['user', 'group', 'application'].includes(principalType)) p.push('choose who gets the role');
+  if (!(principalId ?? '').trim()) p.push(principalType === 'group' ? 'enter or choose a group' : 'choose who gets the role');
+  if (!roleId) p.push('choose a role');
+  if (validFrom && validUntil && Date.parse(validUntil) <= Date.parse(validFrom)) p.push('the end must be after the start');
+  if (validUntil && Date.parse(validUntil) <= Date.now()) p.push('the end must be in the future');
+  return p;
+}
+
+/** Org-only capabilities can't be held at a site, building or floor. */
+export const ORG_ONLY = ['identity.manage', 'branding.manage', 'system.view', 'tokens.own'];

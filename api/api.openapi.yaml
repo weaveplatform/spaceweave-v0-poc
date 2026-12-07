@@ -1389,6 +1389,85 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Temporarily unavailable
+  "/floorplans/{id}/permissions":
+    get:
+      operationId: getFloorplanPermissions
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      description: "What the signed-in person or application may do with this floor plan: the capabilities they hold at its floor or above it, or across the organisation while it is on no floor."
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PlanPermissions"
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
   /floorplans/{id}/processing:
     get:
       description: Current processing attempt of this floorplan. Retracing advances attempt and changes this view; this is not a permanent operation-history reference. Draft/approved means tracing finished; failed means processing failed.
@@ -2049,6 +2128,77 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Me"
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+  /me/permissions:
+    get:
+      operationId: getMyPermissions
+      description: "Where the signed-in person or application holds each capability now: everywhere, or at the listed places and everything beneath them."
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PermissionList"
           description: Success
         "400":
           content:
@@ -2838,6 +2988,26 @@ components:
           maxLength: 256
           description: "At least 12 characters; not the email address."
       description: "Uses an invitation or password-reset code; name, when given, replaces the one the administrator entered."
+    AccessPlace:
+      type: object
+      additionalProperties: false
+      description: A node of the place tree. A role held at a place holds at every place beneath it.
+      required:
+        - kind
+        - id
+      properties:
+        kind:
+          type: string
+          enum:
+            - organisation
+            - site
+            - building
+            - floor
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: The organisation's id is "default".
     BrandInput:
       description: "Everything about a brand but its logos, which are uploaded on their own."
       properties:
@@ -3482,6 +3652,41 @@ components:
           type: integer
           minimum: 1
           description: "Goes up by one with every change; pass it as basedOn to change or delete the record."
+    Permission:
+      type: object
+      additionalProperties: false
+      required:
+        - capability
+        - everywhere
+        - places
+      properties:
+        capability:
+          type: string
+          enum:
+            - plans.view
+            - plans.edit
+            - plans.review
+            - places.manage
+            - branding.manage
+            - identity.manage
+            - system.view
+            - tokens.own
+        everywhere:
+          type: boolean
+        places:
+          type: array
+          items:
+            "$ref": "#/components/schemas/AccessPlace"
+    PermissionList:
+      type: object
+      additionalProperties: false
+      required:
+        - permissions
+      properties:
+        permissions:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Permission"
     PersonalTokenRequest:
       type: object
       additionalProperties: false
@@ -3511,6 +3716,20 @@ components:
           type: array
           items:
             "$ref": "#/components/schemas/Site"
+    PlanPermissions:
+      type: object
+      additionalProperties: false
+      required:
+        - capabilities
+      properties:
+        capabilities:
+          type: array
+          items:
+            type: string
+            enum:
+              - plans.view
+              - plans.edit
+              - plans.review
     Problem:
       properties:
         detail:

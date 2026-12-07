@@ -63,6 +63,13 @@ export function createAdminClient(fetchImpl = globalThis.fetch, { onSignedOut } 
     updateAccessSettings: (basedOn, input) => call('access-settings', { method: 'PUT', basedOn, body: input }),
     audit: (limit = 100) => call('audit', { query: { limit } }),
 
+    // Role assignments: who holds which role, where and when.
+    assignments: (query = {}) => call('role-assignments', { query }),
+    createAssignment: (input) => call('role-assignments', { method: 'POST', body: input }),
+    deleteAssignment: (id) => call(`role-assignments/${seg(id)}`, { method: 'DELETE' }),
+    groups: () => call('groups'),
+    checkAccess: (input) => call('access-check', { method: 'POST', body: input }),
+
     // Single sign-on providers.
     providers: () => call('identity-providers'),
     createProvider: (input) => call('identity-providers', { method: 'POST', body: input }),

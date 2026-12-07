@@ -109,9 +109,11 @@ func TestAccPostgres(t *testing.T) {
 	suite(t, func(t *testing.T) *kit {
 		// Each case gets clean tables: the database is shared by the run.
 		k := newKit(t, url)
-		for _, table := range []string{"identity_audit", "identity_codes", "identity_tokens", "identity_sessions",
+		for _, table := range []string{
+			"identity_group_members", "identity_audit", "identity_codes", "identity_tokens", "identity_sessions",
 			"identity_role_assignments", "identity_roles", "identity_settings", "identity_sso_attempts",
-			"identity_links", "identity_providers", "identity_users"} {
+			"identity_links", "identity_providers", "identity_users",
+		} {
 			if _, err := sqldbOpen(t, url).Exec(t.Context(), "DELETE FROM "+table); err != nil {
 				t.Fatal(err)
 			}
@@ -149,6 +151,8 @@ func suite(t *testing.T, open func(*testing.T) *kit) {
 		"password off":     testPasswordSignInOff,
 		"recovery":         testRecovery,
 		"audit and expiry": testAuditAndExpiry,
+		"assignments":      testAssignments,
+		"assignment rules": testAssignmentRules,
 	} {
 		t.Run(name, func(t *testing.T) { test(t, open(t)) })
 	}

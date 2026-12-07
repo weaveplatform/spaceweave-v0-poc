@@ -47,6 +47,7 @@ export function createApi(fetchImpl = globalThis.fetch, { onSignedOut } = {}) {
     signOut: () => call('session', { method: 'DELETE' }),
     acceptInvitation: (input) => call('invitations/accept', json(input)),
     me: () => call('me'),
+    myPermissions: () => call('me/permissions'),
     myTokens: () => call('me/tokens'),
     createMyToken: (input) => call('me/tokens', json(input)),
     revokeMyToken: (id) => call(`me/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
@@ -57,6 +58,7 @@ export function createApi(fetchImpl = globalThis.fetch, { onSignedOut } = {}) {
       return call(`floorplans?${query}`);
     },
     get: id => call(floorplanPath(id)),
+    permissions: id => call(`${floorplanPath(id)}/permissions`),
     processing: id => call(`${floorplanPath(id)}/processing`),
     artifact: (id, artifact) => call(`${floorplanPath(id)}/artifacts/${encodeURIComponent(artifact)}`),
     upload(file, name = file.name) {

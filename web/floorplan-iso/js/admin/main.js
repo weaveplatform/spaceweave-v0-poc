@@ -25,6 +25,7 @@ import {
   tokenState, USER_TONES, roleNames, MAX_EMAIL, MAX_ROLE_NAME, MAX_DESCRIPTION, MAX_TOKEN_NAME, MAX_TOKEN_DAYS,
   checkProvider, providerInput, providerState, CALLBACK_PATH, VENDORS, entraTenant, oktaParts, vendorScopes,
   MAX_PROVIDER_NAME, MAX_ISSUER, MAX_CLIENT_ID, MAX_CLIENT_SECRET, MAX_GROUP, MAX_DIRECTORY_KEY,
+  scopeOptions, scopeLabel, placeOf, assignmentState, checkAssignment, ORG_ONLY,
 } from './model.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -38,7 +39,10 @@ const KIND_ICON = { site: 'site', building: 'building', floor: 'floor' };
 const state = {
   client: null,
   me: null,
-  access: { users: null, roles: null, tokens: null, settings: null, audit: null, mine: null, query: '', status: '' },
+  access: {
+    users: null, roles: null, tokens: null, settings: null, audit: null, mine: null, query: '', status: '',
+    assignments: null, groups: null, tree: null, check: null,
+  },
   places: null,
   index: new Map(),
   plans: [],
@@ -207,6 +211,18 @@ async function loadSection() {
   else if (id === 'api-tokens') await Promise.all([state.client.applicationTokens().then((t) => { a.tokens = t.tokens; }), roles()]);
   else if (id === 'sso') await Promise.all([state.client.providers().then((p) => { a.providers = p.providers; }), roles()]);
   else if (id === 'sign-in') a.settings = await state.client.accessSettings();
+  else if (id === 'access') {
+    // The place picker needs every place, whoever manages them.
+    const [as, people, gs, toks, tree] = await Promise.all([
+      state.client.assignments(), state.client.users({ count: 200 }), state.client.groups(),
+      state.client.applicationTokens(), state.places ? Promise.resolve(state.places) : state.client.places().catch(() => null), roles(),
+    ]);
+    a.assignments = as.assignments;
+    a.users = people;
+    a.groups = gs.groups;
+    a.tokens = toks.tokens;
+    a.tree = tree;
+  }
   else if (id === 'audit') {
     // The log names people by id; their names make it readable.
     const [log, people] = await Promise.all([state.client.audit(200), state.client.users({ count: 200 }).catch(() => null)]);
@@ -246,7 +262,7 @@ async function run(change, done) {
 // ---- routing
 
 const PLACE_PAGES = new Set(['overview', 'organisation', 'plans']);
-const ACCESS_PAGES = new Set(['users', 'roles', 'api-tokens', 'sso', 'sign-in', 'audit', 'tokens']);
+const ACCESS_PAGES = new Set(['users', 'roles', 'access', 'api-tokens', 'sso', 'sign-in', 'audit', 'tokens']);
 
 function readRoute() {
   const [id = '', tab = ''] = decodeURIComponent(location.hash.slice(1)).split('/');
@@ -285,7 +301,7 @@ window.addEventListener('hashchange', async () => {
 // ---- render
 
 const ACCESS_VIEWS = {
-  users: () => usersPage(), roles: () => rolesPage(), 'api-tokens': () => appTokensPage(),
+  users: () => usersPage(), roles: () => rolesPage(), access: () => accessPage(), 'api-tokens': () => appTokensPage(),
   sso: () => ssoPage(), 'sign-in': () => signInPage(), audit: () => auditPage(), tokens: () => myTokensPage(),
 };
 
@@ -357,6 +373,7 @@ function renderNav() {
     allowed.has('users') && h('p', { class: 'adm-nav-label', text: 'Access' }),
     allowed.has('users') && item('users', 'People', 'users'),
     allowed.has('roles') && item('roles', 'Roles', 'shield'),
+    allowed.has('access') && item('access', 'Role assignments', 'site'),
     allowed.has('api-tokens') && item('api-tokens', 'API tokens', 'key'),
     allowed.has('sso') && item('sso', 'Single sign-on', 'signIn'),
     allowed.has('sign-in') && item('sign-in', 'Sign-in settings', 'lock'),
@@ -1230,6 +1247,143 @@ function roleDialog(role) {
       return done ? [] : false;
     },
   });
+}
+
+// Role assignments: who holds which role, at which place, and when. Every
+// permission anyone has comes from one of these.
+
+function accessPage() {
+  const a = state.access;
+  const options = scopeOptions(a.tree);
+  const roles = a.roles?.roles ?? [];
+  const roleName = (id) => roles.find((r) => r.id === id)?.name ?? id;
+  const who = (x) => ({ user: 'users', group: 'users', application: 'key' }[x.principalType]);
+  const kind = { user: 'Person', group: 'Group', application: 'Application' };
+  const list = a.assignments ?? [];
+  const rows = list.map((x) => {
+    const st = assignmentState(x);
+    const span = [x.validFrom && `from ${when(x.validFrom)}`, x.validUntil && `until ${when(x.validUntil)}`].filter(Boolean).join(' ');
+    return h('tr', { id: `asg-${x.id}` },
+      h('td', {}, h('div', { class: 'adm-name' }, icon(who(x), { size: 16 }),
+        h('div', {}, h('strong', { text: x.principalName || x.principalId, style: 'font-weight:500' }), h('span', { class: 'sub', text: kind[x.principalType] })))),
+      h('td', { text: roleName(x.roleId) }),
+      h('td', {}, h('div', { class: 'adm-name' }, icon(x.scope.kind === 'organisation' ? 'organisation' : x.scope.kind, { size: 15 }), h('span', { text: scopeLabel(x.scope, options) }))),
+      h('td', {}, badge(st.label, st.tone), span ? h('span', { class: 'sub', text: span }) : null),
+      h('td', { text: x.origin === 'idp' ? 'Single sign-on' : 'Administrator' }),
+      h('td', { class: 'adm-muted', text: x.id }),
+      h('td', {}, h('div', { class: 'row-actions' }, btn('Remove', {
+        small: true, kind: 'ghost-danger', icon: 'trash',
+        onclick: () => confirmDialog(`${roleName(x.roleId)} for ${x.principalName || x.principalId}`, 'assignment',
+          () => run(() => state.client.deleteAssignment(x.id), 'The assignment is removed.'), null,
+          'They lose what this role allowed at this place straight away.', 'Remove'),
+      }))));
+  });
+  return {
+    title: 'Role assignments',
+    actions: [btn('Give a role', { kind: 'primary', icon: 'plus', onclick: assignDialog })],
+    body: [
+      h('p', { class: 'adm-muted adm-lead', text: 'Everything anyone may do comes from an assignment here: a role, given to a person, a group or an application, at a place. A role given at a site holds in every building and floor beneath it; given to the organisation, it holds everywhere. An assignment can start and end on set dates.' }),
+      card({ title: plural(list.length, 'assignment') }, list.length
+        ? table(['Who', 'Role', 'Where', 'When', 'Given by', 'Id', ''], rows)
+        : empty({ icon: 'shield', title: 'No assignments yet', text: 'Give someone a role at a place.', bare: true })),
+      checkCard(options),
+    ],
+  };
+}
+
+function principalField(type) {
+  const a = state.access;
+  if (type === 'group') {
+    const id = 'group-choices';
+    return h('span', {}, input('principalId', '', { list: id, placeholder: 'facilities-london@example.com', maxlength: 256 }),
+      h('datalist', { id }, (a.groups ?? []).map((g) => h('option', { value: g }))));
+  }
+  const choices = type === 'application'
+    ? (a.tokens ?? []).map((t) => [t.id, t.name])
+    : (a.users?.users ?? []).filter((u) => u.id !== state.me.id).map((u) => [u.id, `${u.name} · ${u.email}`]);
+  return h('select', { name: 'principalId', class: 'adm-select' }, h('option', { value: '', text: 'Choose…' }),
+    choices.map(([v, t]) => h('option', { value: v, text: t })));
+}
+
+function assignDialog() {
+  const a = state.access;
+  const options = scopeOptions(a.tree);
+  const roles = a.roles?.roles ?? [];
+  const slot = h('div', {}, principalField('user'));
+  const type = h('select', {
+    name: 'principalType', class: 'adm-select',
+    onchange: (e) => slot.replaceChildren(principalField(e.target.value)),
+  }, [['user', 'A person'], ['group', 'A group from single sign-on'], ['application', 'An application token']].map(([v, t]) => h('option', { value: v, text: t })));
+  const scope = h('select', { name: 'scope', class: 'adm-select' },
+    options.map((o) => h('option', { value: o.key, text: `${' '.repeat(Math.max(0, o.depth - 1))}${o.label}` })));
+  const note = h('small', { class: 'hint' });
+  const role = h('select', {
+    name: 'roleId', class: 'adm-select',
+    onchange: (e) => {
+      const r = roles.find((x) => x.id === e.target.value);
+      const only = r ? r.capabilities.filter((c) => ORG_ONLY.includes(c)) : [];
+      const onlyOrg = r && only.length === r.capabilities.length;
+      note.textContent = onlyOrg ? `${r.name} only has capabilities held across the organisation, so it can only be given to the organisation.`
+        : only.length ? `Below the organisation, ${r.name} doesn't give ${only.join(', ')}: those only hold across the organisation.` : '';
+      if (onlyOrg) scope.value = 'org';
+    },
+  }, h('option', { value: '', text: 'Choose…' }), roles.map((r) => h('option', { value: r.id, text: r.name })));
+  dialog({
+    title: 'Give a role', submit: 'Give role',
+    body: [field('Who', type), field(' ', slot), field('Role', role), note,
+      field('Where', scope, { hint: 'It holds here and everywhere beneath.' }),
+      h('div', { class: 'adm-form-row' },
+        field('From', input('validFrom', '', { type: 'datetime-local' }), { optional: true }),
+        field('Until', input('validUntil', '', { type: 'datetime-local' }), { optional: true }))],
+    onSubmit: async (v) => {
+      const found = checkAssignment(v);
+      if (found.length) return found;
+      const iso = (x) => (x ? new Date(x).toISOString() : undefined);
+      const body = {
+        principalType: v.principalType, principalId: v.principalId.trim(), roleId: v.roleId, scope: placeOf(v.scope),
+        ...(v.validFrom ? { validFrom: iso(v.validFrom) } : {}), ...(v.validUntil ? { validUntil: iso(v.validUntil) } : {}),
+      };
+      return (await run(() => state.client.createAssignment(body), 'The role is given.')) ? [] : false;
+    },
+  });
+}
+
+function checkCard(options) {
+  const a = state.access;
+  const result = h('div', { class: 'adm-check-result', 'aria-live': 'polite' });
+  const show = (d) => {
+    if (!d) return result.replaceChildren();
+    const byID = new Map((a.assignments ?? []).map((x) => [x.id, x]));
+    const roles = a.roles?.roles ?? [];
+    result.replaceChildren(
+      h('p', {}, badge(d.allowed ? 'Allowed' : 'Refused', d.allowed ? 'ok' : 'bad')),
+      d.allowed
+        ? h('ul', { class: 'adm-caps' }, d.reasons.map((id) => {
+          const x = byID.get(id);
+          const what = x ? `${roles.find((r) => r.id === x.roleId)?.name ?? x.roleId} at ${scopeLabel(x.scope, options)}${x.principalType === 'group' ? ` through ${x.principalId}` : ''}` : id;
+          return h('li', {}, icon('check', { size: 14 }), h('a', { href: `#access`, onclick: () => document.getElementById(`asg-${id}`)?.scrollIntoView({ block: 'center' }), text: what }), h('small', { text: id }));
+        }))
+        : h('p', { class: 'adm-muted', text: 'No assignment covers it: nothing they hold gives that capability at this place or anywhere above it.' }));
+  };
+  show(a.check);
+  const form = h('form', { class: 'adm-form', novalidate: true },
+    h('div', { class: 'adm-form-row' },
+      field('Person', h('select', { name: 'userId', class: 'adm-select' }, (a.users?.users ?? []).map((u) => h('option', { value: u.id, text: u.name })))),
+      field('May they', h('select', { name: 'capability', class: 'adm-select' }, (a.roles?.capabilities ?? []).map((c) => h('option', { value: c.id, text: c.id, title: c.description })))),
+      field('At', h('select', { name: 'place', class: 'adm-select' }, options.map((o) => h('option', { value: o.key, text: o.label }))))),
+    h('div', {}, btn('Check', { kind: 'primary', type: 'submit', icon: 'search' })), result);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(form));
+    try {
+      a.check = await state.client.checkAccess({ userId: v.userId, capability: v.capability, place: placeOf(v.place) });
+      show(a.check);
+    } catch (err) {
+      toast(explain(err).message, true);
+    }
+  });
+  return card({ title: 'Check access', icon: 'search' },
+    h('p', { class: 'adm-muted', style: 'margin:0', text: 'Ask whether someone may do something at a place, decided exactly as their next request would be, and which assignments allow it.' }), form);
 }
 
 // Tokens: an application's (API tokens) and the signed-in person's own.

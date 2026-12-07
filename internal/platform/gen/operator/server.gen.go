@@ -23,6 +23,42 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for AccessCheckCapability.
+const (
+	AccessCheckCapabilityBrandingManage AccessCheckCapability = "branding.manage"
+	AccessCheckCapabilityIdentityManage AccessCheckCapability = "identity.manage"
+	AccessCheckCapabilityPlacesManage   AccessCheckCapability = "places.manage"
+	AccessCheckCapabilityPlansEdit      AccessCheckCapability = "plans.edit"
+	AccessCheckCapabilityPlansReview    AccessCheckCapability = "plans.review"
+	AccessCheckCapabilityPlansView      AccessCheckCapability = "plans.view"
+	AccessCheckCapabilitySystemView     AccessCheckCapability = "system.view"
+	AccessCheckCapabilityTokensOwn      AccessCheckCapability = "tokens.own"
+)
+
+// Valid indicates whether the value is a known member of the AccessCheckCapability enum.
+func (e AccessCheckCapability) Valid() bool {
+	switch e {
+	case AccessCheckCapabilityBrandingManage:
+		return true
+	case AccessCheckCapabilityIdentityManage:
+		return true
+	case AccessCheckCapabilityPlacesManage:
+		return true
+	case AccessCheckCapabilityPlansEdit:
+		return true
+	case AccessCheckCapabilityPlansReview:
+		return true
+	case AccessCheckCapabilityPlansView:
+		return true
+	case AccessCheckCapabilitySystemView:
+		return true
+	case AccessCheckCapabilityTokensOwn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApplicationTokenRequestCapabilities.
 const (
 	ApplicationTokenRequestCapabilitiesBrandingManage ApplicationTokenRequestCapabilities = "branding.manage"
@@ -134,6 +170,30 @@ func (e CapabilityInfoId) Valid() bool {
 	}
 }
 
+// Defines values for PlaceKind.
+const (
+	PlaceKindBuilding     PlaceKind = "building"
+	PlaceKindFloor        PlaceKind = "floor"
+	PlaceKindOrganisation PlaceKind = "organisation"
+	PlaceKindSite         PlaceKind = "site"
+)
+
+// Valid indicates whether the value is a known member of the PlaceKind enum.
+func (e PlaceKind) Valid() bool {
+	switch e {
+	case PlaceKindBuilding:
+		return true
+	case PlaceKindFloor:
+		return true
+	case PlaceKindOrganisation:
+		return true
+	case PlaceKindSite:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProviderKind.
 const (
 	ProviderKindOidc ProviderKind = "oidc"
@@ -227,6 +287,66 @@ func (e RoleCapabilities) Valid() bool {
 	case RoleCapabilitiesSystemView:
 		return true
 	case RoleCapabilitiesTokensOwn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RoleAssignmentOrigin.
+const (
+	Direct RoleAssignmentOrigin = "direct"
+	Idp    RoleAssignmentOrigin = "idp"
+)
+
+// Valid indicates whether the value is a known member of the RoleAssignmentOrigin enum.
+func (e RoleAssignmentOrigin) Valid() bool {
+	switch e {
+	case Direct:
+		return true
+	case Idp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RoleAssignmentPrincipalType.
+const (
+	RoleAssignmentPrincipalTypeApplication RoleAssignmentPrincipalType = "application"
+	RoleAssignmentPrincipalTypeGroup       RoleAssignmentPrincipalType = "group"
+	RoleAssignmentPrincipalTypeUser        RoleAssignmentPrincipalType = "user"
+)
+
+// Valid indicates whether the value is a known member of the RoleAssignmentPrincipalType enum.
+func (e RoleAssignmentPrincipalType) Valid() bool {
+	switch e {
+	case RoleAssignmentPrincipalTypeApplication:
+		return true
+	case RoleAssignmentPrincipalTypeGroup:
+		return true
+	case RoleAssignmentPrincipalTypeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RoleAssignmentInputPrincipalType.
+const (
+	RoleAssignmentInputPrincipalTypeApplication RoleAssignmentInputPrincipalType = "application"
+	RoleAssignmentInputPrincipalTypeGroup       RoleAssignmentInputPrincipalType = "group"
+	RoleAssignmentInputPrincipalTypeUser        RoleAssignmentInputPrincipalType = "user"
+)
+
+// Valid indicates whether the value is a known member of the RoleAssignmentInputPrincipalType enum.
+func (e RoleAssignmentInputPrincipalType) Valid() bool {
+	switch e {
+	case RoleAssignmentInputPrincipalTypeApplication:
+		return true
+	case RoleAssignmentInputPrincipalTypeGroup:
+		return true
+	case RoleAssignmentInputPrincipalTypeUser:
 		return true
 	default:
 		return false
@@ -331,16 +451,16 @@ func (e TokenCapabilities) Valid() bool {
 
 // Defines values for TokenKind.
 const (
-	Application TokenKind = "application"
-	Personal    TokenKind = "personal"
+	TokenKindApplication TokenKind = "application"
+	TokenKindPersonal    TokenKind = "personal"
 )
 
 // Valid indicates whether the value is a known member of the TokenKind enum.
 func (e TokenKind) Valid() bool {
 	switch e {
-	case Application:
+	case TokenKindApplication:
 		return true
-	case Personal:
+	case TokenKindPersonal:
 		return true
 	default:
 		return false
@@ -447,6 +567,28 @@ func (e ListUsersParamsStatus) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// AccessCheck defines model for AccessCheck.
+type AccessCheck struct {
+	// At When to decide for; now when left out.
+	At         *time.Time            `json:"at,omitempty"`
+	Capability AccessCheckCapability `json:"capability"`
+
+	// Place A node of the place tree. A role held at a place holds at every place beneath it.
+	Place  Place  `json:"place"`
+	UserId string `json:"userId"`
+}
+
+// AccessCheckCapability defines model for AccessCheck.Capability.
+type AccessCheckCapability string
+
+// AccessDecision defines model for AccessDecision.
+type AccessDecision struct {
+	Allowed bool `json:"allowed"`
+
+	// Reasons The ids of the role assignments that allowed it.
+	Reasons []string `json:"reasons"`
 }
 
 // AccessSettings defines model for AccessSettings.
@@ -656,6 +798,11 @@ type FloorPlanRef struct {
 	Id         string    `json:"id"`
 }
 
+// GroupList defines model for GroupList.
+type GroupList struct {
+	Groups []string `json:"groups"`
+}
+
 // GroupRole defines model for GroupRole.
 type GroupRole struct {
 	// Group As the groups claim carries it: for Microsoft Entra ID, the group's object id.
@@ -705,6 +852,16 @@ type OrganisationInput struct {
 	Name   string  `json:"name"`
 	Region *string `json:"region,omitempty"`
 }
+
+// Place A node of the place tree. A role held at a place holds at every place beneath it.
+type Place struct {
+	// Id The organisation's id is "default".
+	Id   string    `json:"id"`
+	Kind PlaceKind `json:"kind"`
+}
+
+// PlaceKind defines model for Place.Kind.
+type PlaceKind string
 
 // Places The organisation and its sites, each with its buildings and their floors.
 type Places struct {
@@ -862,6 +1019,49 @@ type Role struct {
 
 // RoleCapabilities defines model for Role.Capabilities.
 type RoleCapabilities string
+
+// RoleAssignment defines model for RoleAssignment.
+type RoleAssignment struct {
+	CreatedAt     time.Time                   `json:"createdAt"`
+	CreatedBy     *string                     `json:"createdBy,omitempty"`
+	Id            string                      `json:"id"`
+	Origin        RoleAssignmentOrigin        `json:"origin"`
+	PrincipalId   string                      `json:"principalId"`
+	PrincipalName *string                     `json:"principalName,omitempty"`
+	PrincipalType RoleAssignmentPrincipalType `json:"principalType"`
+	RoleId        string                      `json:"roleId"`
+
+	// Scope A node of the place tree. A role held at a place holds at every place beneath it.
+	Scope      Place      `json:"scope"`
+	ValidFrom  *time.Time `json:"validFrom,omitempty"`
+	ValidUntil *time.Time `json:"validUntil,omitempty"`
+}
+
+// RoleAssignmentOrigin defines model for RoleAssignment.Origin.
+type RoleAssignmentOrigin string
+
+// RoleAssignmentPrincipalType defines model for RoleAssignment.PrincipalType.
+type RoleAssignmentPrincipalType string
+
+// RoleAssignmentInput defines model for RoleAssignmentInput.
+type RoleAssignmentInput struct {
+	PrincipalId   string                           `json:"principalId"`
+	PrincipalType RoleAssignmentInputPrincipalType `json:"principalType"`
+	RoleId        string                           `json:"roleId"`
+
+	// Scope A node of the place tree. A role held at a place holds at every place beneath it.
+	Scope      Place      `json:"scope"`
+	ValidFrom  *time.Time `json:"validFrom,omitempty"`
+	ValidUntil *time.Time `json:"validUntil,omitempty"`
+}
+
+// RoleAssignmentInputPrincipalType defines model for RoleAssignmentInput.PrincipalType.
+type RoleAssignmentInputPrincipalType string
+
+// RoleAssignmentList defines model for RoleAssignmentList.
+type RoleAssignmentList struct {
+	Assignments []RoleAssignment `json:"assignments"`
+}
 
 // RoleInput defines model for RoleInput.
 type RoleInput struct {
@@ -1095,6 +1295,13 @@ type UpdateOrganisationParams struct {
 	BasedOn int `form:"basedOn" json:"basedOn"`
 }
 
+// ListRoleAssignmentsParams defines parameters for ListRoleAssignments.
+type ListRoleAssignmentsParams struct {
+	PrincipalType *string `form:"principalType,omitempty" json:"principalType,omitempty"`
+	PrincipalId   *string `form:"principalId,omitempty" json:"principalId,omitempty"`
+	RoleId        *string `form:"roleId,omitempty" json:"roleId,omitempty"`
+}
+
 // DeleteRoleParams defines parameters for DeleteRole.
 type DeleteRoleParams struct {
 	// BasedOn The version the change was made against; 409 if it has changed since.
@@ -1137,6 +1344,9 @@ type UpdateUserParams struct {
 	BasedOn int `form:"basedOn" json:"basedOn"`
 }
 
+// CheckAccessJSONRequestBody defines body for CheckAccess for application/json ContentType.
+type CheckAccessJSONRequestBody = AccessCheck
+
 // UpdateAccessSettingsJSONRequestBody defines body for UpdateAccessSettings for application/json ContentType.
 type UpdateAccessSettingsJSONRequestBody = AccessSettingsInput
 
@@ -1164,6 +1374,9 @@ type UpdateIdentityProviderJSONRequestBody = ProviderInput
 // UpdateOrganisationJSONRequestBody defines body for UpdateOrganisation for application/json ContentType.
 type UpdateOrganisationJSONRequestBody = OrganisationInput
 
+// CreateRoleAssignmentJSONRequestBody defines body for CreateRoleAssignment for application/json ContentType.
+type CreateRoleAssignmentJSONRequestBody = RoleAssignmentInput
+
 // CreateRoleJSONRequestBody defines body for CreateRole for application/json ContentType.
 type CreateRoleJSONRequestBody = RoleInput
 
@@ -1187,6 +1400,9 @@ type UpdateUserJSONRequestBody = UserUpdate
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+
+	// (POST /access-check)
+	CheckAccess(w http.ResponseWriter, r *http.Request)
 
 	// (GET /access-settings)
 	GetAccessSettings(w http.ResponseWriter, r *http.Request)
@@ -1242,6 +1458,9 @@ type ServerInterface interface {
 	// (PUT /floors/{floorId}/plans/{planId})
 	AssignFloorPlan(w http.ResponseWriter, r *http.Request, floorId string, planId string, params AssignFloorPlanParams)
 
+	// (GET /groups)
+	ListGroups(w http.ResponseWriter, r *http.Request)
+
 	// (GET /identity-providers)
 	ListIdentityProviders(w http.ResponseWriter, r *http.Request)
 
@@ -1265,6 +1484,15 @@ type ServerInterface interface {
 
 	// (GET /places)
 	GetOperatorPlaces(w http.ResponseWriter, r *http.Request)
+
+	// (GET /role-assignments)
+	ListRoleAssignments(w http.ResponseWriter, r *http.Request, params ListRoleAssignmentsParams)
+
+	// (POST /role-assignments)
+	CreateRoleAssignment(w http.ResponseWriter, r *http.Request)
+
+	// (DELETE /role-assignments/{assignmentId})
+	DeleteRoleAssignment(w http.ResponseWriter, r *http.Request, assignmentId string)
 
 	// (GET /roles)
 	ListRoles(w http.ResponseWriter, r *http.Request)
@@ -1312,6 +1540,11 @@ type ServerInterface interface {
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 
 type Unimplemented struct{}
+
+// (POST /access-check)
+func (_ Unimplemented) CheckAccess(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
 
 // (GET /access-settings)
 func (_ Unimplemented) GetAccessSettings(w http.ResponseWriter, r *http.Request) {
@@ -1403,6 +1636,11 @@ func (_ Unimplemented) AssignFloorPlan(w http.ResponseWriter, r *http.Request, f
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /groups)
+func (_ Unimplemented) ListGroups(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /identity-providers)
 func (_ Unimplemented) ListIdentityProviders(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -1440,6 +1678,21 @@ func (_ Unimplemented) UpdateOrganisation(w http.ResponseWriter, r *http.Request
 
 // (GET /places)
 func (_ Unimplemented) GetOperatorPlaces(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /role-assignments)
+func (_ Unimplemented) ListRoleAssignments(w http.ResponseWriter, r *http.Request, params ListRoleAssignmentsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /role-assignments)
+func (_ Unimplemented) CreateRoleAssignment(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /role-assignments/{assignmentId})
+func (_ Unimplemented) DeleteRoleAssignment(w http.ResponseWriter, r *http.Request, assignmentId string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1521,6 +1774,20 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// CheckAccess operation middleware
+func (siw *ServerInterfaceWrapper) CheckAccess(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckAccess(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetAccessSettings operation middleware
 func (siw *ServerInterfaceWrapper) GetAccessSettings(w http.ResponseWriter, r *http.Request) {
@@ -2091,6 +2358,20 @@ func (siw *ServerInterfaceWrapper) AssignFloorPlan(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListGroups operation middleware
+func (siw *ServerInterfaceWrapper) ListGroups(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListGroups(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListIdentityProviders operation middleware
 func (siw *ServerInterfaceWrapper) ListIdentityProviders(w http.ResponseWriter, r *http.Request) {
 
@@ -2293,6 +2574,105 @@ func (siw *ServerInterfaceWrapper) GetOperatorPlaces(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetOperatorPlaces(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRoleAssignments operation middleware
+func (siw *ServerInterfaceWrapper) ListRoleAssignments(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRoleAssignmentsParams
+
+	// ------------- Optional query parameter "principalType" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "principalType", r.URL.Query(), &params.PrincipalType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "principalType"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "principalType", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "principalId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "principalId", r.URL.Query(), &params.PrincipalId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "principalId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "principalId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "roleId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "roleId", r.URL.Query(), &params.RoleId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "roleId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "roleId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRoleAssignments(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateRoleAssignment operation middleware
+func (siw *ServerInterfaceWrapper) CreateRoleAssignment(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateRoleAssignment(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteRoleAssignment operation middleware
+func (siw *ServerInterfaceWrapper) DeleteRoleAssignment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "assignmentId" -------------
+	var assignmentId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "assignmentId", chi.URLParam(r, "assignmentId"), &assignmentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "assignmentId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteRoleAssignment(w, r, assignmentId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2846,6 +3226,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	}
 
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/access-check", wrapper.CheckAccess)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/access-settings", wrapper.GetAccessSettings)
 	})
 	r.Group(func(r chi.Router) {
@@ -2900,6 +3283,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/floors/{floorId}/plans/{planId}", wrapper.AssignFloorPlan)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/groups", wrapper.ListGroups)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/identity-providers", wrapper.ListIdentityProviders)
 	})
 	r.Group(func(r chi.Router) {
@@ -2922,6 +3308,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/places", wrapper.GetOperatorPlaces)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/role-assignments", wrapper.ListRoleAssignments)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/role-assignments", wrapper.CreateRoleAssignment)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/role-assignments/{assignmentId}", wrapper.DeleteRoleAssignment)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/roles", wrapper.ListRoles)
@@ -2967,6 +3362,168 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 
 	return r
+}
+
+type CheckAccessRequestObject struct {
+	Body *CheckAccessJSONRequestBody
+}
+
+type CheckAccessResponseObject interface {
+	VisitCheckAccessResponse(w http.ResponseWriter) error
+}
+
+type CheckAccess200JSONResponse AccessDecision
+
+func (response CheckAccess200JSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckAccess400ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckAccess400ApplicationProblemPlusJSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckAccess401ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckAccess401ApplicationProblemPlusJSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckAccess403ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckAccess403ApplicationProblemPlusJSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckAccess404ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckAccess404ApplicationProblemPlusJSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckAccess409ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckAccess409ApplicationProblemPlusJSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckAccess413ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckAccess413ApplicationProblemPlusJSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckAccess415ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckAccess415ApplicationProblemPlusJSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckAccess422ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckAccess422ApplicationProblemPlusJSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckAccess500ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckAccess500ApplicationProblemPlusJSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckAccess503ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckAccess503ApplicationProblemPlusJSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type GetAccessSettingsRequestObject struct {
@@ -5878,6 +6435,167 @@ func (response AssignFloorPlan503ApplicationProblemPlusJSONResponse) VisitAssign
 	return err
 }
 
+type ListGroupsRequestObject struct {
+}
+
+type ListGroupsResponseObject interface {
+	VisitListGroupsResponse(w http.ResponseWriter) error
+}
+
+type ListGroups200JSONResponse GroupList
+
+func (response ListGroups200JSONResponse) VisitListGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroups400ApplicationProblemPlusJSONResponse Problem
+
+func (response ListGroups400ApplicationProblemPlusJSONResponse) VisitListGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroups401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListGroups401ApplicationProblemPlusJSONResponse) VisitListGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroups403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListGroups403ApplicationProblemPlusJSONResponse) VisitListGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroups404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListGroups404ApplicationProblemPlusJSONResponse) VisitListGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroups409ApplicationProblemPlusJSONResponse Problem
+
+func (response ListGroups409ApplicationProblemPlusJSONResponse) VisitListGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroups413ApplicationProblemPlusJSONResponse Problem
+
+func (response ListGroups413ApplicationProblemPlusJSONResponse) VisitListGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroups415ApplicationProblemPlusJSONResponse Problem
+
+func (response ListGroups415ApplicationProblemPlusJSONResponse) VisitListGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroups422ApplicationProblemPlusJSONResponse Problem
+
+func (response ListGroups422ApplicationProblemPlusJSONResponse) VisitListGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroups500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListGroups500ApplicationProblemPlusJSONResponse) VisitListGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroups503ApplicationProblemPlusJSONResponse Problem
+
+func (response ListGroups503ApplicationProblemPlusJSONResponse) VisitListGroupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListIdentityProvidersRequestObject struct {
 }
 
@@ -7159,6 +7877,486 @@ func (response GetOperatorPlaces500ApplicationProblemPlusJSONResponse) VisitGetO
 type GetOperatorPlaces503ApplicationProblemPlusJSONResponse Problem
 
 func (response GetOperatorPlaces503ApplicationProblemPlusJSONResponse) VisitGetOperatorPlacesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoleAssignmentsRequestObject struct {
+	Params ListRoleAssignmentsParams
+}
+
+type ListRoleAssignmentsResponseObject interface {
+	VisitListRoleAssignmentsResponse(w http.ResponseWriter) error
+}
+
+type ListRoleAssignments200JSONResponse RoleAssignmentList
+
+func (response ListRoleAssignments200JSONResponse) VisitListRoleAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoleAssignments400ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRoleAssignments400ApplicationProblemPlusJSONResponse) VisitListRoleAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoleAssignments401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRoleAssignments401ApplicationProblemPlusJSONResponse) VisitListRoleAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoleAssignments403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRoleAssignments403ApplicationProblemPlusJSONResponse) VisitListRoleAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoleAssignments404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRoleAssignments404ApplicationProblemPlusJSONResponse) VisitListRoleAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoleAssignments409ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRoleAssignments409ApplicationProblemPlusJSONResponse) VisitListRoleAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoleAssignments413ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRoleAssignments413ApplicationProblemPlusJSONResponse) VisitListRoleAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoleAssignments415ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRoleAssignments415ApplicationProblemPlusJSONResponse) VisitListRoleAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoleAssignments422ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRoleAssignments422ApplicationProblemPlusJSONResponse) VisitListRoleAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoleAssignments500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRoleAssignments500ApplicationProblemPlusJSONResponse) VisitListRoleAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoleAssignments503ApplicationProblemPlusJSONResponse Problem
+
+func (response ListRoleAssignments503ApplicationProblemPlusJSONResponse) VisitListRoleAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoleAssignmentRequestObject struct {
+	Body *CreateRoleAssignmentJSONRequestBody
+}
+
+type CreateRoleAssignmentResponseObject interface {
+	VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error
+}
+
+type CreateRoleAssignment201JSONResponse RoleAssignment
+
+func (response CreateRoleAssignment201JSONResponse) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoleAssignment400ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateRoleAssignment400ApplicationProblemPlusJSONResponse) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoleAssignment401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateRoleAssignment401ApplicationProblemPlusJSONResponse) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoleAssignment403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateRoleAssignment403ApplicationProblemPlusJSONResponse) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoleAssignment404ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateRoleAssignment404ApplicationProblemPlusJSONResponse) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoleAssignment409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateRoleAssignment409ApplicationProblemPlusJSONResponse) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoleAssignment413ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateRoleAssignment413ApplicationProblemPlusJSONResponse) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoleAssignment415ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateRoleAssignment415ApplicationProblemPlusJSONResponse) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoleAssignment422ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateRoleAssignment422ApplicationProblemPlusJSONResponse) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoleAssignment500ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateRoleAssignment500ApplicationProblemPlusJSONResponse) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoleAssignment503ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateRoleAssignment503ApplicationProblemPlusJSONResponse) VisitCreateRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoleAssignmentRequestObject struct {
+	AssignmentId string `json:"assignmentId"`
+}
+
+type DeleteRoleAssignmentResponseObject interface {
+	VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error
+}
+
+type DeleteRoleAssignment204Response struct {
+}
+
+func (response DeleteRoleAssignment204Response) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteRoleAssignment400ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteRoleAssignment400ApplicationProblemPlusJSONResponse) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoleAssignment401ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteRoleAssignment401ApplicationProblemPlusJSONResponse) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoleAssignment403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteRoleAssignment403ApplicationProblemPlusJSONResponse) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoleAssignment404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteRoleAssignment404ApplicationProblemPlusJSONResponse) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoleAssignment409ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteRoleAssignment409ApplicationProblemPlusJSONResponse) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoleAssignment413ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteRoleAssignment413ApplicationProblemPlusJSONResponse) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoleAssignment415ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteRoleAssignment415ApplicationProblemPlusJSONResponse) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoleAssignment422ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteRoleAssignment422ApplicationProblemPlusJSONResponse) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoleAssignment500ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteRoleAssignment500ApplicationProblemPlusJSONResponse) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoleAssignment503ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteRoleAssignment503ApplicationProblemPlusJSONResponse) VisitDeleteRoleAssignmentResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -9436,6 +10634,9 @@ func (response ResetUserPassword503ApplicationProblemPlusJSONResponse) VisitRese
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 
+	// (POST /access-check)
+	CheckAccess(ctx context.Context, request CheckAccessRequestObject) (CheckAccessResponseObject, error)
+
 	// (GET /access-settings)
 	GetAccessSettings(ctx context.Context, request GetAccessSettingsRequestObject) (GetAccessSettingsResponseObject, error)
 
@@ -9490,6 +10691,9 @@ type StrictServerInterface interface {
 	// (PUT /floors/{floorId}/plans/{planId})
 	AssignFloorPlan(ctx context.Context, request AssignFloorPlanRequestObject) (AssignFloorPlanResponseObject, error)
 
+	// (GET /groups)
+	ListGroups(ctx context.Context, request ListGroupsRequestObject) (ListGroupsResponseObject, error)
+
 	// (GET /identity-providers)
 	ListIdentityProviders(ctx context.Context, request ListIdentityProvidersRequestObject) (ListIdentityProvidersResponseObject, error)
 
@@ -9513,6 +10717,15 @@ type StrictServerInterface interface {
 
 	// (GET /places)
 	GetOperatorPlaces(ctx context.Context, request GetOperatorPlacesRequestObject) (GetOperatorPlacesResponseObject, error)
+
+	// (GET /role-assignments)
+	ListRoleAssignments(ctx context.Context, request ListRoleAssignmentsRequestObject) (ListRoleAssignmentsResponseObject, error)
+
+	// (POST /role-assignments)
+	CreateRoleAssignment(ctx context.Context, request CreateRoleAssignmentRequestObject) (CreateRoleAssignmentResponseObject, error)
+
+	// (DELETE /role-assignments/{assignmentId})
+	DeleteRoleAssignment(ctx context.Context, request DeleteRoleAssignmentRequestObject) (DeleteRoleAssignmentResponseObject, error)
 
 	// (GET /roles)
 	ListRoles(ctx context.Context, request ListRolesRequestObject) (ListRolesResponseObject, error)
@@ -9594,6 +10807,37 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// CheckAccess operation middleware
+func (sh *strictHandler) CheckAccess(w http.ResponseWriter, r *http.Request) {
+	var request CheckAccessRequestObject
+
+	var body CheckAccessJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CheckAccess(ctx, request.(CheckAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckAccessResponseObject); ok {
+		if err := validResponse.VisitCheckAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // GetAccessSettings operation middleware
@@ -10106,6 +11350,30 @@ func (sh *strictHandler) AssignFloorPlan(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// ListGroups operation middleware
+func (sh *strictHandler) ListGroups(w http.ResponseWriter, r *http.Request) {
+	var request ListGroupsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListGroups(ctx, request.(ListGroupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGroups")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListGroupsResponseObject); ok {
+		if err := validResponse.VisitListGroupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListIdentityProviders operation middleware
 func (sh *strictHandler) ListIdentityProviders(w http.ResponseWriter, r *http.Request) {
 	var request ListIdentityProvidersRequestObject
@@ -10324,6 +11592,89 @@ func (sh *strictHandler) GetOperatorPlaces(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetOperatorPlacesResponseObject); ok {
 		if err := validResponse.VisitGetOperatorPlacesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRoleAssignments operation middleware
+func (sh *strictHandler) ListRoleAssignments(w http.ResponseWriter, r *http.Request, params ListRoleAssignmentsParams) {
+	var request ListRoleAssignmentsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRoleAssignments(ctx, request.(ListRoleAssignmentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRoleAssignments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRoleAssignmentsResponseObject); ok {
+		if err := validResponse.VisitListRoleAssignmentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateRoleAssignment operation middleware
+func (sh *strictHandler) CreateRoleAssignment(w http.ResponseWriter, r *http.Request) {
+	var request CreateRoleAssignmentRequestObject
+
+	var body CreateRoleAssignmentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateRoleAssignment(ctx, request.(CreateRoleAssignmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateRoleAssignment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateRoleAssignmentResponseObject); ok {
+		if err := validResponse.VisitCreateRoleAssignmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteRoleAssignment operation middleware
+func (sh *strictHandler) DeleteRoleAssignment(w http.ResponseWriter, r *http.Request, assignmentId string) {
+	var request DeleteRoleAssignmentRequestObject
+
+	request.AssignmentId = assignmentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteRoleAssignment(ctx, request.(DeleteRoleAssignmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteRoleAssignment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteRoleAssignmentResponseObject); ok {
+		if err := validResponse.VisitDeleteRoleAssignmentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -10744,147 +12095,162 @@ func (sh *strictHandler) ResetUserPassword(w http.ResponseWriter, r *http.Reques
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"FMlJMqjf+RrMjpLPHz7/1wA=",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

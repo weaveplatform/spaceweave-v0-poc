@@ -117,6 +117,53 @@ func (p Places) FloorOf(planID string) (Floor, bool) {
 	})
 }
 
+// Kernel is the place tree authorization walks: each site under the
+// organisation, each building under its site, each floor under its
+// building, and the floor each plan is on.
+func (p Places) Kernel() kernel.PlaceTree {
+	t := kernel.PlaceTree{Parent: map[kernel.Place]kernel.Place{}, PlanFloor: map[string]string{}}
+	for _, s := range p.Sites {
+		t.Parent[kernel.Place{Kind: kernel.PlaceSite, ID: s.ID}] = kernel.Organisation
+	}
+	for _, b := range p.Buildings {
+		t.Parent[kernel.Place{Kind: kernel.PlaceBuilding, ID: b.ID}] = kernel.Place{Kind: kernel.PlaceSite, ID: b.SiteID}
+	}
+	for _, f := range p.Floors {
+		t.Parent[kernel.Place{Kind: kernel.PlaceFloor, ID: f.ID}] = kernel.Place{Kind: kernel.PlaceBuilding, ID: f.BuildingID}
+		for _, r := range f.Plans {
+			t.PlanFloor[r.ID] = f.ID
+		}
+	}
+	return t
+}
+
+// Within is the places s reaches: those it covers, and the sites and
+// buildings above them, so a list can lead down to them. The organisation
+// stays, as the root everything hangs from.
+func (p Places) Within(s kernel.Scope) Places {
+	if s.All {
+		return p
+	}
+	s.Tree = p.Kernel()
+	out := Places{Organisation: p.Organisation, Sites: []Site{}, Buildings: []Building{}, Floors: []Floor{}}
+	for _, x := range p.Sites {
+		if s.Reaches(kernel.Place{Kind: kernel.PlaceSite, ID: x.ID}) {
+			out.Sites = append(out.Sites, x)
+		}
+	}
+	for _, x := range p.Buildings {
+		if s.Reaches(kernel.Place{Kind: kernel.PlaceBuilding, ID: x.ID}) {
+			out.Buildings = append(out.Buildings, x)
+		}
+	}
+	for _, x := range p.Floors {
+		if s.Reaches(kernel.Place{Kind: kernel.PlaceFloor, ID: x.ID}) {
+			out.Floors = append(out.Floors, x)
+		}
+	}
+	return out
+}
+
 func find[T any](items []T, match func(T) bool) (T, bool) {
 	if i := slices.IndexFunc(items, match); i >= 0 {
 		return items[i], true

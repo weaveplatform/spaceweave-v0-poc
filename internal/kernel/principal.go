@@ -64,12 +64,21 @@ const (
 // personal token's principal is its owner, so the token never outlives the
 // owner's access; an application's is the application's own.
 type Principal struct {
-	ID           string
-	Kind         Kind
-	Name         string
-	Email        string
-	Via          Via
+	ID    string
+	Kind  Kind
+	Name  string
+	Email string
+	Via   Via
+	// Capabilities are those held somewhere now: the union of the current
+	// grants'. Routes check them first; where a capability is held is the
+	// Authorizer's question, asked of Grants.
 	Capabilities []Capability
+	// Grants are the role assignments the principal holds, directly or
+	// through a group, including ones not yet or no longer in force, so a
+	// decision can tell those apart.
+	Grants []Grant
+	// Groups are the groups the principal is in.
+	Groups []string
 	// TokenID is the token used, when Via is ViaToken.
 	TokenID string
 }
