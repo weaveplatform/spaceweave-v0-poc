@@ -156,7 +156,7 @@ func seedPolicies(admin context.Context, people *identity.Module, tree kernel.Pl
 	return steps(
 		step{"group", func() (err error) {
 			group, err = people.CreateRole(admin, idapi.RoleInput{
-				Name: "london-facilities", Description: "Runs London's places and floor plans.", Capabilities: []idapi.Capability{},
+				Name: "london-facilities", Description: "Runs London's places and floor plans.",
 			})
 			return err //nolint:wrapcheck // steps names it
 		}},

@@ -306,7 +306,7 @@ func (m *Module) syncFederated(
 	changed := false
 	if !who.Overage && who.Unknown == "" {
 		var err error
-		if changed, err = m.st.SyncRoles(ctx, u.ID, give); err != nil {
+		if changed, err = m.st.SyncRoles(ctx, u.ID, give, m.clock()); err != nil {
 			return u, err //nolint:wrapcheck // the store names it
 		}
 	}

@@ -4367,20 +4367,6 @@ components:
           type: string
           minLength: 1
           maxLength: 64
-        capabilities:
-          type: array
-          items:
-            type: string
-            enum:
-              - plans.view
-              - plans.edit
-              - plans.review
-              - places.manage
-              - branding.manage
-              - identity.manage
-              - system.view
-              - tokens.own
-          description: "An application token's; a personal token acts with its owner's."
         createdBy:
           type: string
         createdAt:

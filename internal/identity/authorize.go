@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -83,16 +82,11 @@ func inline(holder api.PrincipalRef, name, text, via string) (kernel.Policy, boo
 }
 
 // heldPolicies are every identity policy and the boundary of a principal
-// in groups, with legacy capabilities (a group's, or an application
-// token's) as an inline policy named Capabilities.
-func (m *Module) heldPolicies(ctx context.Context, self api.PrincipalRef, groups []string, selfCaps []api.Capability) ([]kernel.Policy, error) {
+// in groups.
+func (m *Module) heldPolicies(ctx context.Context, self api.PrincipalRef, groups []string) ([]kernel.Policy, error) {
 	docs, err := m.documents(ctx)
 	if err != nil {
 		return nil, err
-	}
-	custom, err := m.st.Roles(ctx)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // the store names it
 	}
 	refs := []api.PrincipalRef{}
 	if self.ID != "" {
@@ -107,12 +101,6 @@ func (m *Module) heldPolicies(ctx context.Context, self api.PrincipalRef, groups
 		for _, mp := range policy.BuiltInGroupPolicies(g) {
 			out = append(out, mp.Policy(kernel.KindIdentity, via))
 		}
-		if i := slices.IndexFunc(custom, func(r api.Role) bool { return r.ID == g }); i >= 0 && len(custom[i].Capabilities) > 0 {
-			out = append(out, capabilityPolicy(api.PrincipalRef{Type: api.PrincipalGroup, ID: g}, custom[i].Capabilities, via+":inline"))
-		}
-	}
-	if len(selfCaps) > 0 {
-		out = append(out, capabilityPolicy(self, selfCaps, "inline"))
 	}
 	if len(refs) == 0 {
 		return out, nil
@@ -157,10 +145,6 @@ func viaOf(self, holder api.PrincipalRef, direct string) string {
 		return "group:" + holder.ID + ":inline"
 	}
 	return "group:" + holder.ID
-}
-
-func capabilityPolicy(holder api.PrincipalRef, cs []api.Capability, via string) kernel.Policy {
-	return kernel.Policy{SRN: holder.SRN(), Name: "Capabilities", Kind: kernel.KindIdentity, Via: via, Document: kernel.CapabilityDocument(cs)}
 }
 
 // withPolicies fills the coarse summaries from p's policies.

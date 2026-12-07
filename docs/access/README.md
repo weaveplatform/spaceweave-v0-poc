@@ -141,8 +141,11 @@ decides actions on resources as a user, group or token would make them, at a
 chosen time and sign-in method, without changing anything. A group is simulated as a member holding only that group.
 
 Each allowed request records when the action was last used, at most once a
-minute per principal and action; a principal's **Access advisor** tab shows
-it, to find and remove permissions nobody uses.
+minute per principal and action; a person's or token's **Access advisor**
+tab shows it, to find and remove permissions nobody uses. Use is recorded
+per person, not per policy, so a group's **Access advisor** shows when any
+member last used each action the group's policies allow, whichever of their
+policies allowed it.
 
 ## The demo
 

@@ -12,14 +12,8 @@ import (
 
 func TestUnitBuiltInRoles(t *testing.T) {
 	roles := BuiltInRoles()
-	if got := Effective(roles); len(got) != len(api.Capabilities) {
-		t.Fatalf("administrator grants %v", got)
-	}
-	if got := Effective(roles[1:]); len(got) != 4 || got[0] != api.PlansView || got[3] != api.TokensOwn {
-		t.Fatalf("editor and viewer grant %v", got)
-	}
-	if got := Effective(nil); got == nil || len(got) != 0 {
-		t.Fatalf("no roles grant %v", got)
+	if len(roles) != 3 || roles[0].ID != api.RoleAdministrator || !roles[2].BuiltIn || roles[1].SRN == "" {
+		t.Fatalf("built-in groups %+v", roles)
 	}
 }
 
@@ -63,13 +57,13 @@ func TestUnitCheckPassword(t *testing.T) {
 }
 
 func TestUnitCheckRoleTokenAndSettings(t *testing.T) {
-	if p := CheckRole(api.RoleInput{Name: "Editor", Capabilities: []api.Capability{api.PlansView}}, BuiltInRoles()); len(p) != 1 {
+	if p := CheckRole(api.RoleInput{Name: "Editor"}, BuiltInRoles()); len(p) != 1 {
 		t.Errorf("same name as a built-in: %v", p)
 	}
-	if p := CheckToken(api.TokenInput{Name: "x", ExpiresIn: -time.Hour}, api.TokenPersonal); len(p) != 1 {
+	if p := CheckToken(api.TokenInput{Name: "x", ExpiresIn: -time.Hour}); len(p) != 1 {
 		t.Errorf("negative lifetime: %v", p)
 	}
-	if p := CheckToken(api.TokenInput{Name: "x", Capabilities: []api.Capability{api.PlansView}}, api.TokenApplication); len(p) != 0 {
+	if p := CheckToken(api.TokenInput{Name: "x"}); len(p) != 0 {
 		t.Errorf("application: %v", p)
 	}
 	if p := CheckSettings(DefaultSettings()); len(p) != 0 {

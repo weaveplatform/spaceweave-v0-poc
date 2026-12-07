@@ -140,10 +140,14 @@ func (r *rig) claim() (cookie, token string) {
 	if !state.Needed || state.CodeFile != file {
 		r.t.Fatalf("setup state %+v", state)
 	}
-	r.expect(exchange{method: "POST", path: "/api/v1/setup",
-		body: `{"code":"WRONG","name":"Ada","email":"ada@example.test","password":"` + testPassword + `"}`}, 422, nil)
-	w := r.expect(exchange{method: "POST", path: "/api/v1/setup",
-		body: fmt.Sprintf(`{"code":%q,"name":"Ada","email":"ada@example.test","password":%q}`, strings.TrimSpace(string(code)), testPassword)}, 201, nil)
+	r.expect(exchange{
+		method: "POST", path: "/api/v1/setup",
+		body: `{"code":"WRONG","name":"Ada","email":"ada@example.test","password":"` + testPassword + `"}`,
+	}, 422, nil)
+	w := r.expect(exchange{
+		method: "POST", path: "/api/v1/setup",
+		body: fmt.Sprintf(`{"code":%q,"name":"Ada","email":"ada@example.test","password":%q}`, strings.TrimSpace(string(code)), testPassword),
+	}, 201, nil)
 	cookie = cookieOf(r.t, w)
 	var issued struct{ Secret string }
 	r.expect(exchange{method: "POST", path: "/api/v1/me/tokens", cookie: cookie, browser: true, body: `{"name":"tools","expiresInDays":30}`}, 201, &issued)
@@ -167,13 +171,17 @@ func TestUnitIdentityThroughTheRouter(t *testing.T) {
 	}
 	r.expect(exchange{method: "GET", path: "/api/v1/me", token: admin}, 200, nil)
 	r.expect(exchange{method: "GET", path: "/api/v1/setup"}, 200, nil)
-	r.expect(exchange{method: "POST", path: "/api/v1/setup",
-		body: `{"code":"X","name":"Eve","email":"eve@example.test","password":"` + testPassword + `"}`}, 404, nil)
+	r.expect(exchange{
+		method: "POST", path: "/api/v1/setup",
+		body: `{"code":"X","name":"Eve","email":"eve@example.test","password":"` + testPassword + `"}`,
+	}, 404, nil)
 
 	// A cookie's writes need the header, and an Origin of this host.
 	r.expect(exchange{method: "POST", path: "/api/v1/me/tokens", cookie: cookie, body: `{"name":"x"}`}, 403, nil)
-	r.expect(exchange{method: "POST", path: "/api/v1/me/tokens", cookie: cookie, browser: true, origin: "https://evil.example",
-		body: `{"name":"x"}`}, 403, nil)
+	r.expect(exchange{
+		method: "POST", path: "/api/v1/me/tokens", cookie: cookie, browser: true, origin: "https://evil.example",
+		body: `{"name":"x"}`,
+	}, 403, nil)
 
 	// Tokens.
 	var tokens struct{ Tokens []struct{ ID, Name string } }
@@ -198,19 +206,27 @@ func TestUnitIdentityThroughTheRouter(t *testing.T) {
 		User       struct{ ID string }
 		Invitation struct{ Code string }
 	}
-	r.expect(exchange{method: "POST", path: "/operator/v1/users", token: admin,
-		body: `{"email":"Bob@Example.test","name":"Bob","roles":["editor"]}`}, 201, &invited)
-	r.expect(exchange{method: "POST", path: "/operator/v1/users", token: admin,
-		body: `{"email":"bob@example.test","name":"Bob"}`}, 409, nil)
+	r.expect(exchange{
+		method: "POST", path: "/operator/v1/users", token: admin,
+		body: `{"email":"Bob@Example.test","name":"Bob","roles":["editor"]}`,
+	}, 201, &invited)
+	r.expect(exchange{
+		method: "POST", path: "/operator/v1/users", token: admin,
+		body: `{"email":"bob@example.test","name":"Bob"}`,
+	}, 409, nil)
 	r.expect(exchange{method: "POST", path: "/operator/v1/users", token: admin, body: `{"email":"nope","name":"N"}`}, 422, nil)
-	w := r.expect(exchange{method: "POST", path: "/api/v1/invitations/accept",
-		body: fmt.Sprintf(`{"code":%q,"password":%q,"name":"Robert"}`, invited.Invitation.Code, testPassword)}, 200, &me)
+	w := r.expect(exchange{
+		method: "POST", path: "/api/v1/invitations/accept",
+		body: fmt.Sprintf(`{"code":%q,"password":%q,"name":"Robert"}`, invited.Invitation.Code, testPassword),
+	}, 200, &me)
 	bob := cookieOf(t, w)
 	if me.Name != "Robert" || me.Roles[0] != "editor" {
 		t.Fatalf("accepted %+v", me)
 	}
-	r.expect(exchange{method: "POST", path: "/api/v1/invitations/accept",
-		body: fmt.Sprintf(`{"code":%q,"password":%q}`, invited.Invitation.Code, testPassword)}, 422, nil)
+	r.expect(exchange{
+		method: "POST", path: "/api/v1/invitations/accept",
+		body: fmt.Sprintf(`{"code":%q,"password":%q}`, invited.Invitation.Code, testPassword),
+	}, 422, nil)
 	r.expect(exchange{method: "GET", path: "/operator/v1/users", cookie: bob}, 403, nil)
 	var page struct {
 		Users []struct {
@@ -226,18 +242,24 @@ func TestUnitIdentityThroughTheRouter(t *testing.T) {
 	var user struct{ Version int }
 	r.expect(exchange{method: "GET", path: "/operator/v1/users/" + invited.User.ID, token: admin}, 200, &user)
 	r.expect(exchange{method: "GET", path: "/operator/v1/users/nobody", token: admin}, 404, nil)
-	r.expect(exchange{method: "PATCH", path: fmt.Sprintf("/operator/v1/users/%s?basedOn=%d", invited.User.ID, user.Version+5),
-		token: admin, body: `{"name":"Rob"}`}, 409, nil)
-	r.expect(exchange{method: "PATCH", path: fmt.Sprintf("/operator/v1/users/%s?basedOn=%d", invited.User.ID, user.Version),
-		token: admin, body: `{"status":"disabled"}`}, 200, nil)
+	r.expect(exchange{
+		method: "PATCH", path: fmt.Sprintf("/operator/v1/users/%s?basedOn=%d", invited.User.ID, user.Version+5),
+		token: admin, body: `{"name":"Rob"}`,
+	}, 409, nil)
+	r.expect(exchange{
+		method: "PATCH", path: fmt.Sprintf("/operator/v1/users/%s?basedOn=%d", invited.User.ID, user.Version),
+		token: admin, body: `{"status":"disabled"}`,
+	}, 200, nil)
 	r.expect(exchange{method: "GET", path: "/api/v1/me", cookie: bob}, 401, nil)
 	var reset struct{ Code string }
 	r.expect(exchange{method: "POST", path: "/operator/v1/users/" + invited.User.ID + "/password-reset", token: admin}, 409, nil)
 	r.expect(exchange{method: "POST", path: "/operator/v1/users/nobody/password-reset", token: admin}, 404, &reset)
 
 	// Sign in, out, and lockout.
-	w = r.expect(exchange{method: "POST", path: "/api/v1/session",
-		body: `{"email":"ada@example.test","password":"` + testPassword + `"}`}, 200, nil)
+	w = r.expect(exchange{
+		method: "POST", path: "/api/v1/session",
+		body: `{"email":"ada@example.test","password":"` + testPassword + `"}`,
+	}, 200, nil)
 	again := cookieOf(t, w)
 	w = r.expect(exchange{method: "DELETE", path: "/api/v1/session", cookie: again, browser: true}, 204, nil)
 	if !strings.Contains(w.Header().Get("Set-Cookie"), "Max-Age=0") {
@@ -253,34 +275,68 @@ func TestUnitIdentityThroughTheRouter(t *testing.T) {
 	// The tenth wrong password suspends sign-in, even with the right one.
 	r.expect(exchange{method: "POST", path: "/api/v1/session", body: `{"email":"ada@example.test","password":"wrong wrong wrong"}`}, 429, nil)
 	var problem struct{ Type string }
-	w = r.expect(exchange{method: "POST", path: "/api/v1/session",
-		body: `{"email":"ada@example.test","password":"` + testPassword + `"}`}, 429, &problem)
+	w = r.expect(exchange{
+		method: "POST", path: "/api/v1/session",
+		body: `{"email":"ada@example.test","password":"` + testPassword + `"}`,
+	}, 429, &problem)
 	if w.Header().Get("Retry-After") == "" || problem.Type != "urn:spaceweave:problem:too-many-requests" {
 		t.Fatalf("lockout: %v %+v", w.Header(), problem)
 	}
 
-	// Roles.
+	// Groups and their members.
 	var roles struct {
-		Roles        []struct{ ID string }
-		Capabilities []struct{ ID, Description string }
+		Roles []struct {
+			ID          string
+			MemberCount int
+			Policies    []string
+		}
 	}
 	r.expect(exchange{method: "GET", path: "/operator/v1/roles", token: admin}, 200, &roles)
-	if len(roles.Roles) != 3 || len(roles.Capabilities) != 8 || roles.Capabilities[0].Description == "" {
+	if len(roles.Roles) != 3 || roles.Roles[0].MemberCount != 1 || roles.Roles[0].Policies[0] != "AdministratorAccess" {
 		t.Fatalf("roles %+v", roles)
 	}
 	var role struct {
 		ID      string
 		Version int
 	}
-	r.expect(exchange{method: "POST", path: "/operator/v1/roles", token: admin,
-		body: `{"name":"Floor wardens","capabilities":["plans.view","places.manage"]}`}, 201, &role)
-	r.expect(exchange{method: "POST", path: "/operator/v1/roles", token: admin, body: `{"name":"Bad","capabilities":["everything"]}`}, 422, nil)
-	r.expect(exchange{method: "PUT", path: fmt.Sprintf("/operator/v1/roles/%s?basedOn=%d", role.ID, role.Version), token: admin,
-		body: `{"name":"Wardens","capabilities":["plans.view"]}`}, 200, &role)
-	r.expect(exchange{method: "PUT", path: "/operator/v1/roles/administrator?basedOn=1", token: admin,
-		body: `{"name":"Admins","capabilities":["plans.view"]}`}, 409, nil)
+	r.expect(exchange{
+		method: "POST", path: "/operator/v1/roles", token: admin,
+		body: `{"name":"Floor wardens","description":"Walk the floors"}`,
+	}, 201, &role)
+	r.expect(exchange{method: "POST", path: "/operator/v1/roles", token: admin, body: `{"name":"Bad","capabilities":["plans.view"]}`}, 400, nil)
+	var members struct {
+		Members []struct{ ID, Email string }
+	}
+	groupMembers := "/operator/v1/groups/" + role.ID + "/members"
+	r.expect(exchange{
+		method: "POST", path: groupMembers, token: admin,
+		body: fmt.Sprintf(`{"userIds":[%q]}`, invited.User.ID),
+	}, 200, &members)
+	if len(members.Members) != 1 || members.Members[0].ID != invited.User.ID {
+		t.Fatalf("members %+v", members)
+	}
+	r.expect(exchange{method: "POST", path: groupMembers, token: admin, body: `{"userIds":[]}`}, 422, nil)
+	r.expect(exchange{method: "GET", path: groupMembers, token: admin}, 200, &members)
+	r.expect(exchange{method: "DELETE", path: groupMembers + "/" + invited.User.ID, token: admin}, 204, nil)
+	r.expect(exchange{method: "DELETE", path: groupMembers + "/" + invited.User.ID, token: admin}, 404, nil)
+	var self struct{ ID string }
+	r.expect(exchange{method: "GET", path: "/api/v1/me", token: admin}, 200, &self)
+	var refused struct{ Detail string }
+	r.expect(exchange{method: "DELETE", path: "/operator/v1/groups/administrator/members/" + self.ID, token: admin}, 409, &refused)
+	if !strings.Contains(refused.Detail, "last active administrator") {
+		t.Fatalf("last administrator: %+v", refused)
+	}
+	r.expect(exchange{
+		method: "PUT", path: fmt.Sprintf("/operator/v1/roles/%s?basedOn=%d", role.ID, role.Version), token: admin,
+		body: `{"name":"Wardens"}`,
+	}, 200, &role)
+	r.expect(exchange{
+		method: "PUT", path: "/operator/v1/roles/administrator?basedOn=1", token: admin,
+		body: `{"name":"Admins"}`,
+	}, 409, nil)
 	r.expect(exchange{method: "DELETE", path: fmt.Sprintf("/operator/v1/roles/%s?basedOn=%d", role.ID, role.Version), token: admin}, 204, nil)
 	r.expect(exchange{method: "DELETE", path: fmt.Sprintf("/operator/v1/roles/%s?basedOn=%d", role.ID, role.Version), token: admin}, 404, nil)
+	r.expect(exchange{method: "GET", path: groupMembers, token: admin}, 404, nil)
 
 	// Settings and anonymous viewing.
 	var set struct{ SessionIdleMinutes, SessionMaxHours, Version int }
@@ -289,10 +345,14 @@ func TestUnitIdentityThroughTheRouter(t *testing.T) {
 		t.Fatalf("settings %+v", set)
 	}
 	r.expect(exchange{method: "GET", path: "/", token: ""}, 401, nil)
-	r.expect(exchange{method: "PUT", path: fmt.Sprintf("/operator/v1/access-settings?basedOn=%d", set.Version), token: admin,
-		body: `{"anonymousViewing":true,"sessionIdleMinutes":1,"sessionMaxHours":24}`}, 422, nil)
-	r.expect(exchange{method: "PUT", path: fmt.Sprintf("/operator/v1/access-settings?basedOn=%d", set.Version), token: admin,
-		body: `{"anonymousViewing":true,"sessionIdleMinutes":60,"sessionMaxHours":24}`}, 200, nil)
+	r.expect(exchange{
+		method: "PUT", path: fmt.Sprintf("/operator/v1/access-settings?basedOn=%d", set.Version), token: admin,
+		body: `{"anonymousViewing":true,"sessionIdleMinutes":1,"sessionMaxHours":24}`,
+	}, 422, nil)
+	r.expect(exchange{
+		method: "PUT", path: fmt.Sprintf("/operator/v1/access-settings?basedOn=%d", set.Version), token: admin,
+		body: `{"anonymousViewing":true,"sessionIdleMinutes":60,"sessionMaxHours":24}`,
+	}, 200, nil)
 	r.expect(exchange{method: "GET", path: "/"}, 200, nil)
 	r.expect(exchange{method: "GET", path: "/api/v1/me"}, 401, nil)
 
@@ -301,8 +361,10 @@ func TestUnitIdentityThroughTheRouter(t *testing.T) {
 		Secret string
 		Token  struct{ ID string }
 	}
-	r.expect(exchange{method: "POST", path: "/operator/v1/application-tokens", token: admin,
-		body: `{"name":"kiosk","capabilities":["plans.view"],"expiresInDays":7}`}, 201, &app)
+	r.expect(exchange{
+		method: "POST", path: "/operator/v1/application-tokens", token: admin,
+		body: `{"name":"kiosk","expiresInDays":7}`,
+	}, 201, &app)
 	r.expect(exchange{method: "GET", path: "/api/v1/me", token: app.Secret}, 200, &me)
 	if me.Kind != "application" {
 		t.Fatalf("application me %+v", me)

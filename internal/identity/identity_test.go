@@ -463,7 +463,7 @@ func testRoles(t *testing.T, k *kit) {
 	if err != nil || len(roles) != 3 || roles[0].ID != api.RoleAdministrator || !roles[0].BuiltIn {
 		t.Fatalf("roles %+v %v", roles, err)
 	}
-	in := api.RoleInput{Name: "Plan reviewer", Description: "Reviews", Capabilities: []api.Capability{api.PlansView, api.PlansReview}}
+	in := api.RoleInput{Name: "Plan reviewer", Description: "Reviews"}
 	r, err := k.m.CreateRole(admin, in)
 	if err != nil || r.ID != "plan-reviewer" || r.Version != 1 {
 		t.Fatalf("create %+v %v", r, err)
@@ -477,30 +477,32 @@ func testRoles(t *testing.T, k *kit) {
 		t.Fatalf("second %+v %v", r2, err)
 	}
 	for name, bad := range map[string]api.RoleInput{
-		"unknown": {Name: "U", Capabilities: []api.Capability{"fly"}},
-		"twice":   {Name: "T", Capabilities: []api.Capability{api.PlansView, api.PlansView}},
-		"long":    {Name: "L", Description: strings.Repeat("d", 201), Capabilities: []api.Capability{api.PlansView}},
+		"no name": {},
+		"long":    {Name: "L", Description: strings.Repeat("d", 201)},
 	} {
 		if _, err := k.m.CreateRole(admin, bad); !errors.Is(err, api.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	_, s := k.invite(t, admin, "rita@example.com", r.ID)
-	if !s.Principal.Has(api.PlansReview) || s.Principal.Has(api.PlansEdit) {
-		t.Fatalf("custom role grants %+v", s.Principal.Capabilities)
+	if s.Principal.Has(api.PlansView) {
+		t.Fatalf("a group with no policies grants %+v", s.Principal.Capabilities)
 	}
-	in = api.RoleInput{Name: "Plan reviewer", Capabilities: []api.Capability{api.PlansView, api.PlansEdit}}
+	if err := k.m.AttachPolicy(admin, api.PrincipalRef{Type: api.PrincipalGroup, ID: r.ID}, "ViewOnlyAccess"); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := k.m.Session(t.Context(), s.Secret); !p.Has(api.PlansView) {
+		t.Fatal("a group's policy applies to sessions at once")
+	}
+	in = api.RoleInput{Name: "Plan reviewer", Description: "Reviews plans"}
 	r, err = k.m.UpdateRole(admin, r.ID, 1, in)
-	if err != nil || r.Version != 2 {
+	if err != nil || r.Version != 2 || r.Description != "Reviews plans" {
 		t.Fatalf("update %+v %v", r, err)
-	}
-	if p, _ := k.m.Session(t.Context(), s.Secret); !p.Has(api.PlansEdit) {
-		t.Fatal("a role's change applies to sessions at once")
 	}
 	if _, err := k.m.UpdateRole(admin, r.ID, 1, in); !errors.Is(err, api.ErrStale) {
 		t.Fatalf("stale update: %v", err)
 	}
-	if _, err := k.m.UpdateRole(admin, r.ID, 2, api.RoleInput{Name: "Plan-Reviewer!", Capabilities: in.Capabilities}); !errors.Is(err, api.ErrInvalid) {
+	if _, err := k.m.UpdateRole(admin, r.ID, 2, api.RoleInput{Name: "Plan-Reviewer!"}); !errors.Is(err, api.ErrInvalid) {
 		t.Fatalf("rename onto another: %v", err)
 	}
 	if _, err := k.m.UpdateRole(admin, api.RoleEditor, 1, in); !errors.Is(err, api.ErrConflict) {
@@ -532,7 +534,7 @@ func testTokens(t *testing.T, k *kit) {
 	bob, _ := k.invite(t, admin, "bob@example.com", api.RoleEditor)
 	issued, err := k.m.CreateMyToken(bob, api.TokenInput{Name: "laptop", ExpiresIn: 24 * time.Hour})
 	if err != nil || !strings.HasPrefix(issued.Secret, "swp_") || issued.Token.Hint != issued.Secret[:8] ||
-		issued.Token.ExpiresAt == nil || issued.Token.Capabilities != nil {
+		issued.Token.ExpiresAt == nil {
 		t.Fatalf("issue %+v %v", issued, err)
 	}
 	p, err := k.m.Token(ctx, issued.Secret)
@@ -564,7 +566,6 @@ func testTokens(t *testing.T, k *kit) {
 	}
 	for name, in := range map[string]api.TokenInput{
 		"no name": {}, "too long": {Name: "x", ExpiresIn: 400 * 24 * time.Hour},
-		"capabilities": {Name: "x", Capabilities: []api.Capability{api.PlansView}},
 	} {
 		if _, err := k.m.CreateMyToken(bob, in); !errors.Is(err, api.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
@@ -586,21 +587,24 @@ func testTokens(t *testing.T, k *kit) {
 		t.Fatalf("disabled owner: %v", err)
 	}
 
-	// Application tokens act as themselves, with only what they were given.
-	app, err := k.m.CreateApplicationToken(admin, api.TokenInput{Name: "Importer", Capabilities: []api.Capability{api.PlansEdit, api.PlansView}})
-	if err != nil || !strings.HasPrefix(app.Secret, "swa_") || len(app.Token.Capabilities) != 2 {
+	// Application tokens act as themselves, with only the policies they hold.
+	app, err := k.m.CreateApplicationToken(admin, api.TokenInput{Name: "Importer"})
+	if err != nil || !strings.HasPrefix(app.Secret, "swa_") {
 		t.Fatalf("application %+v %v", app, err)
+	}
+	if err := k.m.AttachPolicy(admin, api.PrincipalRef{Type: api.PrincipalToken, ID: app.Token.ID}, "FloorPlansFullAccess"); err != nil {
+		t.Fatal(err)
 	}
 	ap, err := k.m.Token(ctx, app.Secret)
 	if err != nil || ap.Kind != api.KindApplication || ap.Name != "Importer" || !ap.Has(api.PlansEdit) ||
-		ap.Has(api.PlansReview) || ap.Actor() != "application:"+app.Token.ID {
+		ap.Has(api.IdentityManage) || ap.Actor() != "application:"+app.Token.ID {
 		t.Fatalf("application principal %+v %v", ap, err)
 	}
 	if _, err := k.m.MyTokens(api.WithPrincipal(ctx, ap)); !errors.Is(err, api.ErrForbidden) {
 		t.Fatalf("application's own tokens: %v", err)
 	}
-	if _, err := k.m.CreateApplicationToken(admin, api.TokenInput{Name: "Nothing", Capabilities: []api.Capability{"nope"}}); !errors.Is(err, api.ErrInvalid) {
-		t.Fatalf("unknown capability: %v", err)
+	if _, err := k.m.CreateApplicationToken(admin, api.TokenInput{}); !errors.Is(err, api.ErrInvalid) {
+		t.Fatalf("no name: %v", err)
 	}
 	apps, err := k.m.ApplicationTokens(admin)
 	if err != nil || len(apps) != 1 || apps[0].CreatedBy == "" {
@@ -806,7 +810,7 @@ func TestUnitClosedDatabase(t *testing.T) {
 		"Settings": func() error { _, err := m.Settings(admin); return err },
 		"Apps":     func() error { _, err := m.ApplicationTokens(admin); return err },
 		"Issue": func() error {
-			_, err := m.CreateApplicationToken(admin, api.TokenInput{Name: "x", Capabilities: []api.Capability{api.PlansView}})
+			_, err := m.CreateApplicationToken(admin, api.TokenInput{Name: "x"})
 			return err
 		},
 		"Revoke":  func() error { return m.RevokeApplicationToken(admin, "x") },
@@ -881,6 +885,9 @@ func TestUnitClosedDatabase(t *testing.T) {
 			return err
 		},
 		"Authorize": func() error { _, err := m.Authorize(admin, kernel.GetFloorPlan, plan); return err },
+		"Members":   func() error { _, err := m.Members(admin, "editor"); return err },
+		"AddMember": func() error { _, err := m.AddMembers(admin, "editor", []string{"usr_x"}); return err },
+		"Unmember":  func() error { return m.RemoveMember(admin, "editor", "usr_x") },
 		"CheckIdP":  func() error { _, err := m.CheckProvider(admin, "entra"); return err },
 	} {
 		if err := call(); err == nil {

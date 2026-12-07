@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"os"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -57,7 +58,8 @@ func TestUnitIdentityDemo(t *testing.T) {
 	// The passwords go to the file, never to the terminal.
 	file := DemoAccountsFile(out)
 	info, err := os.Stat(file)
-	if err != nil || info.Mode().Perm() != 0o600 {
+	// Windows has no owner-only permission bits; os.Stat reports 0666 there.
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Fatalf("accounts file %v %v", info, err)
 	}
 	b, _ := os.ReadFile(file)
