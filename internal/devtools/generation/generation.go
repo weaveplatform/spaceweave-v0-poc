@@ -20,7 +20,7 @@ func Outputs() []string {
 		paths = append(
 			paths,
 			"api/"+surface.dir+".openapi.yaml",
-			server+"_models.gen.go", server+"_server.gen.go", server+"_spec.gen.go",
+			server+"_models.gen.go", server+"_server.gen.go", server+"_openapi_spec.gen.go",
 			client+"_models.gen.go", client+"_client.gen.go",
 		)
 	}

@@ -133,7 +133,7 @@ bundle:
 ## generate: generate strict Chi servers, public Go clients and the operation tables from the bundles
 generate: bundle
 	@for surface in $(SPECS); do \
-		for part in client-models client server-models server server-spec; do \
+		for part in client-models client server-models server server-openapi-spec; do \
 			$(GO) run $(OAPI_CODEGEN) -config api/codegen/$$surface-$$part.yaml api/$$surface.openapi.yaml || exit 1; \
 		done; \
 	done

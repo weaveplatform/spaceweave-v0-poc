@@ -4,7 +4,8 @@
 //   - operator_models.gen.go: the request and response models, one per schema;
 //   - operator_server.gen.go: StrictServerInterface, the chi handler
 //     HandlerWithOptions and NewStrictHandlerWithOptions;
-//   - operator_spec.gen.go: the embedded spec, for request validation.
+//   - operator_openapi_spec.gen.go: GetSpec, the OpenAPI document
+//     api/operator.openapi.yaml embedded compressed, for request validation.
 //
 // make verify-generate fails when any of them is stale; doc.go is the only
 // file written by hand.

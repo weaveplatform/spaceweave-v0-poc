@@ -32,7 +32,7 @@ Each generated file is named for the API it serves and what it holds:
 
 The server side mirrors it in `internal/platform/gen/{api,operator}`:
 `<api>_models.gen.go`, `<api>_server.gen.go` (the strict chi server) and
-`<api>_spec.gen.go` (the embedded spec), with the gateway's copy of the
+`<api>_openapi_spec.gen.go` (the OpenAPI document, embedded for request validation), with the gateway's copy of the
 operation table in `internal/platform/gen/operations/gateway_operation_table.gen.go`.
 
 `pkg/sdk` wraps no operation. `sdk.New` builds both generated clients,

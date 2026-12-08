@@ -4,7 +4,8 @@
 //   - product_models.gen.go: the request and response models, one per schema;
 //   - product_server.gen.go: StrictServerInterface, the chi handler
 //     HandlerWithOptions and NewStrictHandlerWithOptions;
-//   - product_spec.gen.go: the embedded spec, for request validation.
+//   - product_openapi_spec.gen.go: GetSpec, the OpenAPI document
+//     api/api.openapi.yaml embedded compressed, for request validation.
 //
 // make verify-generate fails when any of them is stale; doc.go is the only
 // file written by hand.
