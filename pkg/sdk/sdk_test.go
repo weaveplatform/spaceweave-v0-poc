@@ -17,6 +17,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/spaceweave/pkg/client/api"
+	"github.com/weaveplatform/spaceweave/pkg/client/operator"
 )
 
 func clientFor(t *testing.T, router http.Handler, options ...Option) *Client {
@@ -30,445 +31,557 @@ func clientFor(t *testing.T, router http.Handler, options ...Option) *Client {
 	return c
 }
 
-func jsonReply(w http.ResponseWriter, value any) {
+func jsonReply(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(value)
 }
 
-func TestUnitPublicOperationsSendTheToken(t *testing.T) {
+// paused replaces c's pauses between attempts with a record of them.
+func paused(c *Client) *[]time.Duration {
+	var pauses []time.Duration
+	c.random = func() float64 { return 0 }
+	c.sleep = func(ctx context.Context, d time.Duration) error {
+		pauses = append(pauses, d)
+		return ctx.Err()
+	}
+	return &pauses
+}
+
+type rotating struct{ n atomic.Int32 }
+
+func (r *rotating) Token(context.Context) (string, error) {
+	return fmt.Sprintf("swp_%d", r.n.Add(1)), nil
+}
+
+func TestUnitGeneratedCallsAreAuthenticatedAndMarked(t *testing.T) {
 	router := chi.NewRouter()
+	var seen []string
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Header.Get("Authorization") != "Bearer swp_secret" {
-				t.Errorf("%s authorization=%q", r.URL.Path, r.Header.Get("Authorization"))
-			}
-			if r.Method != http.MethodGet && r.Header.Get(RequestHeader) != "1" {
-				t.Errorf("%s lacks mutation guard", r.Method)
-			}
+			seen = append(seen, r.Method+" "+r.URL.Path+" "+r.Header.Get("Authorization")+" "+r.Header.Get(RequestHeader))
 			next.ServeHTTP(w, r)
 		})
 	})
-	router.Get(APIPrefix+"/floorplans", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("limit") != "7" {
-			t.Error("list limit not passed")
-		}
-		jsonReply(w, map[string]any{"plans": []any{map[string]any{"id": "plan-one"}}})
+	router.Get(APIPrefix+"/info", func(w http.ResponseWriter, _ *http.Request) {
+		jsonReply(w, http.StatusOK, map[string]any{"tracer": "auto"})
 	})
-	router.Get(APIPrefix+"/floorplans/{id}", func(w http.ResponseWriter, _ *http.Request) {
-		jsonReply(w, map[string]any{"id": "plan-one", "status": "draft"})
+	router.Get(OperatorPrefix+"/groups", func(w http.ResponseWriter, _ *http.Request) {
+		jsonReply(w, http.StatusOK, map[string]any{"groups": []any{map[string]any{"id": "g1", "name": "G", "builtIn": false, "version": 1}}})
 	})
-	for _, action := range []string{"approve", "reject", "retry", "retrace"} {
-		router.Post(
-			APIPrefix+"/floorplans/{id}/"+action,
-			func(w http.ResponseWriter, r *http.Request) {
-				var body api.ReviewRequest
-				if err := json.NewDecoder(r.Body).
-					Decode(&body); err != nil || body.Note == nil ||
-					*body.Note != "review note" {
-					t.Errorf("review body=%+v err=%v", body, err)
-				}
-				jsonReply(
-					w,
-					map[string]any{"plan": map[string]string{"id": "plan-one"}, "was": "draft"},
-				)
-			},
-		)
-	}
-	edit := func(w http.ResponseWriter, r *http.Request) {
-		var body api.EditRequest
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Furniture) != 1 || body.Furniture[0].Id != "f-1" {
-			t.Errorf("edit body=%+v err=%v", body, err)
-		}
-		if strings.HasSuffix(r.URL.Path, "/publish") {
-			jsonReply(w, map[string]any{"plan": map[string]string{"id": "plan-one"}, "was": "draft"})
-			return
-		}
-		jsonReply(w, map[string]any{"id": "plan-one", "status": "draft"})
-	}
-	router.Delete(APIPrefix+"/floorplans/{id}", func(w http.ResponseWriter, r *http.Request) {
-		if chi.URLParam(r, "id") == "busy" {
-			w.Header().Set("Content-Type", "application/problem+json")
-			w.WriteHeader(http.StatusConflict)
-			_, _ = io.WriteString(w, `{"type":"urn:spaceweave:problem:state-conflict","title":"Conflict","status":409}`)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
+	router.Post(APIPrefix+"/floorplans/{id}/approve", func(w http.ResponseWriter, _ *http.Request) {
+		jsonReply(w, http.StatusOK, map[string]any{"plan": map[string]any{"id": "p1"}, "was": "draft"})
 	})
-	router.Put(APIPrefix+"/floorplans/{id}/edit", edit)
-	router.Post(APIPrefix+"/floorplans/{id}/edit/publish", edit)
-	router.Delete(APIPrefix+"/floorplans/{id}/edit", func(w http.ResponseWriter, _ *http.Request) {
-		jsonReply(w, map[string]any{"id": "plan-one", "status": "draft"})
-	})
-	router.Delete(
-		APIPrefix+"/floorplans/{id}/files/{sha}",
-		func(w http.ResponseWriter, _ *http.Request) {
-			jsonReply(w, map[string]any{"plan": map[string]string{"id": "plan-one"}})
-		},
-	)
-	router.Get(
-		APIPrefix+"/floorplans/{id}/processing",
-		func(w http.ResponseWriter, _ *http.Request) {
-			jsonReply(w, map[string]any{"planId": "plan-one", "status": "tracing", "attempt": 2})
-		},
-	)
-	router.Get(
-		APIPrefix+"/floorplans/{id}/artifacts/{artifact}",
-		func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = io.WriteString(w, "artifact bytes")
-		},
-	)
-	router.Get(
-		APIPrefix+"/floorplans/{id}/files/{sha}",
-		func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = io.WriteString(w, "file bytes")
-		},
-	)
-	router.Get(APIPrefix+"/layer-profiles/{name}", func(w http.ResponseWriter, _ *http.Request) {
-		jsonReply(w, map[string]any{"name": "acme", "profile": map[string]any{"rules": []any{}}})
-	})
-	router.Put(APIPrefix+"/layer-profiles/{name}", func(w http.ResponseWriter, r *http.Request) {
-		var profile api.LayerProfile
-		if err := json.NewDecoder(r.Body).Decode(&profile); err != nil || len(profile.Rules) != 1 {
-			t.Errorf("profile=%+v err=%v", profile, err)
-		}
-		jsonReply(w, map[string]any{"name": "acme", "profile": profile})
-	})
-	router.Get(
-		APIPrefix+"/info",
-		func(w http.ResponseWriter, _ *http.Request) { jsonReply(w, map[string]any{"tracer": "auto"}) },
-	)
-	router.Get(
-		OperatorPrefix+"/runtime",
-		func(w http.ResponseWriter, _ *http.Request) { jsonReply(w, map[string]any{"workers": 2}) },
-	)
-	c := clientFor(t, router, WithToken("swp_secret"))
+	c := clientFor(t, router, WithTokenSource(&rotating{}))
 	ctx := t.Context()
-	limit := 7
-	page, err := c.ListFloorplans(ctx, &api.ListFloorplansParams{Limit: &limit})
-	if err != nil || len(page.Plans) != 1 || page.Plans[0].Id != "plan-one" {
-		t.Fatalf("list=%+v err=%v", page, err)
+	info, err := c.API.GetInfoWithResponse(ctx)
+	if err != nil || Check(info.HTTPResponse, info.Body) != nil || info.JSON200 == nil {
+		t.Fatalf("info %v %v", info, err)
 	}
-	plan, err := c.GetFloorplan(ctx, "plan-one")
-	if err != nil || plan.Status != api.Draft {
-		t.Fatalf("plan=%+v err=%v", plan, err)
+	groups, err := c.Operator.ListGroupsWithResponse(ctx)
+	if err != nil || Check(groups.HTTPResponse, groups.Body) != nil || groups.JSON200.Groups[0].Id != "g1" {
+		t.Fatalf("groups %v %v", groups, err)
 	}
-	for _, action := range []ReviewAction{Approve, Reject, RetryTrace, Retrace} {
-		if _, err := c.ReviewFloorplan(ctx, "plan-one", action, "review note"); err != nil {
-			t.Fatal(err)
-		}
+	approved, err := c.API.ApproveFloorplanWithResponse(ctx, "p1", nil, api.ReviewRequest{})
+	if err != nil || Check(approved.HTTPResponse, approved.Body) != nil {
+		t.Fatalf("approve %v %v", approved, err)
 	}
-	if _, err := c.ReviewFloorplan(ctx, "plan-one", "unknown", ""); !errors.Is(err, ErrInput) {
-		t.Fatalf("unknown action: %v", err)
+	want := []string{
+		"GET /api/v1/info Bearer swp_1 ",
+		"GET /operator/v1/groups Bearer swp_2 ",
+		"POST /api/v1/floorplans/p1/approve Bearer swp_3 1",
 	}
-	if err := c.DeleteFloorplan(ctx, "plan-one"); err != nil {
-		t.Fatal(err)
-	}
-	var conflict *Problem
-	if err := c.DeleteFloorplan(ctx, "busy"); !errors.As(err, &conflict) || conflict.Status != http.StatusConflict {
-		t.Fatalf("busy delete: %v", err)
-	}
-	layout := api.EditRequest{Furniture: []api.FurnitureItem{{Id: "f-1", Type: "desk", X: 1, Y: 2}}}
-	if p, err := c.SaveEdit(ctx, "plan-one", layout); err != nil || p.Id != "plan-one" {
-		t.Fatalf("save edit=%+v err=%v", p, err)
-	}
-	if r, err := c.PublishEdit(ctx, "plan-one", layout); err != nil || r.Was != api.Draft {
-		t.Fatalf("publish edit=%+v err=%v", r, err)
-	}
-	if p, err := c.DiscardEdit(ctx, "plan-one"); err != nil || p.Id != "plan-one" {
-		t.Fatalf("discard edit=%+v err=%v", p, err)
-	}
-	if _, err := c.DetachFile(ctx, "plan-one", "file-sha"); err != nil {
-		t.Fatal(err)
-	}
-	processing, err := c.GetProcessing(ctx, "plan-one")
-	if err != nil || processing.Attempt != 2 {
-		t.Fatalf("processing=%+v err=%v", processing, err)
-	}
-	profile, err := c.GetProfile(ctx, "acme")
-	if err != nil || profile.Name != "acme" {
-		t.Fatalf("profile=%+v err=%v", profile, err)
-	}
-	if _, err := c.PutProfile(
-		ctx,
-		"acme",
-		api.LayerProfile{Rules: []api.LayerRule{{Role: "wall"}}},
-	); err != nil {
-		t.Fatal(err)
-	}
-	info, err := c.GetInfo(ctx)
-	if err != nil || info.Tracer != "auto" {
-		t.Fatalf("info=%+v err=%v", info, err)
-	}
-	runtime, err := c.GetRuntime(ctx)
-	if err != nil || runtime.Workers != 2 {
-		t.Fatalf("runtime=%+v err=%v", runtime, err)
-	}
-	artifact, err := c.GetArtifact(ctx, "plan-one", api.Model)
-	assertBody(t, artifact, err, "artifact bytes")
-	file, err := c.DownloadFile(ctx, "plan-one", "file-sha")
-	assertBody(t, file, err, "file bytes")
-}
-
-func assertBody(t *testing.T, response *http.Response, err error, want string) {
-	t.Helper()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer response.Body.Close()
-	body, err := io.ReadAll(response.Body)
-	if err != nil || string(body) != want {
-		t.Fatalf("body=%q err=%v", body, err)
+	if strings.Join(seen, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("sent:\n%s", strings.Join(seen, "\n"))
 	}
 }
 
-func TestUnitMultipartStreaming(t *testing.T) {
-	router := chi.NewRouter()
+type failingSource struct{}
+
+func (failingSource) Token(context.Context) (string, error) { return "", io.ErrUnexpectedEOF }
+
+func TestUnitTokenSourceFailureSendsNothing(t *testing.T) {
 	var calls atomic.Int32
-	router.Post(APIPrefix+"/floorplans", func(w http.ResponseWriter, r *http.Request) {
-		calls.Add(1)
-		checkMultipart(t, r, "image", "floor.dxf", "drawing bytes", "")
-		jsonReply(w, map[string]any{"plan": map[string]any{"id": "uploaded"}, "duplicate": false})
+	router := chi.NewRouter()
+	router.Get(APIPrefix+"/info", func(http.ResponseWriter, *http.Request) { calls.Add(1) })
+	c := clientFor(t, router, WithTokenSource(failingSource{}))
+	if _, err := c.API.GetInfoWithResponse(t.Context()); !errors.Is(err, io.ErrUnexpectedEOF) || calls.Load() != 0 {
+		t.Fatalf("calls=%d err=%v", calls.Load(), err)
+	}
+	// An empty token sends no Authorization header at all.
+	router.Get(APIPrefix+"/me", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := r.Header["Authorization"]; ok {
+			t.Error("empty token sent")
+		}
+		jsonReply(w, http.StatusOK, map[string]any{})
 	})
-	router.Post(APIPrefix+"/floorplans/{id}/files", func(w http.ResponseWriter, r *http.Request) {
-		calls.Add(1)
-		checkMultipart(t, r, "file", "spaces.dxf", "space bytes", "spaces")
-		jsonReply(w, map[string]any{"plan": map[string]any{"id": "uploaded"}, "duplicate": true})
-	})
-	c := clientFor(t, router)
-	result, err := c.UploadFloorplan(
-		t.Context(),
-		"/private/drawings/floor.dxf",
-		strings.NewReader("drawing bytes"),
-	)
-	if err != nil || result.Plan.Id != "uploaded" || result.Duplicate {
-		t.Fatalf("upload=%+v err=%v", result, err)
-	}
-	result, err = c.AttachFile(
-		t.Context(),
-		"uploaded",
-		"spaces.dxf",
-		api.AttachFloorplanFileMultipartBodyRoleSpaces,
-		strings.NewReader("space bytes"),
-	)
-	if err != nil || !result.Duplicate {
-		t.Fatalf("attachment=%+v err=%v", result, err)
-	}
-	if _, err := c.UploadFloorplan(t.Context(), "floor.dxf", nil); !errors.Is(err, ErrInput) {
-		t.Fatalf("nil source=%v", err)
-	}
-	if _, err := c.AttachFile(
-		t.Context(),
-		"uploaded",
-		"spaces.dxf",
-		"architecture",
-		strings.NewReader("x"),
-	); !errors.Is(
-		err,
-		ErrInput,
-	) {
-		t.Fatalf("invalid role=%v", err)
-	}
-	if calls.Load() != 2 {
-		t.Fatalf("invalid inputs reached server: %d", calls.Load())
+	c = clientFor(t, router, WithToken(""))
+	if r, err := c.API.GetMeWithResponse(t.Context()); err != nil || Check(r.HTTPResponse, r.Body) != nil {
+		t.Fatal(err)
 	}
 }
 
-func checkMultipart(t *testing.T, r *http.Request, field, filename, contents, role string) {
-	t.Helper()
-	reader, err := r.MultipartReader()
-	if err != nil {
-		t.Error(err)
-		return
-	}
-	found := false
-	for {
-		part, err := reader.NextPart()
-		if errors.Is(err, io.EOF) {
-			break
+func TestUnitCheckReadsProblems(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		body   string
+		want   error
+		title  string
+	}{
+		{400, `{"type":"urn:spaceweave:problem:invalid","title":"Bad Request","status":400,"detail":"no name"}`, ErrInvalid, "Bad Request"},
+		{422, `{"detail":"too long"}`, ErrInvalid, "Unprocessable Entity"},
+		{401, ``, ErrUnauthorized, "Unauthorized"},
+		{403, `not json`, ErrForbidden, "Forbidden"},
+		{404, `{}`, ErrNotFound, "Not Found"},
+		{409, `{"title":"Conflict","instance":"/run/1"}`, ErrConflict, "Conflict"},
+		{429, `{}`, ErrRateLimited, "Too Many Requests"},
+	} {
+		resp := &http.Response{StatusCode: tc.status, Header: http.Header{}}
+		err := Check(resp, []byte(tc.body))
+		var problem *Problem
+		if !errors.As(err, &problem) || !errors.Is(err, tc.want) || problem.Status != tc.status ||
+			problem.Title != tc.title || problem.Type == "" || problem.Error() == "" {
+			t.Errorf("%d: %+v %v", tc.status, problem, err)
 		}
-		if err != nil {
-			t.Error(err)
+		for _, other := range []error{ErrInvalid, ErrUnauthorized, ErrForbidden, ErrNotFound, ErrConflict, ErrRateLimited, io.EOF} {
+			if other != tc.want && errors.Is(err, other) {
+				t.Errorf("%d matches %v", tc.status, other)
+			}
+		}
+	}
+	err := Check(&http.Response{StatusCode: 400}, []byte(`{"title":"Bad Request","detail":"no name"}`))
+	if err.Error() != "Spaceweave HTTP 400: Bad Request: no name" {
+		t.Fatal(err)
+	}
+	if err := Check(&http.Response{StatusCode: 204}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := Check(nil, nil); !errors.Is(err, ErrNoResponse) {
+		t.Fatal(err)
+	}
+	limited := &http.Response{StatusCode: 429, Header: http.Header{}}
+	limited.Header.Set("Retry-After", "12")
+	limited.Header.Set("RateLimit-Policy", `"expensive";q=30;w=60`)
+	var problem *Problem
+	if !errors.As(Check(limited, nil), &problem) || problem.Bucket != "expensive" || problem.RetryAfter != 12*time.Second {
+		t.Fatalf("rate limited: %+v", problem)
+	}
+	if bucket(`standard;q=600;w=60, "expensive";q=30;w=60`) != "standard" || bucket("") != "" {
+		t.Fatal("bucket names")
+	}
+}
+
+func TestUnitStream(t *testing.T) {
+	router := chi.NewRouter()
+	router.Get(APIPrefix+"/floorplans/{id}/files/{sha}", func(w http.ResponseWriter, r *http.Request) {
+		if chi.URLParam(r, "id") == "gone" {
+			jsonReply(w, http.StatusNotFound, map[string]any{"title": "Not Found", "detail": "no such plan"})
 			return
 		}
-		body, err := io.ReadAll(part)
-		if err != nil {
-			t.Error(err)
-		}
-		if part.FormName() == "role" {
-			if string(body) != role {
-				t.Errorf("role=%s", body)
-			}
-			continue
-		}
-		found = true
-		if part.FormName() != field || part.FileName() != filename || string(body) != contents {
-			t.Errorf("part=%s filename=%s body=%q", part.FormName(), part.FileName(), body)
-		}
-	}
-	if !found {
-		t.Error("file part absent")
-	}
-}
-
-func TestUnitProblemsAndDecodingFailures(t *testing.T) {
-	cases := []struct {
-		name, body string
-		status     int
-		wantTitle  string
-	}{
-		{
-			"problem",
-			`{"type":"urn:spaceweave:state","title":"Conflict","status":409,"detail":"already running","instance":"/run/1"}`,
-			409,
-			"Conflict",
-		},
-		{"plain fallback", "upstream failure", 502, "Bad Gateway"},
-		{"partial problem", `{"detail":"missing plan"}`, 404, "Not Found"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			router := chi.NewRouter()
-			router.Get(APIPrefix+"/info", func(w http.ResponseWriter, _ *http.Request) {
-				w.WriteHeader(tc.status)
-				_, _ = io.WriteString(w, tc.body)
-			})
-			c := clientFor(t, router, WithRetry(Retry{MaxAttempts: 1}))
-			_, err := c.GetInfo(t.Context())
-			var problem *Problem
-			if !errors.As(err, &problem) || problem.Status != tc.status ||
-				problem.Title != tc.wantTitle ||
-				problem.Error() == "" {
-				t.Fatalf("problem=%+v err=%v", problem, err)
-			}
-			if tc.name == "problem" &&
-				(problem.Detail != "already running" || problem.Instance != "/run/1") {
-				t.Fatalf("problem fields lost: %+v", problem)
-			}
-		})
-	}
-	router := chi.NewRouter()
-	router.Get(
-		APIPrefix+"/info",
-		func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "not-json") },
-	)
+		_, _ = io.WriteString(w, "drawing bytes")
+	})
 	c := clientFor(t, router)
-	if _, err := c.GetInfo(t.Context()); err == nil {
-		t.Fatal("malformed successful JSON accepted")
+	resp, err := Stream(c.API.DownloadFloorplanFile(t.Context(), "p1", "sha"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if string(body) != "drawing bytes" {
+		t.Fatalf("body %q", body)
+	}
+	if _, err := Stream(c.API.DownloadFloorplanFile(t.Context(), "gone", "sha")); !errors.Is(err, ErrNotFound) { //nolint:bodyclose // Stream closes it
+		t.Fatalf("missing %v", err)
+	}
+	if _, err := Stream(nil, io.ErrUnexpectedEOF); !errors.Is(err, io.ErrUnexpectedEOF) { //nolint:bodyclose // there is none
+		t.Fatal(err)
 	}
 }
 
-func TestUnitGetRetriesNeverRepeatMutations(t *testing.T) {
+func TestUnitReadsRetryWithBackoffAndWritesDoNot(t *testing.T) {
 	router := chi.NewRouter()
 	var gets, posts atomic.Int32
 	router.Get(APIPrefix+"/info", func(w http.ResponseWriter, _ *http.Request) {
-		if gets.Add(1) < 3 {
-			w.Header().Set("Retry-After", "0")
-			w.WriteHeader(503)
+		if gets.Add(1) < 4 {
+			w.WriteHeader([]int{http.StatusBadGateway, http.StatusGatewayTimeout, http.StatusTooManyRequests}[gets.Load()-1])
 			return
 		}
-		jsonReply(w, map[string]any{"tracer": "auto"})
+		jsonReply(w, http.StatusOK, map[string]any{})
 	})
 	router.Post(APIPrefix+"/floorplans/{id}/approve", func(w http.ResponseWriter, _ *http.Request) {
 		posts.Add(1)
 		w.Header().Set("Retry-After", "0")
-		w.WriteHeader(503)
+		w.WriteHeader(http.StatusServiceUnavailable)
 	})
-	c := clientFor(t, router)
-	if _, err := c.GetInfo(t.Context()); err != nil || gets.Load() != 3 {
+	c := clientFor(t, router, WithRetry(Retry{MaxAttempts: 4, InitialDelay: 100 * time.Millisecond, MaxDelay: 300 * time.Millisecond}))
+	pauses := paused(c)
+	r, err := c.API.GetInfoWithResponse(t.Context())
+	if err != nil || Check(r.HTTPResponse, r.Body) != nil || gets.Load() != 4 {
 		t.Fatalf("GET attempts=%d err=%v", gets.Load(), err)
 	}
-	if _, err := c.ReviewFloorplan(
-		t.Context(),
-		"one",
-		Approve,
-		"",
-	); err == nil ||
-		posts.Load() != 1 {
+	// Half of 100, 200 and then the 300 cap, with no jitter added.
+	if fmt.Sprint(*pauses) != "[50ms 100ms 150ms]" {
+		t.Fatalf("pauses %v", *pauses)
+	}
+	c.random = func() float64 { return 1 }
+	*pauses = nil
+	gets.Store(2)
+	if _, err := c.API.GetInfoWithResponse(t.Context()); err != nil || fmt.Sprint(*pauses) != "[100ms]" {
+		t.Fatalf("full jitter: %v %v", *pauses, err)
+	}
+	ap, err := c.API.ApproveFloorplanWithResponse(t.Context(), "one", nil, api.ReviewRequest{})
+	if err != nil || Check(ap.HTTPResponse, ap.Body) == nil || posts.Load() != 1 {
 		t.Fatalf("write attempts=%d err=%v", posts.Load(), err)
 	}
 }
 
-func TestUnitRetryAfterBoundsAndContextCancellation(t *testing.T) {
-	for _, value := range []string{"3600", time.Now().Add(time.Hour).UTC().Format(http.TimeFormat), "9223372036854775807"} {
+func TestUnitRetryAfterIsHonouredWithinBounds(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for value, want := range map[string]string{
+		"1":                         "[1s]",
+		now.Add(time.Second).Format(http.TimeFormat): "[1s]",
+		now.Add(-time.Hour).Format(http.TimeFormat):  "[0s]",
+		"soon":                                       "[50ms]",
+		"3600":                                       "[]",
+		"9223372036854775807":                        "[]",
+	} {
 		t.Run(value, func(t *testing.T) {
 			var calls atomic.Int32
 			router := chi.NewRouter()
 			router.Get(APIPrefix+"/info", func(w http.ResponseWriter, _ *http.Request) {
-				calls.Add(1)
-				w.Header().Set("Retry-After", value)
-				w.WriteHeader(503)
+				if calls.Add(1) == 1 {
+					w.Header().Set("Retry-After", value)
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+				jsonReply(w, http.StatusOK, map[string]any{})
 			})
 			c := clientFor(t, router)
-			_, err := c.GetInfo(t.Context())
-			var problem *Problem
-			if !errors.As(err, &problem) || calls.Load() != 1 {
-				t.Fatalf("calls=%d err=%v", calls.Load(), err)
+			c.now = func() time.Time { return now }
+			pauses := paused(c)
+			r, err := c.API.GetInfoWithResponse(t.Context())
+			if err != nil || fmt.Sprint(*pauses) != want {
+				t.Fatalf("pauses %v err=%v", *pauses, err)
+			}
+			if want == "[]" && (Check(r.HTTPResponse, r.Body) == nil || calls.Load() != 1) {
+				t.Fatalf("calls=%d", calls.Load())
 			}
 		})
 	}
+}
+
+func TestUnitRetryStopsWithTheContext(t *testing.T) {
 	router := chi.NewRouter()
 	var calls atomic.Int32
 	router.Get(APIPrefix+"/info", func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)
 		w.Header().Set("Retry-After", "1")
-		w.WriteHeader(429)
+		w.WriteHeader(http.StatusTooManyRequests)
 	})
 	c := clientFor(t, router)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
-	if _, err := c.GetInfo(ctx); !errors.Is(err, context.DeadlineExceeded) || calls.Load() != 1 {
+	if _, err := c.API.GetInfoWithResponse(ctx); !errors.Is(err, context.DeadlineExceeded) || calls.Load() != 1 {
 		t.Fatalf("deadline calls=%d err=%v", calls.Load(), err)
 	}
 }
 
-func TestUnitCursorIterationAndEarlyStop(t *testing.T) {
+func TestUnitExpensiveCallsRetryOnlyWhenTold(t *testing.T) {
+	path := OperatorPrefix + "/principals/{type}/{id}/permissions"
+	for _, tc := range []struct {
+		status     int
+		retryAfter string
+		calls      int32
+	}{
+		{http.StatusBadGateway, "", 1},
+		{http.StatusServiceUnavailable, "", 1},
+		{http.StatusServiceUnavailable, "0", 2},
+		{http.StatusTooManyRequests, "0", 2},
+	} {
+		t.Run(fmt.Sprint(tc.status, tc.retryAfter), func(t *testing.T) {
+			var calls atomic.Int32
+			router := chi.NewRouter()
+			router.Get(path, func(w http.ResponseWriter, _ *http.Request) {
+				if calls.Add(1) == 1 {
+					if tc.retryAfter != "" {
+						w.Header().Set("Retry-After", tc.retryAfter)
+					}
+					w.WriteHeader(tc.status)
+					return
+				}
+				jsonReply(w, http.StatusOK, map[string]any{})
+			})
+			c := clientFor(t, router)
+			paused(c)
+			if _, err := c.Operator.GetPrincipalPermissionsWithResponse(t.Context(), operator.GetPrincipalPermissionsParamsPrincipalTypeUser, "u1"); err != nil ||
+				calls.Load() != tc.calls {
+				t.Fatalf("calls=%d err=%v", calls.Load(), err)
+			}
+		})
+	}
+	// A transport failure is not retried for an expensive read either.
+	var count int
+	c, err := New("http://spaceweave.invalid", WithHTTPClient(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		count++
+		return nil, io.ErrUnexpectedEOF
+	})}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Operator.GetPrincipalPermissionsWithResponse(t.Context(), operator.GetPrincipalPermissionsParamsPrincipalTypeUser, "u1"); !errors.Is(err, io.ErrUnexpectedEOF) || count != 1 {
+		t.Fatalf("attempts=%d err=%v", count, err)
+	}
+}
+
+// idempotent marks the operation at method and path idempotent until the
+// test ends: no operation is yet, but the transport is ready for one.
+func idempotent(t *testing.T, method, path string) {
+	t.Helper()
+	saved := templates[method]
+	t.Cleanup(func() { templates[method] = saved })
+	marked := make([]template, len(saved))
+	copy(marked, saved)
+	for i := range marked {
+		if marked[i].Path == path {
+			marked[i].Idempotent = true
+		}
+	}
+	templates[method] = marked
+}
+
+func TestUnitIdempotentWritesRetryWithOneKey(t *testing.T) {
+	idempotent(t, http.MethodPut, OperatorPrefix+"/groups/{groupId}")
+	var keys, bodies []string
+	router := chi.NewRouter()
+	router.Put(OperatorPrefix+"/groups/{groupId}", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		keys, bodies = append(keys, r.Header.Get(IdempotencyHeader)), append(bodies, string(body))
+		if len(keys) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		jsonReply(w, http.StatusOK, map[string]any{"id": "g1", "name": "G", "builtIn": false, "version": 2})
+	})
+	c := clientFor(t, router)
+	paused(c)
+	in := operator.GroupInput{Name: "G"}
+	r, err := c.Operator.UpdateGroupWithResponse(t.Context(), "g1", &operator.UpdateGroupParams{BasedOn: 1}, in)
+	if err != nil || Check(r.HTTPResponse, r.Body) != nil {
+		t.Fatal(err)
+	}
+	if len(keys) != 2 || keys[0] == "" || keys[0] != keys[1] || bodies[0] != bodies[1] || !strings.Contains(bodies[0], `"G"`) {
+		t.Fatalf("keys %v bodies %v", keys, bodies)
+	}
+	keys, bodies = nil, nil
+	_, err = c.Operator.UpdateGroupWithResponse(t.Context(), "g1", &operator.UpdateGroupParams{BasedOn: 1}, in,
+		func(_ context.Context, r *http.Request) error { r.Header.Set(IdempotencyHeader, "mine"); return nil })
+	if err != nil || keys[0] != "mine" || keys[1] != "mine" {
+		t.Fatalf("caller's key: %v %v", keys, err)
+	}
+	// A body that can't be read again is not sent again.
+	req := httptest.NewRequest(http.MethodPut, "/x", io.NopCloser(strings.NewReader("x")))
+	req.GetBody = nil
+	if retryable(req, Operation{Idempotent: true}, nil, io.ErrUnexpectedEOF) {
+		t.Fatal("unreplayable body retried")
+	}
+	req.GetBody = func() (io.ReadCloser, error) { return nil, io.ErrUnexpectedEOF }
+	c2, _ := New("http://spaceweave.invalid", WithHTTPClient(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, io.ErrClosedPipe
+	})}))
+	paused(c2)
+	if _, err := c2.retry.do(c2, req, c2.http, Operation{Idempotent: true}); !errors.Is(err, io.ErrUnexpectedEOF) { //nolint:bodyclose // none comes back
+		t.Fatalf("replay failure: %v", err)
+	}
+}
+
+func TestUnitExpensiveCallsRunOneAtATime(t *testing.T) {
+	router := chi.NewRouter()
+	router.Post(APIPrefix+"/policy-simulator", func(w http.ResponseWriter, _ *http.Request) {
+		jsonReply(w, http.StatusOK, map[string]any{})
+	})
+	router.Get(APIPrefix+"/info", func(w http.ResponseWriter, _ *http.Request) {
+		jsonReply(w, http.StatusOK, map[string]any{})
+	})
+	c := clientFor(t, router)
+	// A raw call holds its slot until its body is closed.
+	held, err := c.API.SimulatePolicy(t.Context(), nil, api.SimulatePolicyJSONRequestBody{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := c.API.SimulatePolicyWithResponse(ctx, nil, api.SimulatePolicyJSONRequestBody{}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("second expensive call: %v", err)
+	}
+	// Standard calls are not held up.
+	if _, err := c.API.GetInfoWithResponse(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	_ = held.Body.Close()
+	_ = held.Body.Close()
+	if _, err := c.API.SimulatePolicyWithResponse(t.Context(), nil, api.SimulatePolicyJSONRequestBody{}); err != nil {
+		t.Fatalf("after release: %v", err)
+	}
+	// With no limit, both run.
+	c = clientFor(t, router, WithConcurrency(CostExpensive, 0))
+	held, err = c.API.SimulatePolicy(t.Context(), nil, api.SimulatePolicyJSONRequestBody{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Body.Close() //nolint:errcheck // test cleanup
+	if _, err := c.API.SimulatePolicyWithResponse(t.Context(), nil, api.SimulatePolicyJSONRequestBody{}); err != nil {
+		t.Fatalf("unlimited: %v", err)
+	}
+}
+
+func TestUnitTimeoutsByCostClass(t *testing.T) {
+	c, err := New("http://localhost", WithHTTPClient(&http.Client{Timeout: 7 * time.Second}))
+	if err != nil || c.timeouts[CostStandard] != 7*time.Second || c.timeouts[CostExpensive] != 5*time.Minute {
+		t.Fatalf("%v %v", c.timeouts, err)
+	}
+	router := chi.NewRouter()
+	router.Get(APIPrefix+"/info", func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(time.Second):
+		}
+		jsonReply(w, http.StatusOK, map[string]any{})
+	})
+	c = clientFor(t, router, WithTimeout(CostStandard, 20*time.Millisecond), WithRetry(Retry{MaxAttempts: 1}))
+	if _, err := c.API.GetInfoWithResponse(t.Context()); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("timeout: %v", err)
+	}
+	c = clientFor(t, router, WithTimeout(CostStandard, 0), WithHTTPClient(&http.Client{Timeout: time.Millisecond}))
+	if c.timeouts[CostStandard] != 0 {
+		t.Fatal("an explicit timeout wins over the HTTP client's")
+	}
+}
+
+func TestUnitLookup(t *testing.T) {
+	for _, tc := range []struct{ method, path, id string }{
+		{"GET", "/api/v1/floorplans", "listFloorplans"},
+		{"GET", "/api/v1/floorplans/p1", "getFloorplan"},
+		{"POST", "/api/v1/floorplans/p1/edit/publish", "publishFloorplanEdit"},
+		{"GET", "/api/v1/branding/theme.css", "getBrandingTheme"},
+		{"GET", "/api/v1/branding/assets/abc", "getBrandingAsset"},
+		{"GET", "/operator/v1/groups", "listGroups"},
+		{"GET", "/api/v1/floorplans/", ""},
+		{"GET", "/api/v1/nothing", ""},
+		{"PATCH", "/api/v1/floorplans/p1", ""},
+	} {
+		op := Lookup(tc.method, tc.path)
+		if op.ID != tc.id || op.Cost == "" {
+			t.Errorf("%s %s: %+v", tc.method, tc.path, op)
+		}
+	}
+	if op := Lookup("POST", "/api/v1/floorplans"); op.Cost != CostExpensive || op.API != "api" {
+		t.Fatalf("upload: %+v", op)
+	}
+}
+
+func TestUnitPages(t *testing.T) {
 	var calls atomic.Int32
 	router := chi.NewRouter()
 	router.Get(APIPrefix+"/floorplans", func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		cursor := r.URL.Query().Get("cursor")
 		page := map[string]any{"plans": []any{map[string]any{"id": "first"}}, "nextCursor": "next"}
-		if cursor == "next" {
+		switch cursor {
+		case "next":
 			page = map[string]any{"plans": []any{map[string]any{"id": "second"}}}
-		}
-		if cursor == "loop" {
+		case "loop":
 			page["nextCursor"] = "loop"
+		case "gone":
+			jsonReply(w, http.StatusNotFound, map[string]any{})
+			return
+		case "empty":
+			w.WriteHeader(http.StatusOK)
+			return
 		}
-		jsonReply(w, page)
+		jsonReply(w, http.StatusOK, page)
+	})
+	router.Get(OperatorPrefix+"/events", func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("cursor") {
+		case "":
+			jsonReply(w, http.StatusOK, map[string]any{"events": []any{map[string]any{"event": map[string]any{"id": "e2"}}}, "next": "older"})
+		case "gone":
+			jsonReply(w, http.StatusForbidden, map[string]any{})
+		case "empty":
+			w.WriteHeader(http.StatusOK)
+		default:
+			jsonReply(w, http.StatusOK, map[string]any{"events": []any{map[string]any{"event": map[string]any{"id": "e1"}}}})
+		}
 	})
 	c := clientFor(t, router)
-	var ids []string
-	for floorplan, err := range c.Floorplans(t.Context(), nil) {
-		if err != nil {
-			t.Fatal(err)
+	ids := func(seq func(func(string, error) bool)) (string, error) {
+		var out []string
+		var last error
+		for id, err := range seq {
+			if err != nil {
+				last = err
+				continue
+			}
+			out = append(out, id)
 		}
-		ids = append(ids, floorplan.Id)
+		return strings.Join(out, ","), last
 	}
-	if strings.Join(ids, ",") != "first,second" || calls.Load() != 2 {
-		t.Fatalf("ids=%v calls=%d", ids, calls.Load())
-	}
-	for _, err := range c.Floorplans(t.Context(), nil) {
-		if err != nil {
-			t.Fatal(err)
+	plans := func(params *api.ListFloorplansParams) func(func(string, error) bool) {
+		return func(yield func(string, error) bool) {
+			for p, err := range c.Floorplans(t.Context(), params) {
+				if !yield(p.Id, err) {
+					return
+				}
+			}
 		}
+	}
+	seq := plans(nil)
+	for range 2 { // the same sequence walks from the start each time
+		if got, err := ids(seq); got != "first,second" || err != nil {
+			t.Fatalf("%s %v", got, err)
+		}
+	}
+	calls.Store(0)
+	for range c.Floorplans(t.Context(), nil) {
 		break
 	}
-	if calls.Load() != 3 {
+	if calls.Load() != 1 {
 		t.Fatal("iterator requested another page after break")
 	}
-	cursor := "loop"
-	var iterationErr error
-	for _, err := range c.Floorplans(t.Context(), &api.ListFloorplansParams{Cursor: &cursor}) {
-		iterationErr = err
-	}
-	if !errors.Is(iterationErr, ErrPagination) {
-		t.Fatalf("repeated cursor=%v", iterationErr)
+	for cursor, want := range map[string]error{"loop": ErrPagination, "gone": ErrNotFound, "empty": ErrNoResponse} {
+		if _, err := ids(plans(&api.ListFloorplansParams{Cursor: &cursor})); !errors.Is(err, want) {
+			t.Errorf("%s: %v", cursor, err)
+		}
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	for _, err := range c.Floorplans(ctx, nil) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("cancellation=%v", err)
+		}
+	}
+	events := func(params *operator.ListEventsParams) func(func(string, error) bool) {
+		return func(yield func(string, error) bool) {
+			for e, err := range c.Events(ctx, params) {
+				if !yield(e.Event.Id, err) {
+					return
+				}
+			}
+		}
+	}
+	ctx = t.Context()
+	if got, err := ids(events(nil)); got != "e2,e1" || err != nil {
+		t.Fatalf("events %s %v", got, err)
+	}
+	for cursor, want := range map[string]error{"gone": ErrForbidden, "empty": ErrNoResponse} {
+		if _, err := ids(events(&operator.ListEventsParams{Cursor: &cursor})); !errors.Is(err, want) {
+			t.Errorf("events %s: %v", cursor, err)
+		}
+	}
+	cancelled, stop := context.WithCancel(t.Context())
+	stop()
+	for _, err := range c.Events(cancelled, nil) {
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("events cancellation=%v", err)
 		}
 	}
 }
@@ -481,7 +594,7 @@ func TestUnitRedirectsConfineSecretsAndWrites(t *testing.T) {
 		if r.Header.Get("Authorization") != "" {
 			t.Error("credential leaked")
 		}
-		jsonReply(w, map[string]any{})
+		jsonReply(w, http.StatusOK, map[string]any{})
 	}))
 	external := httptest.NewServer(outside)
 	defer external.Close()
@@ -492,9 +605,8 @@ func TestUnitRedirectsConfineSecretsAndWrites(t *testing.T) {
 				http.Redirect(w, r, location, http.StatusFound)
 			})
 			c := clientFor(t, router, WithToken("secret"))
-			_, err := c.GetInfo(t.Context())
-			var problem *Problem
-			if !errors.As(err, &problem) || problem.Status != 302 {
+			r, err := c.API.GetInfoWithResponse(t.Context())
+			if err != nil || r.StatusCode() != http.StatusFound || Check(r.HTTPResponse, r.Body) == nil {
 				t.Fatalf("redirect=%v", err)
 			}
 		})
@@ -508,15 +620,27 @@ func TestUnitRedirectsConfineSecretsAndWrites(t *testing.T) {
 		writes.Add(1)
 		http.Redirect(w, r, APIPrefix+"/floorplans/second/approve", http.StatusTemporaryRedirect)
 	})
+	router.Get(APIPrefix+"/me", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, APIPrefix+"/me", http.StatusFound)
+	})
 	c := clientFor(t, router)
-	if _, err := c.ReviewFloorplan(
-		t.Context(),
-		"one",
-		Approve,
-		"",
-	); err == nil ||
-		writes.Load() != 1 {
+	if _, err := c.API.ApproveFloorplanWithResponse(t.Context(), "one", nil, api.ReviewRequest{}); err != nil || writes.Load() != 1 {
 		t.Fatalf("redirect repeated mutation: writes=%d err=%v", writes.Load(), err)
+	}
+	// An endless redirect stops after ten hops, and a caller's own policy
+	// still applies.
+	if r, err := c.API.GetMeWithResponse(t.Context()); err != nil || r.StatusCode() != http.StatusFound {
+		t.Fatalf("loop: %v", err)
+	}
+	refuse := errors.New("no redirects")
+	server := httptest.NewServer(router)
+	defer server.Close()
+	c, err := New(server.URL, WithHTTPClient(&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return refuse }}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.API.GetMeWithResponse(t.Context()); !errors.Is(err, refuse) {
+		t.Fatalf("caller's policy: %v", err)
 	}
 }
 
@@ -539,15 +663,17 @@ func TestUnitClientConfigurationAndScope(t *testing.T) {
 		if r.Header.Get("Authorization") != "" {
 			t.Error("a caller's own credential was sent")
 		}
-		jsonReply(w, map[string]any{})
+		jsonReply(w, http.StatusOK, map[string]any{})
 	})
 	c := clientFor(t, router)
-	resp, err := c.API.GetInfo(t.Context(), func(_ context.Context, r *http.Request) error {
+	r, err := c.API.GetInfoWithResponse(t.Context(), func(_ context.Context, r *http.Request) error {
 		r.Header.Set("Authorization", "Bearer inappropriate")
 		return nil
 	})
-	assertBody(t, resp, err, "{}\n")
-	_, err = c.API.GetInfo(t.Context(), func(_ context.Context, r *http.Request) error {
+	if err != nil || Check(r.HTTPResponse, r.Body) != nil {
+		t.Fatal(err)
+	}
+	_, err = c.API.GetInfoWithResponse(t.Context(), func(_ context.Context, r *http.Request) error {
 		r.URL, _ = url.Parse("http://elsewhere.invalid/api/v1/info")
 		return nil
 	})
@@ -570,18 +696,15 @@ func TestUnitTransportFailureRetriesOnlyReads(t *testing.T) {
 					return nil, io.ErrUnexpectedEOF
 				}),
 			}
-			c, err := New(
-				"http://spaceweave.invalid",
-				WithHTTPClient(httpClient),
-				WithRetry(Retry{MaxAttempts: 3}),
-			)
+			c, err := New("http://spaceweave.invalid", WithHTTPClient(httpClient), WithRetry(Retry{MaxAttempts: 3}))
 			if err != nil {
 				t.Fatal(err)
 			}
+			paused(c)
 			if method == http.MethodGet {
-				_, err = c.GetInfo(t.Context())
+				_, err = c.API.GetInfoWithResponse(t.Context())
 			} else {
-				_, err = c.ReviewFloorplan(t.Context(), "one", Approve, "")
+				_, err = c.API.ApproveFloorplanWithResponse(t.Context(), "one", nil, api.ReviewRequest{})
 			}
 			want := 1
 			if method == http.MethodGet {
@@ -594,9 +717,23 @@ func TestUnitTransportFailureRetriesOnlyReads(t *testing.T) {
 	}
 }
 
+func TestUnitWait(t *testing.T) {
+	if err := wait(t.Context(), time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := wait(ctx, time.Hour); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if v := jitter(); v < 0 || v >= 1 {
+		t.Fatal(v)
+	}
+}
+
 func ExampleClient_Floorplans() {
 	// Use a server origin, then iterate lazily through the public REST API.
-	client, err := New("https://spaceweave.example.com", WithToken("product-token"))
+	client, err := New("https://spaceweave.example.com", WithToken("swp_example"))
 	if err != nil {
 		panic(err)
 	}
@@ -606,4 +743,20 @@ func ExampleClient_Floorplans() {
 		}
 		fmt.Println(floorplan.Id)
 	}
+}
+
+func ExampleCheck() {
+	client, err := New("https://spaceweave.example.com", WithToken("swp_example"))
+	if err != nil {
+		panic(err)
+	}
+	r, err := client.API.GetFloorplanWithResponse(context.Background(), "plan-1")
+	if err != nil {
+		return // the request was not answered
+	}
+	if err := Check(r.HTTPResponse, r.Body); errors.Is(err, ErrNotFound) {
+		fmt.Println("no such plan")
+		return
+	}
+	fmt.Println(r.JSON200.Status)
 }

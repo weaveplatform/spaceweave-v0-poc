@@ -218,7 +218,7 @@ async function refresh() {
 async function loadSection() {
   const a = state.access;
   const id = state.route.id;
-  const roles = () => state.client.roles().then((r) => { a.roles = r; });
+  const roles = () => state.client.groups().then((r) => { a.roles = r; });
   const iam = state.iam;
   const detail = detailOf(id);
   if (detail) {
@@ -1120,7 +1120,7 @@ const chips = (items) => h('div', { class: 'adm-chips' }, items.map((t) => h('sp
 
 function roleChoices(checked = [], { name = 'roles', legend = 'Groups' } = {}) {
   return h('fieldset', { class: 'adm-checks' }, h('legend', { text: legend }),
-    (state.access.roles?.roles ?? []).map((r) => h('label', { class: 'adm-check' },
+    (state.access.roles?.groups ?? []).map((r) => h('label', { class: 'adm-check' },
       h('input', { type: 'checkbox', name, value: r.id, checked: checked.includes(r.id) ? true : null }),
       h('span', {}, h('strong', { text: r.name, style: 'font-weight:500' }), r.description ? h('small', { text: r.description }) : null))));
 }
@@ -1156,7 +1156,7 @@ function secretDialog({ title, lead, secret, label, extra = [] }) {
 function usersPage() {
   const a = state.access;
   const page = a.users ?? { users: [], total: 0 };
-  const roles = a.roles?.roles ?? [];
+  const roles = a.roles?.groups ?? [];
   const reload = async () => { try { await loadSection(); } catch (err) { toast(explain(err).message, true); } render(); };
   const search = h('label', { class: 'adm-search-box adm-header-search' }, icon('search', { size: 16 }),
     h('input', {
@@ -1253,7 +1253,7 @@ function userRolesDialog(u) {
 // User groups
 
 function groupsPage() {
-  const list = state.access.roles?.roles ?? [];
+  const list = state.access.roles?.groups ?? [];
   return {
     title: 'User groups', actions: [btn('Create group', { kind: 'primary', icon: 'plus', onclick: () => roleDialog() })],
     body: [h('p', { class: 'adm-muted adm-lead', text: 'Everyone in a group holds the policies attached to it. Open a group to manage its members and permissions. The built-in groups can\'t be renamed or deleted.' }),
@@ -1269,7 +1269,7 @@ function groupsPage() {
 
 /** roleDialog creates a group, then opens it, or renames one. */
 function roleDialog(role) {
-  const others = (state.access.roles?.roles ?? []).filter((r) => r.id !== role?.id);
+  const others = (state.access.roles?.groups ?? []).filter((r) => r.id !== role?.id);
   dialog({
     title: role ? `Rename ${role.name}` : 'Create group', submit: role ? 'Save' : 'Create group',
     body: [role ? null : h('p', { text: 'You can add people and attach policies once it is made.' }),
@@ -1279,7 +1279,7 @@ function roleDialog(role) {
       const found = checkRole(v, others);
       if (found.length) return found;
       const body = { name: v.name.trim(), ...(v.description.trim() ? { description: v.description.trim() } : {}) };
-      const done = await run(() => (role ? state.client.updateRole(role.id, role.version, body) : state.client.createRole(body)), `${body.name} is saved.`);
+      const done = await run(() => (role ? state.client.updateGroup(role.id, role.version, body) : state.client.createGroup(body)), `${body.name} is saved.`);
       if (done && !role) go(`group/${done.id}`);
       return done ? [] : false;
     },
@@ -1391,7 +1391,7 @@ const loopbackIP = () => /^(127\.|\[::1\])/.test(location.hostname);
 
 function ssoPage() {
   const list = state.access.providers ?? [];
-  const roles = state.access.roles?.roles ?? [];
+  const roles = state.access.roles?.groups ?? [];
   const add = btn('Add provider', { kind: 'primary', icon: 'plus', onclick: () => vendorPicker() });
   const yes = (b) => (b ? 'Yes' : 'No');
   const cards = list.map((p) => {
@@ -1496,7 +1496,7 @@ const GROUP_HINTS = {
 
 /** One group-to-role row of the provider form. */
 function mappingRow(group = '', role = '', placeholder = 'Group') {
-  const roles = state.access.roles?.roles ?? [];
+  const roles = state.access.roles?.groups ?? [];
   const row = h('div', { class: 'adm-mapping' },
     h('input', { name: 'groups', value: group, type: 'text', autocomplete: 'off', placeholder, 'aria-label': 'Group', maxlength: MAX_GROUP }),
     h('select', { name: 'groupRoles', class: 'adm-select', 'aria-label': 'Role' },
@@ -2015,7 +2015,7 @@ function subscriptionPage() {
 
 const PRINCIPAL_NOUNS = { user: 'User', group: 'User group', token: 'Application token' };
 const PRINCIPAL_SECTIONS = { user: ['users', 'People'], group: ['groups', 'User groups'], token: ['api-tokens', 'Application tokens'] };
-const groupNames = () => new Map((state.access.roles?.roles ?? []).map((r) => [r.id, r.name]));
+const groupNames = () => new Map((state.access.roles?.groups ?? []).map((r) => [r.id, r.name]));
 const policyLink = (id, name = id) => h('a', { href: detailHref('policy', id), text: name });
 const srnCode = (srn) => h('code', { class: 'adm-mono', text: srn });
 
@@ -2036,7 +2036,7 @@ async function loadDetail({ kind, id }) {
   const [perms, seen] = await Promise.all([
     client.permissions(kind, id),
     client.lastAccessed(kind, id).catch(() => ({ accessed: [] })),
-    client.roles().then((r) => { state.access.roles = r; }).catch(() => {}),
+    client.groups().then((r) => { state.access.roles = r; }).catch(() => {}),
     kind === 'group' ? client.groupMembers(id).then((m) => { iam.members = m.members; }) : null,
     kind === 'user' ? client.user(id).then((u) => { iam.user = u; }) : null,
   ]);
@@ -2184,7 +2184,7 @@ function principalPage({ kind, id }) {
 
 function groupPage(id) {
   const perms = state.iam.permissions;
-  const group = (state.access.roles?.roles ?? []).find((r) => r.id === id) ?? { id, name: perms.name, builtIn: true };
+  const group = (state.access.roles?.groups ?? []).find((r) => r.id === id) ?? { id, name: perms.name, builtIn: true };
   const members = state.iam.members ?? [];
   const tabs = [['members', `Members (${members.length})`], ['permissions', 'Permissions'], ['advisor', 'Access advisor']];
   const tab = pickTab(tabs);
@@ -2218,7 +2218,7 @@ function groupPage(id) {
     actions: group.builtIn ? [h('span', { class: 'adm-badge', text: 'Built-in' })] : [
       btn('Rename', { icon: 'pencil', onclick: () => roleDialog(group) }),
       btn('Delete', { icon: 'trash', kind: 'ghost-danger', onclick: () => confirmDialog(group.name, 'group', async () => {
-        if (await run(() => state.client.deleteRole(group.id, group.version), `${group.name} is deleted.`)) go('groups');
+        if (await run(() => state.client.deleteGroup(group.id, group.version), `${group.name} is deleted.`)) go('groups');
       }, null, `Its ${memberCountText(members.length)} lose everything it allows, and its inline policies are deleted. This can't be undone.`) }),
     ],
   };
@@ -2255,7 +2255,7 @@ function addPeopleDialog(group, members) {
 function userPage(id) {
   const perms = state.iam.permissions;
   const u = state.iam.user ?? { id, name: perms.name, roles: perms.groups ?? [] };
-  const roles = state.access.roles?.roles ?? [];
+  const roles = state.access.roles?.groups ?? [];
   const tabs = [['groups', `Groups (${u.roles.length})`], ['permissions', 'Permissions'], ['advisor', 'Access advisor']];
   const tab = pickTab(tabs);
   const change = btn('Change groups', { icon: 'shield', onclick: () => userRolesDialog(u) });
@@ -2482,7 +2482,7 @@ function simulatorPage() {
   const principals = h('select', { name: 'principal', class: 'adm-select', required: true },
     h('option', { value: '', text: 'Choose…' }),
     h('optgroup', { label: 'Users' }, (a.users?.users ?? []).map((u) => option(`user:${u.id}`, `${u.name} (${u.email})`))),
-    h('optgroup', { label: 'User groups' }, (a.roles?.roles ?? []).map((r) => option(`group:${r.id}`, r.name))),
+    h('optgroup', { label: 'User groups' }, (a.roles?.groups ?? []).map((r) => option(`group:${r.id}`, r.name))),
     h('optgroup', { label: 'Application tokens' }, (a.tokens ?? []).map((t) => option(`token:${t.id}`, t.name))));
   const area = (name, value, placeholder) => {
     const el = h('textarea', { name, class: 'adm-textarea', placeholder, spellcheck: 'false' });

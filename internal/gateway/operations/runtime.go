@@ -40,6 +40,9 @@ type Server struct {
 	// Events is the audit log and event subscriptions; their routes
 	// answer 404 without it.
 	Events evapi.Service
+	// RateLimit limits each operation, once routed, by its cost class;
+	// nil is no limit.
+	RateLimit func(http.Handler) http.Handler
 }
 
 var _ operator.StrictServerInterface = (*Server)(nil)
@@ -57,11 +60,16 @@ func (s *Server) Handler() http.Handler {
 			ResponseErrorHandlerFunc: httpkit.ResponseError,
 		},
 	)
+	var middlewares []operator.MiddlewareFunc
+	if s.RateLimit != nil {
+		middlewares = append(middlewares, s.RateLimit)
+	}
 	return operator.HandlerWithOptions(
 		strict,
 		operator.ChiServerOptions{
 			BaseURL:          "/operator/v1",
 			BaseRouter:       r,
+			Middlewares:      middlewares,
 			ErrorHandlerFunc: httpkit.RequestError,
 		},
 	)

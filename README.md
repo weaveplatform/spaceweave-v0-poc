@@ -432,6 +432,39 @@ sign-on, recovery and keeping identity in its own database.
 See [REST APIs and clients](docs/rest-apis.md) for endpoint tables, credential
 scope, compatibility and current storage/retry limitations.
 
+### Cost classes and rate limits
+
+Every operation in the contracts has a cost class, its
+`x-spaceweave-cost` extension: **standard**, or **expensive** for the few
+that start work far beyond answering a request. The expensive ones are
+uploading a floor plan or attaching a file to one, retracing and retrying
+one (each queues a conversion), the policy simulator, a principal's
+effective permissions and last-accessed report (a group's walks every
+member), and redelivering an event or sending a test one (both call out to
+the subscriber). `make generate` writes them into an operation table that
+the server and the Go SDK both read.
+
+The server gives each caller (the signed-in person or application, else
+the address a request comes from) a token bucket per class:
+`serve.rateLimits` in `spaceweave.yaml`, 600 standard and 30 expensive
+requests a minute by default (`--rate-standard` and `--rate-expensive`,
+or `SPACEWEAVE_RATE_STANDARD` and `SPACEWEAVE_RATE_EXPENSIVE`, as
+`<requests>/<duration>`; 0 requests is no limit). A request over the limit
+is answered `429 Too Many Requests` with a Problem, `Retry-After` in
+seconds, and the bucket named in the IETF rate limit header fields:
+
+```http
+HTTP/1.1 429 Too Many Requests
+Content-Type: application/problem+json
+Retry-After: 12
+RateLimit-Policy: "expensive";q=30;w=60
+RateLimit: "expensive";r=0;t=12
+```
+
+The Go SDK runs one expensive call at a time, gives them a longer timeout,
+and retries one only when the server says when (a 429 or 503 with
+`Retry-After`); see [Public Go packages](pkg/README.md).
+
 ## Branding
 
 The page's name, tagline, logos, favicon and colour themes come from the
@@ -600,7 +633,7 @@ starts from a current snapshot and updates again within minutes of creation.
 | `internal/platform/buildinfo/` | Version stamped in by `make build` |
 | `internal/layout/` | Import rules enforcing the selected module organisation |
 | `api/` | Product/operator OpenAPI fragments, bundles and generation configuration |
-| `pkg/sdk/` | Public typed SDK for product and operator consumers |
+| `pkg/sdk/` | Public SDK: a thin layer over the generated clients (auth, retries, cost classes, errors, pages, webhooks, uploads) |
 | `pkg/client/` | Generated Go clients and wire types |
 | `docs/` | Design notes and decision records |
 | `test/acceptance/` | Acceptance tests against real dependencies (excluded from `make test`) |

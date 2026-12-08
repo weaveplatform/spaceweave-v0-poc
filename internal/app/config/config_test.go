@@ -156,6 +156,7 @@ func TestUnitValidate(t *testing.T) {
 		"prices":       func(c *Config) { c.Prices.CacheRead = -1 },
 		"settle":       func(c *Config) { c.Settle = -time.Second },
 		"serve":        func(c *Config) { c.Serve.Site = "" },
+		"rate":         func(c *Config) { c.Serve.RateLimits.Expensive.Per = time.Millisecond },
 		"profile path": func(c *Config) { c.Profile = "../acme" },
 		"builtin":      func(c *Config) { c.Profile = "generic" },
 	}
@@ -166,7 +167,7 @@ func TestUnitValidate(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if len(Env) != 12+22 { // 22 blob variables, checked in TestUnitBlobEnvironment
+	if len(Env) != 14+22 { // 22 blob variables, checked in TestUnitBlobEnvironment
 		t.Fatal("Env documents every variable applyEnv reads")
 	}
 }
@@ -225,5 +226,31 @@ func TestUnitDatabase(t *testing.T) {
 		if err := c.Validate(); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%q: %v", bad, err)
 		}
+	}
+}
+
+func TestUnitRateLimits(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "c.yaml")
+	if err := os.WriteFile(p, []byte("serve:\n  rateLimits:\n    standard: {requests: 100, per: 10s}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(p, true, env(map[string]string{"SPACEWEAVE_RATE_EXPENSIVE": "0/1m"}))
+	if err != nil || c.Serve.RateLimits.Standard.Requests != 100 || c.Serve.RateLimits.Standard.Per != 10*time.Second ||
+		c.Serve.RateLimits.Expensive.Requests != 0 {
+		t.Fatalf("%+v %v", c.Serve.RateLimits, err)
+	}
+	c, err = Load(p, true, env(map[string]string{"SPACEWEAVE_RATE_STANDARD": "5/1m"}))
+	if err != nil || c.Serve.RateLimits.Standard.Requests != 5 {
+		t.Fatalf("environment over file: %+v %v", c.Serve.RateLimits, err)
+	}
+	if _, err := Load(p, true, env(map[string]string{"SPACEWEAVE_RATE_STANDARD": "lots"})); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("bad rate: %v", err)
+	}
+	if err := os.WriteFile(p, []byte("serve:\n  rateLimits:\n    standard: {requests: 100, window: 10s}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(p, true, env(nil)); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("unknown key: %v", err)
 	}
 }

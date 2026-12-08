@@ -618,3 +618,14 @@ func TestUnitProductUnavailableProfilesAndCorruptArtifacts(t *testing.T) {
 		http.StatusNotFound,
 	)
 }
+
+func TestUnitProductRateLimitRunsFirst(t *testing.T) {
+	limited := func(http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTooManyRequests) })
+	}
+	w := httptest.NewRecorder()
+	(&Server{RateLimit: limited}).ProductHandler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/info", nil))
+	if w.Code != http.StatusTooManyRequests {
+		t.Fatalf("got %d", w.Code)
+	}
+}

@@ -486,6 +486,7 @@ func TestUnitServe(t *testing.T) {
 	go func() {
 		exited <- Execute(ctx, e.app(), []string{
 			"serve", "--addr", "127.0.0.1:0", "--site", site, "--allow-host", "studio.local", "--profile", "acme",
+			"--rate-standard", "1000/1m", "--rate-expensive", "100/1m",
 		})
 	}()
 	base := servedURL(t, e.stderr, exited)
@@ -619,6 +620,11 @@ func TestUnitServeErrors(t *testing.T) {
 		"nope",
 	); code != 1 ||
 		!strings.Contains(e.stderr.String(), "listen") {
+		t.Fatalf("%d %s", code, e.stderr)
+	}
+	e.stderr = &syncBuffer{}
+	if code := e.run("serve", "--site", site, "--rate-expensive", "lots"); code == 0 ||
+		!strings.Contains(e.stderr.String(), "a rate is") {
 		t.Fatalf("%d %s", code, e.stderr)
 	}
 	e.stderr = &syncBuffer{}

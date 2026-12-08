@@ -11,6 +11,7 @@ import (
 
 	"github.com/weaveplatform/spaceweave/api"
 	"github.com/weaveplatform/spaceweave/internal/devtools/openapibundle"
+	"github.com/weaveplatform/spaceweave/internal/devtools/optable"
 )
 
 func TestUnitCommittedContracts(t *testing.T) {
@@ -66,7 +67,7 @@ func TestUnitCommittedContracts(t *testing.T) {
 				"createBuilding", "updateBuilding", "deleteBuilding", "createFloor", "updateFloor", "deleteFloor",
 				"assignFloorPlan", "unassignFloorPlan",
 				"listUsers", "inviteUser", "getUser", "updateUser", "resetUserPassword",
-				"listRoles", "createRole", "updateRole", "deleteRole", "listGroupMembers", "addGroupMembers", "removeGroupMember",
+				"listGroups", "createGroup", "updateGroup", "deleteGroup", "listGroupMembers", "addGroupMembers", "removeGroupMember",
 				"getAccessSettings", "updateAccessSettings",
 				"listApplicationTokens", "createApplicationToken", "revokeApplicationToken",
 				"listEvents", "listEventTypes", "listEventSubscriptions", "createEventSubscription", "getEventSubscription",
@@ -95,7 +96,7 @@ func TestUnitCommittedContracts(t *testing.T) {
 // operatorWrites are the path prefixes operator writes may use.
 var operatorWrites = []string{
 	"/branding", "/organisation", "/sites", "/buildings", "/floors",
-	"/users", "/roles", "/groups", "/access-settings", "/application-tokens", "/identity-providers",
+	"/users", "/groups", "/access-settings", "/application-tokens", "/identity-providers",
 	"/policies", "/policy-validation", "/principals", "/guardrails", "/event-subscriptions",
 }
 
@@ -120,6 +121,56 @@ func TestUnitProductMutationHeaderIsPartOfContract(t *testing.T) {
 			if !found {
 				t.Fatalf("mutation guard missing from %s %s", method, path)
 			}
+		}
+	}
+}
+
+// The product calls them groups; a "role" left in an operation or schema
+// name would surface in every generated client and server.
+func TestUnitContractsSayGroupsNotRoles(t *testing.T) {
+	for name, document := range map[string][]byte{"api": api.Product, "operator": api.Operator} {
+		doc, err := openapi3.NewLoader().LoadFromData(document)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for path, item := range doc.Paths.Map() {
+			for method, op := range item.Operations() {
+				if strings.Contains(strings.ToLower(op.OperationID), "role") {
+					t.Errorf("%s: %s %s is named %s", name, method, path, op.OperationID)
+				}
+			}
+		}
+		for schema := range doc.Components.Schemas {
+			if strings.Contains(strings.ToLower(schema), "role") {
+				t.Errorf("%s: schema %s", name, schema)
+			}
+		}
+	}
+}
+
+// Every operation names a cost class the rate limits know, or none, and
+// declares the 429 those limits answer with.
+func TestUnitContractsDeclareCostAndRateLimit(t *testing.T) {
+	for name, document := range map[string][]byte{"api": api.Product, "operator": api.Operator} {
+		doc, err := openapi3.NewLoader().LoadFromData(document)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for path, item := range doc.Paths.Map() {
+			for method, op := range item.Operations() {
+				if v, ok := op.Extensions[optable.CostExtension]; ok && !slices.ContainsFunc(optable.Costs, func(c string) bool { return c == v }) {
+					t.Errorf("%s: %s %s has cost %v", name, method, path, v)
+				}
+				if v, ok := op.Extensions[optable.IdempotentExtension]; ok && v != true && v != false {
+					t.Errorf("%s: %s %s has idempotent %v", name, method, path, v)
+				}
+				if r := op.Responses.Status(429); r == nil || r.Ref != "#/components/responses/RateLimited" {
+					t.Errorf("%s: %s %s does not declare the rate limit's 429", name, method, path)
+				}
+			}
+		}
+		if _, err := optable.Read(optable.Contract{API: name, Document: document}); err != nil {
+			t.Error(err)
 		}
 	}
 }

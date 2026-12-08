@@ -59,6 +59,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -74,6 +76,7 @@ paths:
   /policy-simulator:
     post:
       operationId: simulatePolicy
+      x-spaceweave-cost: expensive
       parameters:
         - $ref: '#/components/parameters/LocalMutationGuard'
       requestBody:
@@ -138,6 +141,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -217,6 +222,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:

@@ -22,7 +22,8 @@ func Outputs() []string {
 			"pkg/client/"+surface+"/client.gen.go",
 		)
 	}
-	return paths
+	// The operation tables, read from both bundles (tools/optable).
+	return append(paths, "internal/platform/gen/operations/operations.gen.go", "pkg/sdk/operations.gen.go")
 }
 
 // Verify compares bytes before and after generation, so untracked outputs are

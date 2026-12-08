@@ -25,6 +25,18 @@ serve:
   addr: 127.0.0.1:8000                          # SPACEWEAVE_ADDR, --addr
   site: web/floorplan-iso                       # --site
   # hosts: [studio.local]                       # --allow-host; extra host names to answer to (loopback only by default)
+  # Each caller's allowance (a signed-in person or application, else an
+  # address), by the cost class the API contracts give each operation:
+  # expensive ones are uploads, conversions, the policy simulator, effective
+  # permissions and event deliveries. Spent, a request is answered 429 with
+  # Retry-After. 0 requests is no limit.
+  rateLimits:
+    standard:                                   # SPACEWEAVE_RATE_STANDARD, --rate-standard (600/1m)
+      requests: 600
+      per: 1m
+    expensive:                                  # SPACEWEAVE_RATE_EXPENSIVE, --rate-expensive (30/1m)
+      requests: 30
+      per: 1m
 
 # A run stops at whichever limit it hits first. A valid trace by then is
 # still published as a draft, marked as stopped early.

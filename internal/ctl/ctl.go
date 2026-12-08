@@ -119,7 +119,11 @@ func New(app App) *cobra.Command {
 			0,
 			client,
 			func(cmd *cobra.Command, c *sdk.Client, _ []string) (any, error) {
-				return c.GetInfo(cmd.Context())
+				r, err := c.API.GetInfoWithResponse(cmd.Context())
+				if err != nil {
+					return nil, fmt.Errorf("read info: %w", err)
+				}
+				return r.JSON200, checked(r.HTTPResponse, r.Body)
 			},
 		),
 		floorplans(client),
@@ -134,7 +138,7 @@ func New(app App) *cobra.Command {
 		login(&endpoint, creds, withToken),
 		logout(&endpoint, creds),
 		remote("whoami", "Show who the token belongs to and what it may do", 0, client,
-			func(cmd *cobra.Command, c *sdk.Client, _ []string) (any, error) { return c.Me(cmd.Context()) }),
+			func(cmd *cobra.Command, c *sdk.Client, _ []string) (any, error) { return me(cmd.Context(), c) }),
 		tokens(client),
 		users(client),
 	)
@@ -142,6 +146,69 @@ func New(app App) *cobra.Command {
 }
 
 type clientFunc func() (*sdk.Client, error)
+
+// checked is the Problem a generated call's response carries, if any.
+func checked(resp *http.Response, body []byte) error {
+	return sdk.Check(resp, body) //nolint:wrapcheck // the Problem is the command's error
+}
+
+func me(ctx context.Context, c *sdk.Client) (*api.Me, error) {
+	r, err := c.API.GetMeWithResponse(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("who am I: %w", err)
+	}
+	return r.JSON200, checked(r.HTTPResponse, r.Body)
+}
+
+// The review actions, each its own operation.
+const (
+	approve = "approve"
+	reject  = "reject"
+	retry   = "retry"
+	retrace = "retrace"
+)
+
+func review(ctx context.Context, c *sdk.Client, id, action, note string) (*api.ReviewReply, error) {
+	body := api.ReviewRequest{Note: &note}
+	var resp *http.Response
+	var data []byte
+	var reply *api.ReviewReply
+	switch action {
+	case approve:
+		r, err := c.API.ApproveFloorplanWithResponse(ctx, id, nil, body)
+		if err != nil {
+			return nil, fmt.Errorf("approve: %w", err)
+		}
+		resp, data, reply = r.HTTPResponse, r.Body, r.JSON200
+	case reject:
+		r, err := c.API.RejectFloorplanWithResponse(ctx, id, nil, body)
+		if err != nil {
+			return nil, fmt.Errorf("reject: %w", err)
+		}
+		resp, data, reply = r.HTTPResponse, r.Body, r.JSON200
+	case retry:
+		r, err := c.API.RetryFloorplanWithResponse(ctx, id, nil, body)
+		if err != nil {
+			return nil, fmt.Errorf("retry: %w", err)
+		}
+		resp, data, reply = r.HTTPResponse, r.Body, r.JSON200
+	default:
+		r, err := c.API.RetraceFloorplanWithResponse(ctx, id, nil, body)
+		if err != nil {
+			return nil, fmt.Errorf("retrace: %w", err)
+		}
+		resp, data, reply = r.HTTPResponse, r.Body, r.JSON200
+	}
+	return reply, checked(resp, data)
+}
+
+func getFloorplan(ctx context.Context, c *sdk.Client, id string) (*api.Floorplan, error) {
+	r, err := c.API.GetFloorplanWithResponse(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("read floorplan: %w", err)
+	}
+	return r.JSON200, checked(r.HTTPResponse, r.Body)
+}
 
 func command(
 	use, short string,
@@ -200,12 +267,16 @@ func floorplans(client clientFunc) *cobra.Command {
 				params.Cursor = &cursor
 			}
 			if !all {
-				return c.ListFloorplans(cmd.Context(), params)
+				r, err := c.API.ListFloorplansWithResponse(cmd.Context(), params)
+				if err != nil {
+					return nil, fmt.Errorf("list floorplans: %w", err)
+				}
+				return r.JSON200, checked(r.HTTPResponse, r.Body)
 			}
 			plans := []api.Floorplan{}
 			for plan, err := range c.Floorplans(cmd.Context(), params) {
 				if err != nil {
-					return nil, err
+					return nil, err //nolint:wrapcheck // the SDK names the request
 				}
 				plans = append(plans, plan)
 			}
@@ -222,13 +293,17 @@ func floorplans(client clientFunc) *cobra.Command {
 			1,
 			client,
 			func(cmd *cobra.Command, c *sdk.Client, args []string) (any, error) {
-				return c.GetFloorplan(cmd.Context(), args[0])
+				return getFloorplan(cmd.Context(), c, args[0])
 			},
 		),
 		upload(client),
 		remote("processing ID", "Read floorplan processing status", 1, client,
 			func(cmd *cobra.Command, c *sdk.Client, args []string) (any, error) {
-				return c.GetProcessing(cmd.Context(), args[0])
+				r, err := c.API.GetFloorplanProcessingWithResponse(cmd.Context(), args[0])
+				if err != nil {
+					return nil, fmt.Errorf("read processing: %w", err)
+				}
+				return r.JSON200, checked(r.HTTPResponse, r.Body)
 			}),
 		files(client),
 		download(client, false),
@@ -236,17 +311,18 @@ func floorplans(client clientFunc) *cobra.Command {
 		edits(client),
 		remote("delete ID", "Delete a floorplan and all its files", 1, client,
 			func(cmd *cobra.Command, c *sdk.Client, args []string) (any, error) {
-				if err := c.DeleteFloorplan(cmd.Context(), args[0]); err != nil {
-					return nil, err //nolint:wrapcheck // the SDK names the request
+				r, err := c.API.DeleteFloorplanWithResponse(cmd.Context(), args[0], nil)
+				if err != nil {
+					return nil, fmt.Errorf("delete floorplan: %w", err)
 				}
-				return map[string]string{"deleted": args[0]}, nil
+				return map[string]string{"deleted": args[0]}, checked(r.HTTPResponse, r.Body)
 			}),
 	)
-	for _, action := range []sdk.ReviewAction{sdk.Approve, sdk.Reject, sdk.RetryTrace, sdk.Retrace} {
+	for _, action := range []string{approve, reject, retry, retrace} {
 		var note string
-		cmd := remote(string(action)+" ID", "Apply an explicit floorplan review action", 1, client,
+		cmd := remote(action+" ID", "Apply an explicit floorplan review action", 1, client,
 			func(cmd *cobra.Command, c *sdk.Client, args []string) (any, error) {
-				return c.ReviewFloorplan(cmd.Context(), args[0], action, note)
+				return review(cmd.Context(), c, args[0], action, note)
 			})
 		cmd.Flags().StringVar(&note, "note", "", "review note")
 		root.AddCommand(cmd)
@@ -269,9 +345,17 @@ func edits(client clientFunc) *cobra.Command {
 					return nil, err
 				}
 				if publish {
-					return c.PublishEdit(cmd.Context(), args[0], edit)
+					r, err := c.API.PublishFloorplanEditWithResponse(cmd.Context(), args[0], nil, edit)
+					if err != nil {
+						return nil, fmt.Errorf("publish edit: %w", err)
+					}
+					return r.JSON200, checked(r.HTTPResponse, r.Body)
 				}
-				return c.SaveEdit(cmd.Context(), args[0], edit)
+				r, err := c.API.SaveFloorplanEditWithResponse(cmd.Context(), args[0], nil, edit)
+				if err != nil {
+					return nil, fmt.Errorf("save edit: %w", err)
+				}
+				return r.JSON200, checked(r.HTTPResponse, r.Body)
 			})
 		cmd.Flags().StringVar(&basedOn, "based-on", "",
 			"the floorplan's updatedAt the edit began from (default: FILE's basedOn, else the floorplan's current updatedAt)")
@@ -282,7 +366,11 @@ func edits(client clientFunc) *cobra.Command {
 		send("publish", "Make a layout the floorplan's model and approve it", true),
 		remote("discard ID", "Drop the floorplan's unpublished layout edit", 1, client,
 			func(cmd *cobra.Command, c *sdk.Client, args []string) (any, error) {
-				return c.DiscardEdit(cmd.Context(), args[0])
+				r, err := c.API.DiscardFloorplanEditWithResponse(cmd.Context(), args[0], nil)
+				if err != nil {
+					return nil, fmt.Errorf("discard edit: %w", err)
+				}
+				return r.JSON200, checked(r.HTTPResponse, r.Body)
 			}),
 	)
 	return root
@@ -324,9 +412,9 @@ func editRequest(cmd *cobra.Command, c *sdk.Client, id, file, basedOn string) (a
 	case fromFile.BasedOn != nil:
 		edit.BasedOn = *fromFile.BasedOn
 	default:
-		plan, err := c.GetFloorplan(cmd.Context(), id)
+		plan, err := getFloorplan(cmd.Context(), c, id)
 		if err != nil {
-			return api.EditRequest{}, err //nolint:wrapcheck // the SDK names the request
+			return api.EditRequest{}, err
 		}
 		edit.BasedOn = plan.UpdatedAt
 	}
@@ -359,6 +447,7 @@ func upload(client clientFunc) *cobra.Command {
 				return nil, err
 			}
 			defer file.Close() //nolint:errcheck // read-only input
+			//nolint:wrapcheck // the SDK names the request
 			return c.UploadFloorplan(cmd.Context(), filename, file)
 		})
 	cmd.Flags().StringVar(&name, "name", "", "uploaded file name (required for stdin)")
@@ -375,6 +464,7 @@ func files(client clientFunc) *cobra.Command {
 				return nil, err
 			}
 			defer file.Close() //nolint:errcheck // read-only input
+			//nolint:wrapcheck // the SDK names the request
 			return c.AttachFile(
 				cmd.Context(),
 				args[0],
@@ -388,7 +478,11 @@ func files(client clientFunc) *cobra.Command {
 	root.AddCommand(attach,
 		remote("detach ID SHA", "Detach an attached file", 2, client,
 			func(cmd *cobra.Command, c *sdk.Client, args []string) (any, error) {
-				return c.DetachFile(cmd.Context(), args[0], args[1])
+				r, err := c.API.DetachFloorplanFileWithResponse(cmd.Context(), args[0], args[1], nil)
+				if err != nil {
+					return nil, fmt.Errorf("detach file: %w", err)
+				}
+				return r.JSON200, checked(r.HTTPResponse, r.Body)
 			}), download(client, false),
 	)
 	return root
@@ -412,9 +506,11 @@ func download(client clientFunc, artifact bool) *cobra.Command {
 				if !kind.Valid() {
 					return fmt.Errorf("%w: unknown artifact %q", ErrUsage, args[1])
 				}
-				response, err = c.GetArtifact(cmd.Context(), args[0], kind)
+				//nolint:bodyclose // Stream closes a failed response; a good one is closed below
+				response, err = sdk.Stream(c.API.GetFloorplanArtifact(cmd.Context(), args[0], kind))
 			} else {
-				response, err = c.DownloadFile(cmd.Context(), args[0], args[1])
+				//nolint:bodyclose // Stream closes a failed response; a good one is closed below
+				response, err = sdk.Stream(c.API.DownloadFloorplanFile(cmd.Context(), args[0], args[1]))
 			}
 			if err != nil {
 				return fmt.Errorf("download: %w", err)
@@ -451,7 +547,11 @@ func profiles(client clientFunc) *cobra.Command {
 	root.AddCommand(
 		remote("get NAME", "Read a layer profile", 1, client,
 			func(cmd *cobra.Command, c *sdk.Client, args []string) (any, error) {
-				return c.GetProfile(cmd.Context(), args[0])
+				r, err := c.API.GetLayerProfileWithResponse(cmd.Context(), args[0])
+				if err != nil {
+					return nil, fmt.Errorf("read layer profile: %w", err)
+				}
+				return r.JSON200, checked(r.HTTPResponse, r.Body)
 			}),
 		remote("put NAME FILE", "Replace a profile from JSON ('-' for stdin)", 2, client,
 			func(cmd *cobra.Command, c *sdk.Client, args []string) (any, error) {
@@ -473,7 +573,11 @@ func profiles(client clientFunc) *cobra.Command {
 						ErrUsage,
 					)
 				}
-				return c.PutProfile(cmd.Context(), args[0], profile)
+				r, err := c.API.PutLayerProfileWithResponse(cmd.Context(), args[0], nil, profile)
+				if err != nil {
+					return nil, fmt.Errorf("save layer profile: %w", err)
+				}
+				return r.JSON200, checked(r.HTTPResponse, r.Body)
 			}),
 	)
 	return root
@@ -489,7 +593,13 @@ func operator(client clientFunc) *cobra.Command {
 		"Read installation tracing runtime",
 		0,
 		client,
-		func(cmd *cobra.Command, c *sdk.Client, _ []string) (any, error) { return c.GetRuntime(cmd.Context()) },
+		func(cmd *cobra.Command, c *sdk.Client, _ []string) (any, error) {
+			r, err := c.Operator.GetRuntimeWithResponse(cmd.Context())
+			if err != nil {
+				return nil, fmt.Errorf("read runtime: %w", err)
+			}
+			return r.JSON200, checked(r.HTTPResponse, r.Body)
+		},
 	))
 	return root
 }

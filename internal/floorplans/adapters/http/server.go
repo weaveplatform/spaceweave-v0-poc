@@ -106,6 +106,9 @@ type Server struct {
 	// SetupCodeFile is where the setup code was written, for the
 	// first-user page to point at.
 	SetupCodeFile string
+	// RateLimit limits each v1 operation, once routed, by its cost class;
+	// nil is no limit.
+	RateLimit func(http.Handler) http.Handler
 }
 
 // Handler routes requests.

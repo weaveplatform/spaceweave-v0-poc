@@ -31,6 +31,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/plan"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/vector"
 	"github.com/weaveplatform/spaceweave/internal/gateway/operations"
+	"github.com/weaveplatform/spaceweave/internal/gateway/ratelimit"
 	idhttp "github.com/weaveplatform/spaceweave/internal/identity/adapters/http"
 	"github.com/weaveplatform/spaceweave/internal/platform/buildinfo"
 	operator "github.com/weaveplatform/spaceweave/internal/platform/gen/operator"
@@ -69,6 +70,7 @@ type flags struct {
 	addr    string
 	site    string
 	hosts   []string
+	rates   [2]string
 }
 
 // Execute runs the command line and returns the process exit code.
@@ -183,6 +185,16 @@ func (f *flags) load(cmd *cobra.Command, app App) (config.Config, error) {
 	}
 	if set("allow-host") {
 		c.Serve.Hosts = append(c.Serve.Hosts, f.hosts...)
+	}
+	for i, p := range []*ratelimit.Rate{&c.Serve.RateLimits.Standard, &c.Serve.RateLimits.Expensive} {
+		if !set([]string{"rate-standard", "rate-expensive"}[i]) {
+			continue
+		}
+		r, err := ratelimit.ParseRate(f.rates[i])
+		if err != nil {
+			return c, fmt.Errorf("%w: %w", ErrUsage, err)
+		}
+		*p = r
 	}
 	if err := c.Validate(); err != nil {
 		return c, fmt.Errorf("%w: %w", ErrUsage, err)
@@ -363,6 +375,7 @@ func serveCmd(app App, f *flags) *cobra.Command {
 					strings.ToLower(h),
 				) // a named interface answers to its own address
 			}
+			limit := ratelimit.New(d.c.Serve.RateLimits, time.Now).Middleware
 			srv := &server.Server{
 				Store:     d.module.Plans(),
 				Assets:    d.module.Assets(),
@@ -378,6 +391,7 @@ func serveCmd(app App, f *flags) *cobra.Command {
 				// The page only names the file; it is the server's own path,
 				// shown to whoever can already reach the site.
 				SetupCodeFile: setupFile,
+				RateLimit:     limit,
 			}
 			operator := &operations.Server{
 				Plans:     d.module.Plans(),
@@ -390,6 +404,7 @@ func serveCmd(app App, f *flags) *cobra.Command {
 				Identity:  people,
 				Access:    people,
 				Events:    ev.Module,
+				RateLimit: limit,
 			}
 			hs := &http.Server{
 				Handler: application.Router(
@@ -433,6 +448,8 @@ func serveCmd(app App, f *flags) *cobra.Command {
 	fl.StringVar(&f.addr, "addr", "", "listen address (default "+config.Default().Serve.Addr+")")
 	fl.StringVar(&f.site, "site", "", "the microsite's folder")
 	fl.StringSliceVar(&f.hosts, "allow-host", nil, "extra host name to answer to (repeatable)")
+	fl.StringVar(&f.rates[0], "rate-standard", "", "each caller's standard requests, such as 600/1m (0 for no limit)")
+	fl.StringVar(&f.rates[1], "rate-expensive", "", "each caller's expensive requests, such as 30/1m (0 for no limit)")
 	return cmd
 }
 

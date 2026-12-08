@@ -102,37 +102,37 @@ func (s *Server) ResetUserPassword(
 	return operator.ResetUserPassword200JSONResponse(out), err
 }
 
-// ListRoles is every group, with its member count and attached policies.
-func (s *Server) ListRoles(ctx context.Context, _ operator.ListRolesRequestObject) (operator.ListRolesResponseObject, error) {
-	out, err := admin[operator.RoleList](ctx, s, false, func(struct{}) (any, error) {
+// ListGroups is every group, with its member count and attached policies.
+func (s *Server) ListGroups(ctx context.Context, _ operator.ListGroupsRequestObject) (operator.ListGroupsResponseObject, error) {
+	out, err := admin[operator.GroupList](ctx, s, false, func(struct{}) (any, error) {
 		roles, err := s.Identity.Roles(ctx)
-		return map[string]any{"roles": roles}, err //nolint:wrapcheck // admin answers it
+		return map[string]any{"groups": roles}, err //nolint:wrapcheck // admin answers it
 	})
-	return operator.ListRoles200JSONResponse(out), err
+	return operator.ListGroups200JSONResponse(out), err
 }
 
-// CreateRole adds a custom role.
-func (s *Server) CreateRole(ctx context.Context, _ operator.CreateRoleRequestObject) (operator.CreateRoleResponseObject, error) {
-	out, err := admin[operator.Role](ctx, s, true, func(in idapi.RoleInput) (any, error) {
+// CreateGroup adds a custom group.
+func (s *Server) CreateGroup(ctx context.Context, _ operator.CreateGroupRequestObject) (operator.CreateGroupResponseObject, error) {
+	out, err := admin[operator.Group](ctx, s, true, func(in idapi.RoleInput) (any, error) {
 		return s.Identity.CreateRole(ctx, in)
 	})
-	return operator.CreateRole201JSONResponse(out), err
+	return operator.CreateGroup201JSONResponse(out), err
 }
 
-// UpdateRole changes a custom role.
-func (s *Server) UpdateRole(ctx context.Context, req operator.UpdateRoleRequestObject) (operator.UpdateRoleResponseObject, error) {
-	out, err := admin[operator.Role](ctx, s, true, func(in idapi.RoleInput) (any, error) {
-		return s.Identity.UpdateRole(ctx, req.RoleId, req.Params.BasedOn, in)
+// UpdateGroup changes a custom group.
+func (s *Server) UpdateGroup(ctx context.Context, req operator.UpdateGroupRequestObject) (operator.UpdateGroupResponseObject, error) {
+	out, err := admin[operator.Group](ctx, s, true, func(in idapi.RoleInput) (any, error) {
+		return s.Identity.UpdateRole(ctx, req.GroupId, req.Params.BasedOn, in)
 	})
-	return operator.UpdateRole200JSONResponse(out), err
+	return operator.UpdateGroup200JSONResponse(out), err
 }
 
-// DeleteRole deletes a custom role.
-func (s *Server) DeleteRole(ctx context.Context, req operator.DeleteRoleRequestObject) (operator.DeleteRoleResponseObject, error) {
+// DeleteGroup deletes a custom group.
+func (s *Server) DeleteGroup(ctx context.Context, req operator.DeleteGroupRequestObject) (operator.DeleteGroupResponseObject, error) {
 	_, err := admin[struct{}](ctx, s, false, func(struct{}) (any, error) {
-		return struct{}{}, s.Identity.DeleteRole(ctx, req.RoleId, req.Params.BasedOn)
+		return struct{}{}, s.Identity.DeleteRole(ctx, req.GroupId, req.Params.BasedOn)
 	})
-	return operator.DeleteRole204Response{}, err
+	return operator.DeleteGroup204Response{}, err
 }
 
 // ListGroupMembers is a group's people.

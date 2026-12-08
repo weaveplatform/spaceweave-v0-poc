@@ -409,11 +409,11 @@ test('the admin client reaches the access routes and reports a 401', async () =>
   await c.inviteUser({ name: 'Ada', email: 'a@x.io' });
   await c.updateUser('u 1', 3, { status: 'disabled' });
   await c.resetPassword('u1');
-  await c.roles();
+  await c.groups();
   await c.user('u1');
-  await c.createRole({ name: 'R' });
-  await c.updateRole('r1', 2, { name: 'R', description: 'D' });
-  assert.equal(await c.deleteRole('r1', 2), null);
+  await c.createGroup({ name: 'R' });
+  await c.updateGroup('r1', 2, { name: 'R', description: 'D' });
+  assert.equal(await c.deleteGroup('r1', 2), null);
   await c.groupMembers('g 1');
   await c.addGroupMembers('g1', ['u1', 'u2']);
   assert.equal(await c.removeGroupMember('g1', 'u1'), null);
@@ -429,11 +429,11 @@ test('the admin client reaches the access routes and reports a 401', async () =>
     'POST /operator/v1/users {"name":"Ada","email":"a@x.io"}',
     'PATCH /operator/v1/users/u%201?basedOn=3 {"status":"disabled"}',
     'POST /operator/v1/users/u1/password-reset',
-    'GET /operator/v1/roles',
+    'GET /operator/v1/groups',
     'GET /operator/v1/users/u1',
-    'POST /operator/v1/roles {"name":"R"}',
-    'PUT /operator/v1/roles/r1?basedOn=2 {"name":"R","description":"D"}',
-    'DELETE /operator/v1/roles/r1?basedOn=2',
+    'POST /operator/v1/groups {"name":"R"}',
+    'PUT /operator/v1/groups/r1?basedOn=2 {"name":"R","description":"D"}',
+    'DELETE /operator/v1/groups/r1?basedOn=2',
     'GET /operator/v1/groups/g%201/members',
     'POST /operator/v1/groups/g1/members {"userIds":["u1","u2"]}',
     'DELETE /operator/v1/groups/g1/members/u1',

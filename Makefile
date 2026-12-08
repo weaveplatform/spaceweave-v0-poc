@@ -130,12 +130,13 @@ SPECS := api operator
 bundle:
 	$(GO) run ./tools/openapi-bundle --src api/src --out api
 
-## generate: generate strict Chi servers and public Go clients from the bundles
+## generate: generate strict Chi servers, public Go clients and the operation tables from the bundles
 generate: bundle
 	@for surface in $(SPECS); do \
 		$(GO) run $(OAPI_CODEGEN) -config api/oapi-server-$$surface.yaml api/$$surface.openapi.yaml || exit 1; \
 		$(GO) run $(OAPI_CODEGEN) -config api/oapi-client-$$surface.yaml api/$$surface.openapi.yaml || exit 1; \
 	done
+	$(GO) run ./tools/optable
 
 ## verify-generate: fail if contract bundles or generated clients/servers are stale
 verify-generate:

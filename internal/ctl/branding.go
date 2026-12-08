@@ -34,16 +34,23 @@ func branding(client clientFunc) *cobra.Command {
 		case fromFile != "":
 			return fromFile, nil
 		}
-		b, err := c.OperatorBranding(cmd.Context())
+		r, err := c.Operator.GetOperatorBrandingWithResponse(cmd.Context())
 		if err != nil {
-			return "", err //nolint:wrapcheck // the SDK names the request
+			return "", fmt.Errorf("read brand: %w", err)
 		}
-		return b.Version, nil
+		if err := checked(r.HTTPResponse, r.Body); err != nil {
+			return "", err
+		}
+		return r.JSON200.Version, nil
 	}
 	root.AddCommand(
 		remote("get", "Read the brand the page shows", 0, client,
 			func(cmd *cobra.Command, c *sdk.Client, _ []string) (any, error) {
-				return c.GetBranding(cmd.Context())
+				r, err := c.API.GetBrandingWithResponse(cmd.Context())
+				if err != nil {
+					return nil, fmt.Errorf("read brand: %w", err)
+				}
+				return r.JSON200, checked(r.HTTPResponse, r.Body)
 			}),
 		based(remote("set FILE", "Replace the brand's identity and themes from JSON ('-' for stdin); logos are kept", 1, client,
 			func(cmd *cobra.Command, c *sdk.Client, args []string) (any, error) {
@@ -55,7 +62,11 @@ func branding(client clientFunc) *cobra.Command {
 				if err != nil {
 					return nil, err
 				}
-				return c.SaveBranding(cmd.Context(), v, brand)
+				r, err := c.Operator.SaveBrandingWithResponse(cmd.Context(), opclient.BrandingRequest{BasedOn: v, Brand: brand})
+				if err != nil {
+					return nil, fmt.Errorf("save brand: %w", err)
+				}
+				return r.JSON200, checked(r.HTTPResponse, r.Body)
 			})),
 		based(remote("logo SLOT FILE", "Upload a PNG, WebP, ICO or SVG logo into full, icon or favicon ('-' for stdin)", 2, client,
 			func(cmd *cobra.Command, c *sdk.Client, args []string) (any, error) {
@@ -72,7 +83,7 @@ func branding(client clientFunc) *cobra.Command {
 				if err != nil {
 					return nil, err
 				}
-				return c.PutLogo(cmd.Context(), v, kind, in)
+				return c.PutLogo(cmd.Context(), v, kind, in) //nolint:wrapcheck // the SDK names the request
 			})),
 		based(remote("remove-logo SLOT", "Empty a logo slot", 1, client,
 			func(cmd *cobra.Command, c *sdk.Client, args []string) (any, error) {
@@ -84,11 +95,20 @@ func branding(client clientFunc) *cobra.Command {
 				if err != nil {
 					return nil, err
 				}
-				return c.RemoveLogo(cmd.Context(), v, kind)
+				r, err := c.Operator.RemoveBrandingLogoWithResponse(cmd.Context(), opclient.RemoveBrandingLogoParamsKind(kind),
+					&opclient.RemoveBrandingLogoParams{BasedOn: v})
+				if err != nil {
+					return nil, fmt.Errorf("remove logo: %w", err)
+				}
+				return r.JSON200, checked(r.HTTPResponse, r.Body)
 			})),
 		remote("reset", "Drop the operators' edits, returning to the configured brand", 0, client,
 			func(cmd *cobra.Command, c *sdk.Client, _ []string) (any, error) {
-				return c.ResetBranding(cmd.Context())
+				r, err := c.Operator.ResetBrandingWithResponse(cmd.Context())
+				if err != nil {
+					return nil, fmt.Errorf("reset brand: %w", err)
+				}
+				return r.JSON200, checked(r.HTTPResponse, r.Body)
 			}),
 	)
 	return root
