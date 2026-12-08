@@ -159,6 +159,30 @@ export function createGesture({ settleMs, onPhase, setTimer = setTimeout, clearT
   };
 }
 
+// Tooltip requests arrive on every pointer event; placing each one would read
+// the stage's box straight after the previous write and force a layout inside
+// the handler. Only the latest request is placed, once, in the next frame.
+export function createTipPlacer({ read, write, frame = requestAnimationFrame, cancel = cancelAnimationFrame }) {
+  let request = null, waiting = null;
+  return {
+    show(next) {
+      request = next;
+      if (waiting !== null) return;
+      waiting = frame(() => {
+        waiting = null;
+        const current = request;
+        request = null;
+        if (current) write(current, read(current));
+      });
+    },
+    hide() {
+      if (waiting !== null) { cancel(waiting); waiting = null; }
+      request = null;
+      write(null);
+    },
+  };
+}
+
 export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, onStats, onSelect, onGesture }) {
   const svg = d3.select(svgEl);
   const tooltip = d3.select(tooltipEl);
@@ -209,7 +233,34 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   const gLabels = root.append('g').attr('class', 'labels');
   tooltip.selectAll('*').remove();
   const tipTitle = tooltip.append('strong'), tipDetail = tooltip.append('span');
-  let tipName, tipText;
+  let tipName, tipText, tipHidden = true;
+  // The read runs at the start of a frame, before anything has been written, so
+  // it does not force a layout; its box must not be cached across frames
+  // because the stage moves when the page scrolls in the narrow layout.
+  const tip = createTipPlacer({
+    read(request) {
+      const { clientX, clientY, target } = request;
+      if (Number.isFinite(clientX) && Number.isFinite(clientY)) {
+        const box = svgEl.parentElement.getBoundingClientRect();
+        return [clientX - box.left - svgEl.parentElement.clientLeft, clientY - box.top - svgEl.parentElement.clientTop];
+      }
+      const box = target.getBoundingClientRect(), parent = svgEl.parentElement.getBoundingClientRect();
+      return [box.left + box.width / 2 - parent.left, box.top - parent.top];
+    },
+    write(request, position) {
+      if (!request) {
+        // A hide while hidden writes nothing, so it cannot dirty the page.
+        if (!tipHidden) { tooltip.attr('hidden', true); tipHidden = true; }
+        return;
+      }
+      const { title, detail } = request, [x, y] = position;
+      if (tipName !== title) { tipTitle.text(title); tipName = title; }
+      if (tipText !== detail) { tipDetail.text(detail); tipText = detail; }
+      tooltip.attr('hidden', null)
+        .style('left', `${x + 14}px`).style('top', `${y + 14}px`);
+      tipHidden = false;
+    },
+  });
   const targets = deskTargets(plan.furniture);
   const deskByIndex = new Map(targets.map(desk => [desk.index, desk]));
   const desks = createDeskHighlight({
@@ -221,7 +272,10 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
       if (hovered) { hovered = null; drawHover(); }
       showTooltip(event, desk.label, selected ? 'Selected · Click again or Esc to clear' : 'Click to select · Esc clears selection');
     },
-    hide() { tooltip.attr('hidden', true); },
+    hide() { tip.hide(); },
+    // Hover work waits for the gesture to end; the browser still finds the
+    // element under the pointer, so clicks land where they always did.
+    paused: () => svgEl.classList.contains('gesturing'),
     onSelect(desk) { onSelect?.(desk ? { type: 'desk', id: desk.id } : null); },
   });
 
@@ -258,6 +312,9 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   // picture is moved as one composited layer, and the real transform is
   // written once when the gesture settles.
   function onPhase(phase) {
+    // The hover handlers read this class; it is a marker, not a style hook.
+    if (phase === 'start' || phase === 'resume') { svgEl.classList.add('gesturing'); tip.hide(); }
+    else if (phase === 'release') svgEl.classList.remove('gesturing');
     if (phase === 'start') svgEl.classList.add('moving-layer');
     else if (phase === 'settle') {
       applyTransform(d3.zoomTransform(zoomTarget.node()));
@@ -420,9 +477,18 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
 
     const floorPts = (poly) => poly.map(([x, y]) => view.project(x, y, 0));
     gFloors.selectAll('path').data(rooms, (r) => r.id).join((enter) => enter.append('path')
-      .on('pointerenter', (e, r) => { hovered = r; drawHover(); showTip(e, r); })
-      .on('pointermove', (e, r) => showTip(e, r))
-      .on('pointerleave', () => { hovered = null; drawHover(); tooltip.attr('hidden', true); })
+      .on('pointerenter', (e, r) => {
+        if (svgEl.classList.contains('gesturing')) return;
+        hovered = r; drawHover(); showTip(e, r);
+      })
+      .on('pointermove', (e, r) => {
+        if (svgEl.classList.contains('gesturing')) return;
+        // A gesture can end with the pointer already inside a room, where no
+        // pointerenter will fire, so a move alone must bring hover back.
+        if (hovered !== r) { hovered = r; drawHover(); }
+        showTip(e, r);
+      })
+      .on('pointerleave', () => { hovered = null; drawHover(); tip.hide(); })
       .attr('role', 'button').attr('tabindex', '0').attr('aria-label', r => r.name).attr('aria-pressed', 'false')
       .on('click', (e, r) => onSelect?.({ type: 'room', id: r.id }))
       .on('keydown', (e, r) => {
@@ -624,17 +690,8 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   }
 
   function showTooltip(e, title, detail) {
-    let x, y;
-    if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) [x, y] = d3.pointer(e, svgEl.parentElement);
-    else {
-      const box = e.target.getBoundingClientRect(), parent = svgEl.parentElement.getBoundingClientRect();
-      x = box.left + box.width / 2 - parent.left;
-      y = box.top - parent.top;
-    }
-    if (tipName !== title) { tipTitle.text(title); tipName = title; }
-    if (tipText !== detail) { tipDetail.text(detail); tipText = detail; }
-    tooltip.attr('hidden', null)
-      .style('left', `${x + 14}px`).style('top', `${y + 14}px`);
+    if (svgEl.classList.contains('gesturing')) return;
+    tip.show({ clientX: e.clientX, clientY: e.clientY, target: e.target, title, detail });
   }
 
   // ---- camera
@@ -803,7 +860,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     clearLayer();
     svgEl.classList.remove('moving-layer');
     svg.selectAll('*').remove();
-    tooltip.attr('hidden', true);
+    tip.hide();
   }
 
   return {
