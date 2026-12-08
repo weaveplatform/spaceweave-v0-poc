@@ -103,7 +103,54 @@ function readPalette(el) {
   };
 }
 
-export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, onStats, onSelect }) {
+// layerTransform is the CSS transform that shows a picture drawn at the zoom
+// transform `base` where `current` would draw it. It assumes the element it
+// is applied to has transform-origin 0 0, as #stage.moving-layer does.
+export function layerTransform(base, current) {
+  const r = current.k / base.k;
+  return `translate(${current.x - r * base.x}px, ${current.y - r * base.y}px) scale(${r})`;
+}
+
+// How long after a wheel zoom ends the picture is redrawn. It must stay below
+// d3-zoom's own 150 ms wheel idle, or a slow scroll would feel the wait twice.
+export const SETTLE_MS = 120;
+
+// createGesture tracks one camera movement from its first step to its redraw.
+// A gesture begins at the first movement, never at a press: d3-zoom reports a
+// start and an end for a plain click, and a click must not promote the layer.
+// Only a wheel zoom waits to settle (release(true)), because wheel events
+// arrive in bursts and each burst would otherwise redraw the floor; a drag or
+// a tween settles as it ends. Every 'start' is followed by exactly one
+// 'settle'.
+export function createGesture({ settleMs, onPhase, setTimer = setTimeout, clearTimer = clearTimeout }) {
+  let state = 'idle';
+  let timer = null;
+  const settle = () => { timer = null; state = 'idle'; onPhase('settle'); };
+  return {
+    move() {
+      if (state === 'moving') return;
+      if (state === 'released') { clearTimer(timer); timer = null; state = 'moving'; onPhase('resume'); return; }
+      state = 'moving';
+      onPhase('start');
+    },
+    // A release while released is real: a click straight after a wheel zoom
+    // makes d3-zoom report an end again. It must not restart the wait.
+    release(wait) {
+      if (state !== 'moving') return;
+      onPhase('release');
+      if (wait) { state = 'released'; timer = setTimer(settle, settleMs); } else settle();
+    },
+    flush() {
+      if (state === 'idle') return;
+      if (state === 'moving') onPhase('release');
+      else clearTimer(timer);
+      settle();
+    },
+    get active() { return state !== 'idle'; },
+  };
+}
+
+export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, onStats, onSelect, onGesture }) {
   const svg = d3.select(svgEl);
   const tooltip = d3.select(tooltipEl);
   const W = plan.WIDTH;
@@ -172,11 +219,64 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   // Labels keep a constant on-screen size: CSS divides their font size by the
   // zoom scale, so a 46 m clinic fitted to the window stays as readable as a
   // 19 m office.
-  const zoom = d3.zoom().scaleExtent([0.2, 12]).on('zoom', (e) => {
-    root.attr('transform', e.transform);
-    gLabels.style('--zoom-k', e.transform.k);
+  //
+  // applyTransform is the only code that writes the real transform, and base
+  // is what it last wrote: the transform the picture is drawn at.
+  let base = { x: 0, y: 0, k: 1 };
+  function applyTransform(t) {
+    root.attr('transform', t);
+    gLabels.style('--zoom-k', t.k);
+    base = { x: t.x, y: t.y, k: t.k };
+  }
+
+  // The behaviour is bound to the stage's parent, not the <svg>: d3-zoom
+  // measures the pointer against the element it is bound to, and against an
+  // element that is itself being moved each position would be read in the
+  // moved frame and the pan would fight itself. The parent has the same box
+  // and is never transformed.
+  const zoomTarget = d3.select(svgEl.parentElement);
+  const defaultPan = (event) => (!event.ctrlKey || event.type === 'wheel') && !event.button;
+  // The parent also holds the toolbar, legend and edit bar; input on them
+  // must not move the camera.
+  const onStage = (filter) => (event) => svgEl.contains(event.target) && filter(event);
+
+  function clearLayer() {
+    svgEl.style.removeProperty('transform');
+    if (!svgEl.getAttribute('style')) svgEl.removeAttribute('style');
+  }
+
+  // While a gesture runs, nothing inside the SVG is rewritten: the finished
+  // picture is moved as one composited layer, and the real transform is
+  // written once when the gesture settles.
+  function onPhase(phase) {
+    if (phase === 'start') svgEl.classList.add('moving-layer');
+    else if (phase === 'settle') {
+      applyTransform(d3.zoomTransform(zoomTarget.node()));
+      clearLayer();
+      svgEl.classList.remove('moving-layer');
+    }
+    onGesture?.(phase);
+  }
+  const gesture = createGesture({ settleMs: SETTLE_MS, onPhase });
+
+  // An instant fit is followed by a redraw in the same frame (the elevation
+  // slider fits on every input event), so it writes the real transform rather
+  // than moving the layer.
+  let instant = false;
+  const zoom = d3.zoom().scaleExtent([0.2, 12]).filter(onStage(defaultPan)).on('zoom', (e) => {
+    if (instant) {
+      applyTransform(e.transform);
+      // The picture has just been redrawn at the new base, so a layer offset
+      // left by a gesture still settling would move it twice.
+      if (gesture.active) clearLayer();
+      return;
+    }
+    gesture.move();
+    svgEl.style.transform = layerTransform(base, e.transform);
   });
-  svg.call(zoom).on('dblclick.zoom', null);
+  // Only a wheel gesture's end carries a wheel event; a tween's carries none.
+  zoom.on('end', (e) => gesture.release(e.sourceEvent?.type === 'wheel'));
+  zoomTarget.call(zoom).on('dblclick.zoom', null);
   svg.on('click.selection', event => {
     if (!event.defaultPrevented && !event.target.closest('.floors path,[data-desk-id]')) onSelect?.(null);
   });
@@ -539,8 +639,18 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     for (const [x, y] of [...footprint.flat(2), ...plan.walls.flatMap((w) => [w.from, w.to])]) {
       pts.push(view.project(x, y, -PLINTH), view.project(x, y, state.wallHeight));
     }
-    const t = transformToFit(screenBounds(pts));
-    (duration ? svg.transition('camera').duration(duration).ease(d3.easeCubicInOut) : svg).call(zoom.transform, t);
+    // Settled first, so size never measures a transformed <svg>.
+    gesture.flush();
+    moveCamera(transformToFit(screenBounds(pts)), duration);
+  }
+
+  function moveCamera(transform, duration) {
+    if (duration) {
+      zoomTarget.transition('camera').duration(duration).ease(d3.easeCubicInOut).call(zoom.transform, transform);
+      return;
+    }
+    instant = true;
+    try { zoomTarget.call(zoom.transform, transform); } finally { instant = false; }
   }
 
   function focusObject(selection, state, duration = 750) {
@@ -550,8 +660,8 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     const pts = room ? room.polygon.flatMap(([x, y]) => [view.project(x, y, 0), view.project(x, y, state.wallHeight)])
       : parts.flatMap(p => p.poly.flatMap(([x, y]) => [view.project(x, y, p.z0), view.project(x, y, p.z1)]));
     if (!pts.length) return;
-    const transform = transformToFit(screenBounds(pts), room ? 0.6 : 0.25);
-    (duration ? svg.transition('camera').duration(duration).ease(d3.easeCubicInOut) : svg).call(zoom.transform, transform);
+    gesture.flush();
+    moveCamera(transformToFit(screenBounds(pts), room ? 0.6 : 0.25), duration);
   }
 
   function setSelection(selection) {
@@ -625,19 +735,21 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   // clientPoint is the inverse of screenPoint: where a plan point is in the
   // window, as [clientX, clientY], or null before the first render. It goes
   // through d3's record of the zoom transform rather than the viewport's
-  // attribute, so it does not depend on how the picture is moved.
+  // attribute, so it does not depend on how the picture is moved. The box is
+  // the parent's for the same reason: it equals the <svg>'s at rest and is
+  // not moved by the gesture layer's transform.
   function clientPoint(x, y, z = 0) {
     if (!lastView) return null;
     const [sx, sy] = lastView.project(x, y, z);
     const t = d3.zoomTransform(svgEl);
-    const box = svgEl.getBoundingClientRect();
+    const box = svgEl.parentElement.getBoundingClientRect();
     return [box.left + t.applyX(sx * PX_PER_M), box.top + t.applyY(sy * PX_PER_M)];
   }
 
   // panFilter decides which pointer events pan and zoom; the editor keeps a
   // plain drag for itself. null restores d3's default.
   function setPanFilter(filter) {
-    zoom.filter(filter ?? ((event) => (!event.ctrlKey || event.type === 'wheel') && !event.button));
+    zoom.filter(onStage(filter ?? defaultPan));
   }
 
   function refreshPalette() {
@@ -648,7 +760,12 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
 
   function destroy() {
     desks.destroy();
-    svg.on('.zoom', null).on('.selection', null).interrupt('camera');
+    gesture.flush();
+    zoomTarget.on('.zoom', null).interrupt('camera');
+    svg.on('.selection', null);
+    // The <svg> outlives the scene; the next one must not inherit a layer.
+    clearLayer();
+    svgEl.classList.remove('moving-layer');
     svg.selectAll('*').remove();
     tooltip.attr('hidden', true);
   }
