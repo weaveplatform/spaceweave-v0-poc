@@ -20,6 +20,21 @@ method and type names are the contract's operation and schema names.
 Regenerate them with `make generate` and check freshness with
 `make verify-generate`; do not edit `.gen.go` files.
 
+Each generated file is named for the API it serves and what it holds:
+
+| File | Holds | Config |
+| --- | --- | --- |
+| `pkg/client/api/product_models.gen.go` | Product API models, one type per schema | `api/codegen/api-client-models.yaml` |
+| `pkg/client/api/product_client.gen.go` | Product API `Client` (raw `*http.Response`) and `ClientWithResponses` (typed `JSON200`, …) | `api/codegen/api-client.yaml` |
+| `pkg/client/operator/operator_models.gen.go` | Operator API models | `api/codegen/operator-client-models.yaml` |
+| `pkg/client/operator/operator_client.gen.go` | Operator API `Client` and `ClientWithResponses` | `api/codegen/operator-client.yaml` |
+| `pkg/sdk/sdk_operation_table.gen.go` | Every operation's method, path, cost class and idempotency, for the SDK transport | `tools/optable` |
+
+The server side mirrors it in `internal/platform/gen/{api,operator}`:
+`<api>_models.gen.go`, `<api>_server.gen.go` (the strict chi server) and
+`<api>_openapi_spec.gen.go` (the OpenAPI document, embedded for request validation), with the gateway's copy of the
+operation table in `internal/platform/gen/operations/gateway_operation_table.gen.go`.
+
 `pkg/sdk` wraps no operation. `sdk.New` builds both generated clients,
 `Client.API` and `Client.Operator`, over a transport that adds what every
 call shares:

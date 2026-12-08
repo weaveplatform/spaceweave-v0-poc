@@ -1,0 +1,7 @@
+# make generate runs this against api/operator.openapi.yaml.
+generate:
+  client: true
+output: pkg/client/operator/operator_client.gen.go
+output-options:
+  skip-prune: true
+package: operator

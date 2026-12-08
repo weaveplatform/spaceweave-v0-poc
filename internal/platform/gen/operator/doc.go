@@ -1,10 +1,14 @@
 // Package operator is the generated strict chi server of the operator API, api/operator.openapi.yaml, served under /operator/v1; the product API is gen/api.
 //
-// server.gen.go comes from oapi-codegen (api/oapi-server-operator.yaml): the
-// request and response models, StrictServerInterface, the chi handler
-// HandlerWithOptions, NewStrictHandlerWithOptions and the embedded spec.
-// make generate rewrites it and make verify-generate fails when it is
-// stale; this file is the only one written by hand.
+// make generate writes three files from api/codegen/operator-server*.yaml:
+//   - operator_models.gen.go: the request and response models, one per schema;
+//   - operator_server.gen.go: StrictServerInterface, the chi handler
+//     HandlerWithOptions and NewStrictHandlerWithOptions;
+//   - operator_openapi_spec.gen.go: GetSpec, the OpenAPI document
+//     api/operator.openapi.yaml embedded compressed, for request validation.
+//
+// make verify-generate fails when any of them is stale; doc.go is the only
+// file written by hand.
 //
 // # Input and output
 //

@@ -1,0 +1,8 @@
+# make generate runs this against api/operator.openapi.yaml.
+generate:
+  chi-server: true
+  strict-server: true
+output: internal/platform/gen/operator/operator_server.gen.go
+output-options:
+  skip-prune: true
+package: operator

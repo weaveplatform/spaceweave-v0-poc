@@ -1,10 +1,14 @@
 // Package api is the generated strict chi server of the product API, api/api.openapi.yaml, served under /api/v1; the operator API is gen/operator.
 //
-// server.gen.go comes from oapi-codegen (api/oapi-server-api.yaml): the
-// request and response models, StrictServerInterface, the chi handler
-// HandlerWithOptions, NewStrictHandlerWithOptions and the embedded spec.
-// make generate rewrites it and make verify-generate fails when it is
-// stale; this file is the only one written by hand.
+// make generate writes three files from api/codegen/api-server*.yaml:
+//   - product_models.gen.go: the request and response models, one per schema;
+//   - product_server.gen.go: StrictServerInterface, the chi handler
+//     HandlerWithOptions and NewStrictHandlerWithOptions;
+//   - product_openapi_spec.gen.go: GetSpec, the OpenAPI document
+//     api/api.openapi.yaml embedded compressed, for request validation.
+//
+// make verify-generate fails when any of them is stale; doc.go is the only
+// file written by hand.
 //
 // # Input and output
 //
