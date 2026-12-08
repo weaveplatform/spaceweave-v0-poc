@@ -163,16 +163,24 @@ function syncOutputs() {
   cutHeightOut.textContent = height === 0 ? 'Hidden' : `${height.toFixed(1)} m`;
 }
 
-// SVG filters (Sketch's wobble, Neon's glow, the soft ground shadow) are
-// re-rasterised on every frame, which halves the frame rate while the camera
-// moves. They are dropped for the duration of a camera or build tween; the
-// eye doesn't miss them in motion and they return when it settles.
+// SVG filters (Sketch's wobble, Neon's glow, the soft ground shadow) and the
+// hatching are re-rasterised on every frame, which collapses the frame rate
+// whenever the picture changes continuously. They are dropped for every kind of
+// movement; the eye doesn't miss them in motion and they return when it is
+// still. There are three ways in: motion() for a d3 transition that has an end
+// event, pulseMotion() for input that has none (a slider drag), and
+// beginMotion() for a caller that knows both ends (a gesture, an editor drag).
 let moving = 0;
-function motion(transition) {
+function beginMotion() {
   moving++;
   stageWrap.classList.add('moving');
   state.moving = true;
-  const settle = () => {
+  let ended = false;
+  // Guarded so an end event and its interrupt, or a double release, cannot
+  // take the counter below what another movement still holds.
+  return () => {
+    if (ended) return;
+    ended = true;
     moving = Math.max(0, moving - 1);
     if (moving === 0) {
       stageWrap.classList.remove('moving');
@@ -180,8 +188,34 @@ function motion(transition) {
       invalidate(); // bring back what was skipped in motion (hatching)
     }
   };
-  return transition.on('end.motion', settle).on('interrupt.motion', settle).on('cancel.motion', settle);
 }
+function motion(transition) {
+  const end = beginMotion();
+  return transition.on('end.motion', end).on('interrupt.motion', end).on('cancel.motion', end);
+}
+
+// Frames, not a timer: a slider step can take longer to draw than any sensible
+// timeout, and a timer armed at one input would fire before the next is
+// delivered. Input is delivered before animation-frame callbacks, so the count
+// is reset by every input of a continuous drag and runs out only when the hand
+// is still.
+const MOTION_IDLE_FRAMES = 12;
+let pulse = null;
+function pulseMotion() {
+  if (!pulse) {
+    pulse = { end: beginMotion(), idle: 0 };
+    const tick = () => {
+      if (++pulse.idle >= MOTION_IDLE_FRAMES) {
+        pulse.end();
+        pulse = null;
+      } else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  pulse.idle = 0;
+}
+// The handle of the gesture that is under way, if any.
+let endGesture = null;
 
 function animateView(target, duration = 1100) {
   const from = { theta: state.theta, phi: state.phi };
@@ -222,6 +256,7 @@ document.querySelector('#rebuild').addEventListener('click', () => build());
 document.querySelector('#reset').addEventListener('click', () => { cameraFocus = null; scene?.fit(state, 600); });
 
 elevation.addEventListener('input', () => {
+  pulseMotion();
   state.phi = +elevation.value;
   document.querySelectorAll('[data-preset]').forEach(button => {
     button.setAttribute('aria-pressed', String(Math.abs(PRESETS[button.dataset.preset].phi - state.phi) < 0.5));
@@ -231,11 +266,13 @@ elevation.addEventListener('input', () => {
   invalidate();
 });
 wallHeight.addEventListener('input', () => {
+  pulseMotion();
   state.wallHeight = +wallHeight.value;
   syncOutputs();
   invalidate();
 });
 cutHeight.addEventListener('input', () => {
+  pulseMotion();
   state.cutHeight = +cutHeight.value;
   syncOutputs();
   invalidate();
@@ -371,7 +408,7 @@ async function editLayout(allowExample = false) {
   scene.setSelection(null);
   try {
     editor = await openEditor({
-      scene, plan: loadedPlan, entry, api: createApi(globalThis.fetch, { onSignedOut: toSignIn }), invalidate,
+      scene, plan: loadedPlan, entry, api: createApi(globalThis.fetch, { onSignedOut: toSignIn }), invalidate, beginMotion,
       async onClose(how) {
         if (how === 'switching') return;
         editor = null;
@@ -431,6 +468,10 @@ async function loadPlan(id) {
     tooltip: document.querySelector('#tooltip'),
     plan,
     onSelect: value => selectObject(value, true),
+    onGesture: (phase) => {
+      if (phase === 'start') endGesture ??= beginMotion();
+      else if (phase === 'settle') { endGesture?.(); endGesture = null; }
+    },
     onStats: ({ prisms, faces, ms }) => {
       Object.assign(renderStats, { prisms, faces, ms });
       renderStats.renders += 1;
