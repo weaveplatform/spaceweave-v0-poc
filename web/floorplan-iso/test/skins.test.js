@@ -64,6 +64,30 @@ test('smoother skins add facets and corners without changing the blocky default'
   assert.ok(furniturePrisms(chair, { corner: 0.05, facets: 1 })[1].poly.length > 4);
 });
 
+// The rules are one-line or multi-line, so the text is taken up to the next
+// closing brace rather than the next line that starts with one.
+function rule(selector) {
+  const at = css.indexOf(`\n${selector} {`);
+  assert.ok(at >= 0, `no rule for ${selector}`);
+  return css.slice(at, css.indexOf('}', at));
+}
+
+test('strokes on solids, the slab, floors and edit outlines take their width from the zoom level', () => {
+  for (const selector of [
+    '.solids path',
+    '.base path',
+    '.floors path',
+    '.floors path.zone',
+    '.solids path.desk-hovered, .solids path.desk-selected',
+    '.solids path.desk-selected',
+    '.edit-overlay path.footprint',
+  ]) {
+    const text = rule(selector);
+    assert.match(text, /stroke-width:[^;]*\/ var\(--zoom-k, 1\)/, selector);
+    assert.ok(!text.includes('vector-effect'), `${selector} still uses vector-effect`);
+  }
+});
+
 test('the layout editor uses no filter for selection or its toolbar', () => {
   assert.ok(!css.includes('backdrop-filter'));
   assert.ok(!css.includes('item-selected'));

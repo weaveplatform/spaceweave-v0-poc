@@ -282,28 +282,32 @@ body[data-workspace="review"] .focus-banner { top: 124px; }
 /* ---- model */
 .solids { filter: var(--solids-filter); }
 .stage-wrap.moving .solids, .stage-wrap.moving .shadow path { filter: none; }
+/* Edges keep their width on screen by dividing it by the zoom level, not with
+   vector-effect: non-scaling-stroke, which makes the browser work out every
+   stroke in screen space on each draw. --zoom-k is written on the viewport
+   only when the picture settles, so a gesture never restyles these paths. */
 .solids path {
   stroke: var(--edge);
   stroke-opacity: var(--edge-opacity);
-  stroke-width: calc(var(--edge-width) * 1px);
+  stroke-width: calc(var(--edge-width) * 1px / var(--zoom-k, 1));
   stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
   pointer-events: visiblePainted;
 }
 .solids path.hatch { stroke: none; pointer-events: none; }
 .solids path.glass { fill-opacity: var(--glass-opacity); stroke: var(--glass); stroke-opacity: 0.9; pointer-events: none; }
 .solids path[data-desk-id] { cursor: pointer; }
 .solids path.desk-hovered, .solids path.desk-selected {
-  stroke: var(--accent); stroke-opacity: 1; stroke-width: 1.5px;
+  stroke: var(--accent); stroke-opacity: 1; stroke-width: calc(1.5px / var(--zoom-k, 1));
 }
-.solids path.desk-selected { stroke-width: 2px; }
+.solids path.desk-selected { stroke-width: calc(2px / var(--zoom-k, 1)); }
 .solids path[data-desk-target]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.base path { stroke: var(--edge); stroke-opacity: 0.2; stroke-width: 0.6; vector-effect: non-scaling-stroke; }
-.floors path { stroke: var(--floor-edge); stroke-opacity: 0.18; stroke-width: 0.6; vector-effect: non-scaling-stroke; cursor: pointer; }
+.base path { stroke: var(--edge); stroke-opacity: 0.2; stroke-width: calc(0.6px / var(--zoom-k, 1)); }
+.floors path { stroke: var(--floor-edge); stroke-opacity: 0.18; stroke-width: calc(0.6px / var(--zoom-k, 1)); cursor: pointer; }
 /* A zone: open plan with no walls of its own, a lighter tint with a dashed edge. */
 .floors path.zone {
   fill-opacity: var(--zone-tint, 0.65);
-  stroke: var(--floor-edge); stroke-opacity: 0.55; stroke-width: 1.2; stroke-dasharray: 5 4;
+  stroke: var(--floor-edge); stroke-opacity: 0.55; stroke-width: calc(1.2px / var(--zoom-k, 1));
+  stroke-dasharray: calc(5px / var(--zoom-k, 1)) calc(4px / var(--zoom-k, 1));
 }
 .tiles path { pointer-events: none; }
 .shadow path { fill: #000; opacity: var(--shadow-opacity); filter: url(#soft-shadow); pointer-events: none; }
@@ -593,7 +597,7 @@ body.placing, body.placing * { cursor: copy !important; }
 #stage.editing { cursor: default; }
 #stage.editing [data-item-id] { cursor: move; }
 #stage.editing.panning { cursor: grab; }
-.edit-overlay path.footprint { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.edit-overlay path.footprint { fill: none; stroke: var(--accent); stroke-width: calc(2px / var(--zoom-k, 1)); pointer-events: none; }
 .edit-overlay path.lasso { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--accent); stroke-width: 1.5;
   stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; pointer-events: none; }
 body.layout-editing #review .actions, body.layout-editing #delete-form, body.layout-editing #reject-form { opacity: .45; pointer-events: none; }

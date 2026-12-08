@@ -225,7 +225,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   let base = { x: 0, y: 0, k: 1 };
   function applyTransform(t) {
     root.attr('transform', t);
-    gLabels.style('--zoom-k', t.k);
+    root.style('--zoom-k', t.k);
     base = { x: t.x, y: t.y, k: t.k };
   }
 
