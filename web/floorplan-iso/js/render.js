@@ -24,6 +24,15 @@ const ZONE_NAMES = { meet: 'Meeting', work: 'Work', social: 'Social', service: '
 // A zone is open plan: a tint of its use's colour over the slab, edged with a
 // dash and no walls, so it reads as an area rather than a room whose walls
 // went missing. A room is filled solid by its use and floor finish.
+// selectionDelta names what a change of selection touched, so the scene
+// restyles those items' faces rather than every face on the floor.
+export function selectionDelta(before, after) {
+  return {
+    added: [...after].filter((id) => !before.has(id)),
+    removed: [...before].filter((id) => !after.has(id)),
+  };
+}
+
 export const isZone = (r) => r.kind === 'zone';
 export function spaceFill(r, palette, mix) {
   if (isZone(r)) return palette.zone[r.zone];
@@ -297,6 +306,15 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   let items = plan.furniture;
   const deskIdOf = new Map(plan.furniture.map((item, index) => [item.id ?? index, deskByIndex.get(index)?.id]));
   let prismsOf = new Map();
+  // Item id to the set of its path nodes in gSolids, so a selection change
+  // visits only the items it names.
+  const itemPaths = new Map();
+  const forgetPath = (node, id) => {
+    const set = id && itemPaths.get(id);
+    if (!set) return;
+    set.delete(node);
+    if (!set.size) itemPaths.delete(id);
+  };
   let furniture = [];
   let furnitureShape = null;
   const itemKey = (item, index) => item.id ?? index;
@@ -518,7 +536,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
       faces.push(...it.drawn);
     }
     const bound = gSolids.selectAll('path').data(faces, (f) => f.id);
-    bound.exit().each(function () { desks.unbind(this); }).remove();
+    bound.exit().each(function () { desks.unbind(this); forgetPath(this, painted.get(this)?.itemId); }).remove();
     const paths = bound.enter().append('path').merge(bound);
     paths.each(function (f) {
       const previous = painted.get(this);
@@ -529,6 +547,11 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
         this.setAttribute('class', selected ? `${f.mat} item-selected` : f.mat);
       }
       if (previous?.itemId !== f.itemId) {
+        forgetPath(this, previous?.itemId);
+        if (f.itemId) {
+          if (!itemPaths.has(f.itemId)) itemPaths.set(f.itemId, new Set());
+          itemPaths.get(f.itemId).add(this);
+        }
         if (f.itemId) this.dataset.itemId = f.itemId; else delete this.dataset.itemId;
       }
       f.selected = selected;
@@ -700,15 +723,22 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   }
 
   function setEditSelection(ids) {
-    editSelection = new Set(ids);
-    gSolids.selectAll('path').each(function (f) {
-      const on = editSelection.has(f.itemId);
-      if (f.selected !== on) {
-        this.setAttribute('class', on ? `${f.mat} item-selected` : f.mat);
-        this.setAttribute('fill', on ? selectedFill(f.fill) : f.fill);
-        f.selected = on;
+    const next = new Set(ids);
+    const { added, removed } = selectionDelta(editSelection, next);
+    // Every frame of a drag re-sends the same selection; nothing to do.
+    if (!added.length && !removed.length) return;
+    editSelection = next;
+    for (const [list, on] of [[added, true], [removed, false]]) {
+      for (const id of list) {
+        for (const node of itemPaths.get(id) ?? []) {
+          const f = node.__data__;
+          if (f.selected === on) continue;
+          node.setAttribute('class', on ? `${f.mat} item-selected` : f.mat);
+          node.setAttribute('fill', on ? selectedFill(f.fill) : f.fill);
+          f.selected = on;
+        }
       }
-    });
+    }
     drawEdit();
   }
 
@@ -716,9 +746,15 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   function setLasso(points) { lasso = points; drawEdit(); }
 
   // The selection's floor outlines and the lasso.
+  // What drawEdit last drew from. The lasso is one array that grows in place,
+  // so its length is recorded beside the reference.
+  let editAt = {};
   function drawEdit() {
     const view = lastView;
-    const outlines = view ? furniture.filter((p) => editSelection.has(p.itemId))
+    if (editAt.selection === editSelection && editAt.furniture === furniture && editAt.lasso === lasso
+      && editAt.lassoLength === lasso?.length && editAt.theta === view?.theta && editAt.phi === view?.phi) return;
+    editAt = { selection: editSelection, furniture, lasso, lassoLength: lasso?.length, theta: view?.theta, phi: view?.phi };
+    const outlines = view ? [...editSelection].flatMap((id) => prismsOf.get(id) ?? [])
       .map((p) => pathOf(p.poly.map(([x, y]) => view.project(x, y, 0.02)))) : [];
     gEdit.selectAll('path.footprint').data(outlines).join('path').attr('class', 'footprint').attr('d', (d) => d);
     const loop = lasso?.length > 1 ? [`${pathOf(lasso)}`] : [];

@@ -86,7 +86,15 @@ export function createEditModel(furniture, outline, { makeId = () => newId() } =
   // only the selection did, or undefined when anything may have (undo).
   const listeners = new Set();
 
-  const byId = () => new Map(items.map((item) => [item.id, item]));
+  // One index per version of the list. It is safe to cache by array identity
+  // because items is always replaced (commit, undo, redo, a move's steps),
+  // never changed in place; a rebuild per id made a lasso quadratic.
+  let indexed = null;
+  let index = null;
+  const byId = () => {
+    if (indexed !== items) { index = new Map(items.map((item) => [item.id, item])); indexed = items; }
+    return index;
+  };
   const emit = (changed) => { for (const fn of listeners) fn(changed); };
   function commit(next, changed) {
     undoStack.push({ items, selection, version });

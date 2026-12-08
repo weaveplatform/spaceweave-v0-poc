@@ -57,8 +57,9 @@ export async function openEditor({ scene, plan, entry, api, invalidate, onClose 
       // A change that worked makes an earlier refusal stale.
       if (status.classList.contains('error')) say('');
     }
-    scene.setEditSelection(model.selection);
-    const n = model.selection.size;
+    const selection = model.selection;
+    scene.setEditSelection(selection);
+    const n = selection.size;
     $('edit-count').textContent = n ? `${n} selected` : 'Nothing selected';
     $('edit-undo').disabled = !model.canUndo;
     $('edit-redo').disabled = !model.canRedo;
@@ -68,7 +69,8 @@ export async function openEditor({ scene, plan, entry, api, invalidate, onClose 
     $('edit-rotate-ccw').disabled = !n;
     $('edit-save').disabled = !model.dirty;
     bar.dataset.dirty = String(model.dirty);
-    invalidate();
+    // A change of selection alone is fully drawn by setEditSelection.
+    if (changed !== null) invalidate();
   }
   const stopListening = model.onChange(sync);
   if (furniture !== plan.furniture) scene.setFurniture(model.items);

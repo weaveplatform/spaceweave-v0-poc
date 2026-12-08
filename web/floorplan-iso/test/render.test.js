@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { SETTLE_MS, createGesture, isZone, layerTransform, selectedFill, spaceClass, spaceFill, spaceTip } from '../js/render.js';
+import { SETTLE_MS, createGesture, isZone, layerTransform, selectedFill, selectionDelta, spaceClass, spaceFill, spaceTip } from '../js/render.js';
 
 const palette = {
   zone: { meet: '#a', work: '#b', social: '#c', service: '#d' },
@@ -189,4 +189,9 @@ test('a gesture starts on movement, settles once, and only a wheel zoom waits to
   }
   assert.equal(open, false);
   assert.equal(armed.size, 0);
+});
+
+test('a selection change names only the items added and removed', () => {
+  assert.deepEqual(selectionDelta(new Set(['a', 'b']), new Set(['b', 'c'])), { added: ['c'], removed: ['a'] });
+  assert.deepEqual(selectionDelta(new Set(['a', 'b']), new Set(['b', 'a'])), { added: [], removed: [] });
 });

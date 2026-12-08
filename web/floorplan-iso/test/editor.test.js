@@ -245,3 +245,44 @@ test('every palette type and turnable type agrees with the plan vocabulary', () 
     if (spec) assert.ok(field in spec.fields, `${type} starts with its ${field}`);
   }
 });
+
+// Counts the Maps and Sets built while fn runs. They are restored before
+// fn's result reaches any assertion, which builds collections of its own.
+function constructions(fn) {
+  const { Map: RealMap, Set: RealSet } = globalThis;
+  let count = 0;
+  globalThis.Map = class extends RealMap { constructor(...a) { super(...a); count++; } };
+  globalThis.Set = class extends RealSet { constructor(...a) { super(...a); count++; } };
+  try { fn(); } finally { globalThis.Map = RealMap; globalThis.Set = RealSet; }
+  return count;
+}
+
+test('selection and rotation build the same number of indexes for 9 items as for 900', () => {
+  const grid = (n) => {
+    const side = Math.sqrt(n);
+    return Array.from({ length: n }, (_, i) => ({
+      id: `p-${i}`, type: 'plant', r: 0.3,
+      x: 100 + ((i % side) - (side - 1) / 2) * 2, y: 100 + (Math.floor(i / side) - (side - 1) / 2) * 2,
+    }));
+  };
+  const outline = outlineOf({ WIDTH: 200, DEPTH: 200 });
+  const counts = (n) => {
+    const items = grid(n);
+    const all = items.map((item) => item.id);
+    const fresh = () => createEditModel(items, outline, { makeId: ids() });
+    const out = {};
+    let m = fresh();
+    out.select = constructions(() => m.select(all));
+    out.toggle = constructions(() => m.toggle(all[0]));
+    m = fresh();
+    let turned;
+    out.rotate = constructions(() => { turned = m.rotate(all); });
+    assert.ok(turned, 'the rotation was applied');
+    m = fresh();
+    out.remove = constructions(() => m.remove(all));
+    return out;
+  };
+  const small = counts(9);
+  const large = counts(900);
+  assert.deepEqual(large, small);
+});
