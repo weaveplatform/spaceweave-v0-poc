@@ -26,6 +26,7 @@ import (
 
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/autotrace/profile"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/trace"
+	"github.com/weaveplatform/spaceweave/internal/gateway/ratelimit"
 )
 
 // Config is the worker's configuration.
@@ -72,6 +73,9 @@ type Serve struct {
 	// are accepted by default, because any page in the browser can make
 	// requests to a local server, and a DNS-rebound one can read the replies.
 	Hosts []string `yaml:"hosts"`
+	// RateLimits are each caller's allowance of requests by the cost class
+	// the contracts give each operation; 0 requests is no limit.
+	RateLimits ratelimit.Limits `yaml:"rateLimits"`
 }
 
 // Limits and Prices retain the deployment YAML types while tracing owns their semantics.
@@ -112,7 +116,7 @@ func Default() Config {
 		Limits:    Limits{MaxTurns: 120, MaxSubmits: 12, MaxUSD: 15, Timeout: 45 * time.Minute},
 		Prices:    Prices{Input: 4, Output: 20, CacheRead: 0.2, CacheWrite: 5},
 		Settle:    time.Second,
-		Serve:     Serve{Addr: "127.0.0.1:8000", Site: "web/floorplan-iso"},
+		Serve:     Serve{Addr: "127.0.0.1:8000", Site: "web/floorplan-iso", RateLimits: ratelimit.Default},
 		Blob:      Blob{Backend: BlobFSBackend, FS: BlobFS{Root: "data/blobs"}},
 		Branding:  Branding{Editable: true},
 	}
@@ -163,6 +167,9 @@ var Env = withBlobEnv(map[string]string{
 	"SPACEWEAVE_MAX_USD": "limits.maxUsd",
 	"SPACEWEAVE_ADDR":    "serve.addr",
 	"SPACEWEAVE_PROFILE": "profile",
+	// Each is <requests>/<duration>, such as 600/1m.
+	"SPACEWEAVE_RATE_STANDARD":  "serve.rateLimits.standard",
+	"SPACEWEAVE_RATE_EXPENSIVE": "serve.rateLimits.expensive",
 	// A secret when it holds a password, so it has no flag: a flag shows in
 	// the process list.
 	"SPACEWEAVE_DATABASE_URL":          "database.url",
@@ -206,6 +213,18 @@ func (c *Config) applyEnv(getenv func(string) (string, bool)) error {
 		}
 		c.Limits.MaxUSD = f
 	}
+	for k, p := range map[string]*ratelimit.Rate{
+		"SPACEWEAVE_RATE_STANDARD":  &c.Serve.RateLimits.Standard,
+		"SPACEWEAVE_RATE_EXPENSIVE": &c.Serve.RateLimits.Expensive,
+	} {
+		if v, ok := getenv(k); ok {
+			r, err := ratelimit.ParseRate(v)
+			if err != nil {
+				return fmt.Errorf("%w: %s: %w", ErrInvalid, k, err)
+			}
+			*p = r
+		}
+	}
 	return c.Blob.applyEnv(getenv)
 }
 
@@ -238,6 +257,9 @@ func (c Config) Validate() error {
 	}
 	if c.Serve.Addr == "" || c.Serve.Site == "" {
 		bad("serve.addr and serve.site must be set")
+	}
+	if err := c.Serve.RateLimits.Check(); err != nil {
+		bad("serve.rateLimits.%v", err)
 	}
 	if c.Profile != "" {
 		if err := profile.CheckName(c.Profile); err != nil {

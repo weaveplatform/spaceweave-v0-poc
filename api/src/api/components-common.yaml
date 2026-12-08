@@ -1,4 +1,25 @@
 components:
+  responses:
+    RateLimited:
+      description: "Too many requests: the caller's allowance for the operation's cost class is spent. Retry after Retry-After seconds."
+      headers:
+        Retry-After:
+          description: Seconds until the allowance holds a request again.
+          schema:
+            type: integer
+            minimum: 0
+        RateLimit-Policy:
+          description: "The allowance as a structured field: the cost class's name, q requests per w seconds, for example \"expensive\";q=30;w=60."
+          schema:
+            type: string
+        RateLimit:
+          description: "What is left of it as a structured field: r requests remaining and t seconds until the next, for example \"expensive\";r=0;t=12."
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "#/components/schemas/Problem"
   parameters:
     LocalMutationGuard:
       description: "Must be 1 on every write. A signed-in browser's write is refused without it, which stops other sites' pages making changes with its cookie. It is not a credential."

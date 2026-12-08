@@ -7,11 +7,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/weaveplatform/spaceweave/api"
 	domain "github.com/weaveplatform/spaceweave/internal/floorplans/api"
+	"github.com/weaveplatform/spaceweave/internal/gateway/ratelimit"
 	operator "github.com/weaveplatform/spaceweave/internal/platform/gen/operator"
 )
 
@@ -94,5 +96,25 @@ func TestUnitRuntimeSurface(t *testing.T) {
 	s.Handler().ServeHTTP(w, req)
 	if w.Code != 503 || strings.Contains(w.Body.String(), "private") {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestUnitExpensiveOperationsAreRateLimited(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	limits := ratelimit.Limits{Standard: ratelimit.Rate{Requests: 100, Per: time.Minute}, Expensive: ratelimit.Rate{Requests: 1, Per: time.Minute}}
+	h := (&Server{RateLimit: ratelimit.New(limits, func() time.Time { return now }).Middleware}).Handler()
+	call := func() *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/operator/v1/event-subscriptions/s1/deliveries/d1/redeliver", nil))
+		return w
+	}
+	// Without the events module the route answers 404, but it has spent
+	// the caller's only expensive request.
+	if w := call(); w.Code != http.StatusNotFound {
+		t.Fatalf("first: %d %s", w.Code, w.Body)
+	}
+	w := call()
+	if w.Code != http.StatusTooManyRequests || w.Header().Get("RateLimit-Policy") != `"expensive";q=1;w=60` {
+		t.Fatalf("second: %d %v", w.Code, w.Header())
 	}
 }

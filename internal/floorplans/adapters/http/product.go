@@ -57,9 +57,15 @@ func (s *Server) ProductHandler() http.Handler {
 			},
 		},
 	)
+	// The last middleware runs first: a caller over its limit is turned
+	// away before anything else is asked of the server.
+	middlewares := []transport.MiddlewareFunc{s.productGuard}
+	if s.RateLimit != nil {
+		middlewares = append(middlewares, s.RateLimit)
+	}
 	return transport.HandlerWithOptions(strict, transport.ChiServerOptions{
 		BaseURL: productPrefix, BaseRouter: r,
-		Middlewares: []transport.MiddlewareFunc{s.productGuard},
+		Middlewares: middlewares,
 		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			_ = productProblem(
 				http.StatusBadRequest,

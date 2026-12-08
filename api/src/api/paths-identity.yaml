@@ -61,6 +61,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -146,6 +148,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -171,7 +175,7 @@ paths:
           application/json:
             schema:
               "$ref": "#/components/schemas/SignInRequest"
-      description: "Signs in with an email and password. Sets the session cookie and signs the browser in. 401 for a wrong email or password, alike; 429 after ten wrong passwords in a row."
+      description: "Signs in with an email and password. Sets the session cookie and signs the browser in. 401 for a wrong email or password, alike; 429 after ten wrong passwords in a row, as well as when the rate limit is spent."
       responses:
         "200":
           content:
@@ -232,6 +236,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -244,12 +250,6 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Temporarily unavailable
-        "429":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: "Too many wrong passwords; sign-in is suspended for a while"
     delete:
       operationId: signOut
       security:
@@ -313,6 +313,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -399,6 +401,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -472,6 +476,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -543,6 +549,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -614,6 +622,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -692,6 +702,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -768,6 +780,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:

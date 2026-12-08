@@ -59,6 +59,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -136,6 +138,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -225,6 +229,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -327,6 +333,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:

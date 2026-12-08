@@ -70,6 +70,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -141,6 +143,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -243,6 +247,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -332,6 +338,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -409,6 +417,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -493,6 +503,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -508,6 +520,7 @@ paths:
     post:
       description: Queues a supported drawing or image for local processing. Content duplicates return the existing plan with 200. A queued plan is not approved. This operation does not implement Idempotency-Key receipts; callers reconcile uploads by returned plan or content hash before repeating an uncertain request.
       operationId: uploadFloorplan
+      x-spaceweave-cost: expensive
       parameters:
         - $ref: '#/components/parameters/LocalMutationGuard'
       requestBody:
@@ -584,6 +597,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -642,6 +657,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: State conflict
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -719,6 +736,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -804,6 +823,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -920,6 +941,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -982,6 +1005,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: State conflict
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -1067,6 +1092,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -1153,6 +1180,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -1168,6 +1197,7 @@ paths:
   /floorplans/{id}/files:
     post:
       operationId: attachFloorplanFile
+      x-spaceweave-cost: expensive
       parameters:
         - in: path
           name: id
@@ -1257,6 +1287,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -1342,6 +1374,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -1448,6 +1482,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -1527,6 +1563,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -1606,6 +1644,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -1691,6 +1731,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -1706,6 +1748,7 @@ paths:
   /floorplans/{id}/retrace:
     post:
       operationId: retraceFloorplan
+      x-spaceweave-cost: expensive
       parameters:
         - in: path
           name: id
@@ -1776,6 +1819,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -1791,6 +1836,7 @@ paths:
   /floorplans/{id}/retry:
     post:
       operationId: retryFloorplan
+      x-spaceweave-cost: expensive
       parameters:
         - in: path
           name: id
@@ -1861,6 +1907,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -1931,6 +1979,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -2017,6 +2067,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -2094,6 +2146,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -2177,6 +2231,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -2248,6 +2304,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -2319,6 +2377,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -2397,6 +2457,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -2473,6 +2535,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -2544,6 +2608,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -2559,6 +2625,7 @@ paths:
   /policy-simulator:
     post:
       operationId: simulatePolicy
+      x-spaceweave-cost: expensive
       parameters:
         - $ref: '#/components/parameters/LocalMutationGuard'
       requestBody:
@@ -2623,6 +2690,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -2648,7 +2717,7 @@ paths:
           application/json:
             schema:
               "$ref": "#/components/schemas/SignInRequest"
-      description: "Signs in with an email and password. Sets the session cookie and signs the browser in. 401 for a wrong email or password, alike; 429 after ten wrong passwords in a row."
+      description: "Signs in with an email and password. Sets the session cookie and signs the browser in. 401 for a wrong email or password, alike; 429 after ten wrong passwords in a row, as well as when the rate limit is spent."
       responses:
         "200":
           content:
@@ -2709,6 +2778,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -2721,12 +2792,6 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Temporarily unavailable
-        "429":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: "Too many wrong passwords; sign-in is suspended for a while"
     delete:
       operationId: signOut
       security:
@@ -2790,6 +2855,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -2863,6 +2930,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -2948,6 +3017,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -3021,6 +3092,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
         "500":
           content:
             application/problem+json:
@@ -3044,6 +3117,27 @@ components:
         enum:
           - "1"
         type: string
+  responses:
+    RateLimited:
+      description: "Too many requests: the caller's allowance for the operation's cost class is spent. Retry after Retry-After seconds."
+      headers:
+        Retry-After:
+          description: Seconds until the allowance holds a request again.
+          schema:
+            type: integer
+            minimum: 0
+        RateLimit-Policy:
+          description: "The allowance as a structured field: the cost class's name, q requests per w seconds, for example \"expensive\";q=30;w=60."
+          schema:
+            type: string
+        RateLimit:
+          description: "What is left of it as a structured field: r requests remaining and t seconds until the next, for example \"expensive\";r=0;t=12."
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            "$ref": "#/components/schemas/Problem"
   schemas:
     AcceptRequest:
       type: object

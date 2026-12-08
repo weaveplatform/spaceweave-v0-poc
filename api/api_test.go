@@ -11,6 +11,7 @@ import (
 
 	"github.com/weaveplatform/spaceweave/api"
 	"github.com/weaveplatform/spaceweave/internal/devtools/openapibundle"
+	"github.com/weaveplatform/spaceweave/internal/devtools/optable"
 )
 
 func TestUnitCommittedContracts(t *testing.T) {
@@ -143,6 +144,33 @@ func TestUnitContractsSayGroupsNotRoles(t *testing.T) {
 			if strings.Contains(strings.ToLower(schema), "role") {
 				t.Errorf("%s: schema %s", name, schema)
 			}
+		}
+	}
+}
+
+// Every operation names a cost class the rate limits know, or none, and
+// declares the 429 those limits answer with.
+func TestUnitContractsDeclareCostAndRateLimit(t *testing.T) {
+	for name, document := range map[string][]byte{"api": api.Product, "operator": api.Operator} {
+		doc, err := openapi3.NewLoader().LoadFromData(document)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for path, item := range doc.Paths.Map() {
+			for method, op := range item.Operations() {
+				if v, ok := op.Extensions[optable.CostExtension]; ok && !slices.ContainsFunc(optable.Costs, func(c string) bool { return c == v }) {
+					t.Errorf("%s: %s %s has cost %v", name, method, path, v)
+				}
+				if v, ok := op.Extensions[optable.IdempotentExtension]; ok && v != true && v != false {
+					t.Errorf("%s: %s %s has idempotent %v", name, method, path, v)
+				}
+				if r := op.Responses.Status(429); r == nil || r.Ref != "#/components/responses/RateLimited" {
+					t.Errorf("%s: %s %s does not declare the rate limit's 429", name, method, path)
+				}
+			}
+		}
+		if _, err := optable.Read(optable.Contract{API: name, Document: document}); err != nil {
+			t.Error(err)
 		}
 	}
 }
