@@ -328,6 +328,8 @@ export async function openEditor({ scene, plan, entry, api, invalidate, onClose 
 
   return {
     get dirty() { return model.dirty; },
+    // A copy, so a reader cannot change what is selected.
+    get selection() { return [...model.selection]; },
     close,
   };
 }

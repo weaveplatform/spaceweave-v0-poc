@@ -445,6 +445,75 @@ one wall tucks into another, are allowed a small overlap.
 Typical cost: the Office plan is about 350 prisms, rebuilt in 3–20 ms a frame; the
 Corporate floor is about 1,100 prisms at roughly 30 ms.
 
+## Measuring performance
+
+The interaction trial drives every interaction in a real Chrome and reports
+how smoothly each one ran: panning and zooming on every skin, and, on Model,
+hovering across the floor, the wall-height slider, rotating the view, the
+build animation, dragging a desk in the layout editor, selecting everything
+there, zooming with everything selected, and the first picture after a floor
+loads. It always runs on the Large floor, and it drives the page through
+`globalThis.floorplan` and events at a point, so it does not depend on how the
+picture is drawn.
+
+To run it, start a Chrome of its own and keep its window visible and
+uncovered for the whole run; a hidden or minimised window is given few frames,
+and the trial stops when it sees that.
+
+```sh
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+  --remote-debugging-port=9267 --user-data-dir="$(mktemp -d)"   # its own profile, never yours
+npm run serve                                                    # in another terminal
+node tools/interaction-trial.mjs http://127.0.0.1:8000 out.json --baseline tools/baselines/large-floor.json --budget 'zoom.*.fps>=50'
+```
+
+It writes the measurements to `out.json`, prints a before and after table to
+paste into a pull request, then `PASS` or `FAIL: <n> budget(s) missed`. It
+exits 0 when every budget is met or none was given, 1 when one is missed, and
+2 when the run cannot be trusted: a usage error, an unreadable baseline, a
+throttled tab, an error thrown by the page, or a budget that matches nothing.
+The trial opens and closes its own tab, at 1440 × 900 and a device scale
+factor of 2 (`--scale` changes it). `--skins model,sketch` limits the skins
+that pan and zoom run on. The site URL's own query string reaches the page.
+
+A metric is named `<action>.<skin>.<measure>`, for example `zoom.sketch.fps`.
+
+| Action | Skins | Measures |
+|---|---|---|
+| `pan`, `zoom` | every skin | `fps`, `p95FrameMs`, `maxFrameMs`, `renderMs` |
+| `hover`, `wallSlider`, `rotate`, `build`, `editDrag`, `zoomAllSelected` | `model` | `fps`, `p95FrameMs`, `maxFrameMs`, `renderMs` |
+| `selectAll` | `model` | `nextFrameMs` |
+| `load` | `model` | `firstPictureMs` |
+
+`fps` is the median frames a second over the action, `p95FrameMs` the
+95th-percentile frame time and `maxFrameMs` the longest frame. `renderMs` is
+the page's own mean time to redraw, and is empty for an action that moves the
+picture without redrawing it. `nextFrameMs` is the time from the key press to
+the frame after the one that drew the selection, and `firstPictureMs` the time
+from asking for a floor to its first frame.
+
+A budget is a metric, `>=` or `<=`, and a number; `*` stands for any one
+part of the name. `--budget` may be repeated, and a budget that matches no
+measured metric is an error, so a misspelt name cannot pass. The trial holds no
+budget of its own. The two sets in use:
+
+```sh
+# camera movement
+--budget 'pan.*.fps>=50' --budget 'zoom.*.fps>=50'
+# every action, added to the two above
+--budget 'wallSlider.model.fps>=50' --budget 'rotate.model.fps>=50' --budget 'build.model.fps>=50' \
+  --budget 'editDrag.model.fps>=50' --budget 'zoomAllSelected.model.fps>=50' \
+  --budget '*.*.maxFrameMs<=100' --budget 'load.model.firstPictureMs<=1000'
+```
+
+`tools/baselines/large-floor.json` is the baseline: the trial's output for
+the SVG renderer, recorded on the reference machine. Numbers from another
+machine are not comparable with it, so a before and after table means
+something only when both runs are from the same machine. Only budgets fail
+the trial; being slower than the baseline does not. The trial needs a visible
+browser window and a quiet machine, so it is not a CI job; `npm test` covers
+its arithmetic (`tools/trial-metrics.mjs`).
+
 ## Limits of the trial
 
 - The four built-in plans were traced by hand. The `spaceweave` worker
