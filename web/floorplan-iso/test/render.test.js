@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { SETTLE_MS, createGesture, isZone, layerTransform, selectedFill, spaceClass, spaceFill, spaceTip } from '../js/render.js';
+import { makeView } from '../js/projection.js';
+import { SETTLE_MS, createGesture, isZone, layerTransform, selectedFill, spaceClass, spaceFill, spaceTip, tileCell } from '../js/render.js';
 
 const palette = {
   zone: { meet: '#a', work: '#b', social: '#c', service: '#d' },
@@ -189,4 +190,27 @@ test('a gesture starts on movement, settles once, and only a wheel zoom waits to
   }
   assert.equal(open, false);
   assert.equal(armed.size, 0);
+});
+
+test('a tile cell keeps its grid lines one width on screen', () => {
+  const near = (actual, expected) => assert.ok(Math.abs(actual - expected) <= 1e-9, `${actual} is not ${expected}`);
+
+  // From above a 0.3 m tile is a 12 px square, and a 0.6 px line is a
+  // twentieth of it.
+  const plan = makeView({ theta: 0, phi: 90 });
+  const flat = tileCell(plan, 1);
+  near(flat.a, 12); near(flat.d, 12);
+  near(flat.b, 0); near(flat.c, 0);
+  near(flat.wx, 0.05); near(flat.wy, 0.05);
+  const zoomed = tileCell(plan, 2);
+  near(zoomed.wx, 0.025); near(zoomed.wy, 0.025);
+
+  // Tilted, a tile is a parallelogram: a line's width is measured square to
+  // it, which is the tile's area over the edge the line runs along.
+  const iso = makeView({ theta: -45, phi: 35.26 });
+  for (const k of [1, 4]) {
+    const { a, b, c, d, wx, wy } = tileCell(iso, k);
+    near(wx * Math.abs(a * d - b * c) / Math.hypot(c, d), 0.6 / k);
+    near(wy * Math.abs(a * d - b * c) / Math.hypot(a, b), 0.6 / k);
+  }
 });

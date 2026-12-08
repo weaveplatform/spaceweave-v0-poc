@@ -14,6 +14,17 @@ const d3 = globalThis.d3;
 const PX_PER_M = 40;
 const PLINTH = 0.22;
 const TILE = 0.3;
+// The grid line's width in screen pixels.
+const TILE_LINE = 0.6;
+// Must equal stdDeviation in #soft-shadow: the picture of the shadow and the
+// live filter it replaces have to be the same blur.
+const SHADOW_BLUR = 14;
+// The blurred picture has no fine detail, so it is drawn at a quarter of its
+// size.
+const SHADOW_SCALE = 0.25;
+// A floor large enough to pass this would cost more to blur and encode than
+// the shadow is worth; the picture's scale is lowered instead.
+const SHADOW_MAX_PIXELS = 4e6;
 
 // Only big surfaces get pencil hatching: hatching every chair face doubles the
 // path count for detail too small to read.
@@ -100,6 +111,33 @@ function readPalette(el) {
     plinth: v('plinth'),
     zone: { meet: v('zone-meet'), work: v('zone-work'), social: v('zone-social'), service: v('zone-service') },
     floor: { wood: v('floor-wood'), tile: v('floor-tile') },
+    shadow: num('shadow-opacity', 0) > 0,
+    // formatHex() is the grid line's colour and opacity its transparency:
+    // the two are applied apart, see the grid group in drawGround.
+    tileLine: d3.color(v('tile-line')),
+  };
+}
+
+// tileCell is one floor tile as the view draws it. (a, b) and (c, d) are the
+// tile's two edges on screen, in the picture's units. wx and wy are the
+// widths, as a fraction of a tile, that make a grid line TILE_LINE / k wide
+// in those units, which is TILE_LINE pixels on screen at zoom level k. A line
+// of constant x is wx of a tile wide measured along x, but its width on
+// screen is measured square to the line, hence the tile's area over the
+// length of the edge the line runs along.
+export function tileCell(view, k) {
+  const o = view.project(0, 0, 0);
+  const u = view.project(1, 0, 0);
+  const v = view.project(0, 1, 0);
+  const a = TILE * PX_PER_M * (u[0] - o[0]);
+  const b = TILE * PX_PER_M * (u[1] - o[1]);
+  const c = TILE * PX_PER_M * (v[0] - o[0]);
+  const d = TILE * PX_PER_M * (v[1] - o[1]);
+  const area = Math.abs(a * d - b * c);
+  return {
+    a, b, c, d,
+    wx: (TILE_LINE / k) * Math.hypot(c, d) / area,
+    wy: (TILE_LINE / k) * Math.hypot(a, b) / area,
   };
 }
 
@@ -166,7 +204,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
 
   // Filters and patterns that skins switch on through CSS (--solids-filter) or
   // the hatch flag. Their colours come from the same custom properties.
-  svg.append('defs').html(`
+  const defs = svg.append('defs').html(`
     <filter id="sketch" x="-5%" y="-5%" width="110%" height="110%">
       <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7" result="noise"/>
       <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.6" xChannelSelector="R" yChannelSelector="G"/>
@@ -227,6 +265,9 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     root.attr('transform', t);
     gLabels.style('--zoom-k', t.k);
     base = { x: t.x, y: t.y, k: t.k };
+    // Before the first frame there are no lines to size; drawGround sizes
+    // them for base.k when it draws them.
+    if (gridK !== null && gridK !== base.k) sizeGrid(lastView);
   }
 
   // The behaviour is bound to the stage's parent, not the <svg>: d3-zoom
@@ -344,15 +385,50 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     return exteriorCuts;
   }
 
-  // Tile grid lines, clipped to each tiled rectangle. A zone is a tint, not a
+  // Tiled areas, each gridded over its bounding box. A zone is a tint, not a
   // finish, so it gets none.
-  const tileLines = [];
-  for (const area of [...plan.rooms.filter((r) => !isZone(r)), ...plan.floorPatches].filter((r) => r.floor === 'tile')) {
+  const tiled = [...plan.rooms.filter((r) => !isZone(r)), ...plan.floorPatches].filter((r) => r.floor === 'tile').map((area) => {
     const xs = area.polygon.map((p) => p[0]);
     const ys = area.polygon.map((p) => p[1]);
-    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    for (let x = x0 + TILE; x < x1 - 0.05; x += TILE) tileLines.push([[x, y0], [x, y1]]);
-    for (let y = y0 + TILE; y < y1 - 0.05; y += TILE) tileLines.push([[x0, y], [x1, y]]);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  });
+
+  // The grid is a pattern fill per area, not a line per tile: one fill to
+  // paint, and a change of view moves two transforms per area instead of
+  // rebuilding every line. Lines of constant x and of constant y stop at
+  // different edges of the bounding box, so each direction has its own
+  // pattern and its own filled rectangle. A pattern's unit square is one
+  // tile, and it starts half a tile in so that the line, drawn down the
+  // middle of the square, falls one whole tile from the edge.
+  const GRID_Z = 0.003;
+  const gridPatterns = tiled.flatMap((area, i) => ['x', 'y'].map((axis) => {
+    const pattern = defs.append('pattern').attr('id', `tile-${axis}-${i}`)
+      .attr('patternUnits', 'userSpaceOnUse').attr('width', 1).attr('height', 1);
+    const rect = pattern.append('rect').attr('x', 0).attr('y', 0).attr('width', 1).attr('height', 1);
+    return { area, axis, pattern, rect };
+  }));
+  const gridFills = tiled.flatMap(({ x0, x1, y0, y1 }, i) => [
+    ...(x0 + TILE < x1 - 0.05 ? [{ id: `x-${i}`, fill: `url(#tile-x-${i})`, box: [x0 + TILE / 2, x1 - 0.05, y0, y1] }] : []),
+    ...(y0 + TILE < y1 - 0.05 ? [{ id: `y-${i}`, fill: `url(#tile-y-${i})`, box: [x0, x1, y0 + TILE / 2, y1 - 0.05] }] : []),
+  ]);
+  // The zoom level the pattern rects are sized for; null until they are.
+  let gridK = null;
+  // Sized for base.k, never the live zoom level: during a camera glide the
+  // picture is scaled as a layer from base, so only base.k leaves the lines
+  // TILE_LINE wide when the glide settles.
+  function sizeGrid(view) {
+    const cell = tileCell(view, base.k);
+    // A line as wide as its tile fills it, and the pattern clips anything
+    // wider, so 1 draws the same. The comparison also catches the view seen
+    // edge-on, where a tile has no area and the width is not a number.
+    const wx = cell.wx < 1 ? cell.wx : 1;
+    const wy = cell.wy < 1 ? cell.wy : 1;
+    for (const { axis, rect } of gridPatterns) {
+      if (axis === 'x') rect.attr('x', 0.5 - wx / 2).attr('width', wx);
+      else rect.attr('y', 0.5 - wy / 2).attr('height', wy);
+    }
+    gridK = base.k;
+    return cell;
   }
 
   // ---- shading
@@ -374,11 +450,18 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   // Ground geometry stays fixed while the build changes prism heights.
   function drawGround(view) {
     // Ground shadow (skins with --shadow-opacity), base slab and floors
+    // The picture of the shadow is made from this d, so its box is measured
+    // in d's units: screen metres times PX_PER_M.
+    const box = [Infinity, Infinity, -Infinity, -Infinity];
     const shadowPath = footprint.map(([ring]) => pathOf(ring.map(([x, y]) => {
       const [sx, sy] = view.project(x, y, -PLINTH);
-      return [sx + 0.3, sy + 0.55];
+      const p = [sx + 0.3, sy + 0.55];
+      box[0] = Math.min(box[0], p[0] * PX_PER_M); box[1] = Math.min(box[1], p[1] * PX_PER_M);
+      box[2] = Math.max(box[2], p[0] * PX_PER_M); box[3] = Math.max(box[3], p[1] * PX_PER_M);
+      return p;
     }))).join('');
     gShadow.selectAll('path').data([0]).join('path').attr('d', shadowPath);
+    shadowShape = { d: shadowPath, box };
 
     // A void is a hole through the slab's top. Under the hole, drawn first so
     // the slab hides all but what shows through it: the hole's sides at slab
@@ -417,12 +500,67 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     gTiles.selectAll('path.patch').data(plan.floorPatches, (p) => p.id).join('path').attr('class', 'patch')
       .attr('d', (p) => pathOf(floorPts(p.polygon)))
       .attr('fill', palette.floor.tile);
-    gTiles.selectAll('path.grid').data([0]).join('path').attr('class', 'grid')
-      .attr('d', tileLines.map(([a, b]) => {
-        const p = view.project(a[0], a[1], 0.003);
-        const q = view.project(b[0], b[1], 0.003);
-        return `M${fmt(p[0])},${fmt(p[1])}L${fmt(q[0])},${fmt(q[1])}`;
-      }).join(''));
+    // Both directions are filled in the opaque line colour and the group is
+    // made see-through: filled see-through, the lines would be darker where
+    // they cross, which one stroked path never was.
+    const cell = sizeGrid(view);
+    for (const { area, axis, pattern, rect } of gridPatterns) {
+      const [e, f] = axis === 'x'
+        ? view.project(area.x0 + TILE / 2, area.y0, GRID_Z)
+        : view.project(area.x0, area.y0 + TILE / 2, GRID_Z);
+      pattern.attr('patternTransform', `matrix(${cell.a} ${cell.b} ${cell.c} ${cell.d} ${e * PX_PER_M} ${f * PX_PER_M})`);
+      rect.attr('fill', palette.tileLine.formatHex());
+    }
+    gTiles.selectAll('g.grid').data([0]).join('g').attr('class', 'grid')
+      .attr('opacity', palette.tileLine.opacity)
+      .selectAll('path').data(gridFills, (g) => g.id).join('path')
+      .attr('fill', (g) => g.fill)
+      .attr('d', ({ box: [xa, xb, ya, yb] }) => pathOf([[xa, ya], [xb, ya], [xb, yb], [xa, yb]].map(([x, y]) => view.project(x, y, GRID_Z))));
+  }
+
+  // ---- ground shadow
+  // At rest the shadow is a picture of its blur, made once per shape, where a
+  // filter would be run again on every redraw and cost more the further the
+  // view is zoomed in. While the picture moves, the plain shape stands in.
+  let shadowShape = null, shadowPicture = null, shadowShown = null;
+  let shadowImage = null, canBlur = null;
+
+  function makeShadowPicture({ d, box }) {
+    const pad = 3 * SHADOW_BLUR;
+    const left = box[0] - pad, top = box[1] - pad;
+    const w = box[2] - box[0] + 2 * pad, h = box[3] - box[1] + 2 * pad;
+    let scale = SHADOW_SCALE;
+    const size = () => [Math.ceil(w * scale), Math.ceil(h * scale)];
+    while (size()[0] * size()[1] > SHADOW_MAX_PIXELS) scale *= 0.9;
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = size();
+    const ctx = canvas.getContext('2d');
+    ctx.filter = `blur(${SHADOW_BLUR * scale}px)`;
+    ctx.setTransform(scale, 0, 0, scale, -left * scale, -top * scale);
+    ctx.fillStyle = '#000';
+    ctx.fill(new Path2D(d));
+    shadowImage ??= gShadow.append('image').attr('preserveAspectRatio', 'none');
+    shadowImage.attr('href', canvas.toDataURL())
+      .attr('x', left).attr('y', top)
+      .attr('width', canvas.width / scale).attr('height', canvas.height / scale);
+    shadowPicture = d;
+  }
+
+  // Runs on every frame, so it writes only when what is shown changes: a
+  // settled picture must not be rewritten.
+  function drawShadow(moving) {
+    if (palette.shadow) canBlur ??= 'filter' in document.createElement('canvas').getContext('2d');
+    const show = !palette.shadow ? 'none' : !canBlur ? 'live' : moving ? 'shape' : 'picture';
+    if (show === shadowShown && (show !== 'picture' || shadowPicture === shadowShape.d)) return;
+    if (show === 'picture' && shadowPicture !== shadowShape.d) makeShadowPicture(shadowShape);
+    gShadow.attr('display', show === 'none' ? 'none' : null);
+    // Without a canvas blur the path keeps the live filter, as before.
+    gShadow.classed('live-blur', show === 'live');
+    if (show !== 'none') {
+      gShadow.select('path').attr('display', show === 'picture' ? 'none' : null);
+      shadowImage?.attr('display', show === 'picture' ? null : 'none');
+    }
+    shadowShown = show;
   }
 
   const growth = (build, delay) => d3.easeCubicOut(Math.max(0, Math.min(1, (build - delay) / 0.22)));
@@ -457,6 +595,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
       drawGround(view);
       groundPalette = palette;
     }
+    drawShadow(state.moving);
 
     // Solids
     const { solids, leaves } = wallsFor(state.wallHeight);
