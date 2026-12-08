@@ -590,6 +590,18 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     return [px / PX_PER_M, py / PX_PER_M];
   }
 
+  // clientPoint is the inverse of screenPoint: where a plan point is in the
+  // window, as [clientX, clientY], or null before the first render. It goes
+  // through d3's record of the zoom transform rather than the viewport's
+  // attribute, so it does not depend on how the picture is moved.
+  function clientPoint(x, y, z = 0) {
+    if (!lastView) return null;
+    const [sx, sy] = lastView.project(x, y, z);
+    const t = d3.zoomTransform(svgEl);
+    const box = svgEl.getBoundingClientRect();
+    return [box.left + t.applyX(sx * PX_PER_M), box.top + t.applyY(sy * PX_PER_M)];
+  }
+
   // panFilter decides which pointer events pan and zoom; the editor keeps a
   // plain drag for itself. null restores d3's default.
   function setPanFilter(filter) {
@@ -611,7 +623,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
 
   return {
     render, fit, refreshPalette, destroy, svg, focusObject, setSelection,
-    setFurniture, setEditSelection, setLasso, screenPoint, setPanFilter,
+    setFurniture, setEditSelection, setLasso, screenPoint, clientPoint, setPanFilter,
     get view() { return lastView; },
   };
 }

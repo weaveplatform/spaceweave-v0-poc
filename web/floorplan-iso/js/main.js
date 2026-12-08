@@ -41,6 +41,10 @@ const state = {
 };
 
 const stats = document.querySelector('#stats');
+// The last render's numbers and running totals, for anything that measures
+// the page. It is never reset, not even when a plan loads: a reader takes the
+// difference between two readings, and a reset between them would corrupt it.
+const renderStats = { renders: 0, prisms: 0, faces: 0, ms: 0, totalMs: 0 };
 const stageWrap = document.querySelector('.stage-wrap');
 
 // Read ?key= and fall back to the viewer's last choice, then the default.
@@ -358,9 +362,11 @@ let loadingPlan = null;
 
 // ---- layout editor
 let editor = null;
-async function editLayout() {
+// allowExample is for measuring the editor on an example plan, which has no
+// floor on the server to save to. The Edit layout button never passes it.
+async function editLayout(allowExample = false) {
   const entry = plans.find((p) => p.id === current);
-  if (editor || !scene || !loadedPlan || !entry?.generated) return;
+  if (editor || !scene || !loadedPlan || !(entry?.generated || (allowExample && entry))) return;
   workspace.setSelection(null);
   scene.setSelection(null);
   try {
@@ -426,6 +432,9 @@ async function loadPlan(id) {
     plan,
     onSelect: value => selectObject(value, true),
     onStats: ({ prisms, faces, ms }) => {
+      Object.assign(renderStats, { prisms, faces, ms });
+      renderStats.renders += 1;
+      renderStats.totalMs += ms;
       stats.textContent = `${prisms} prisms · ${faces} faces · ${ms.toFixed(1)} ms/frame`;
     },
   });
@@ -464,4 +473,12 @@ globalThis.floorplan = {
   state, invalidate, animateView, build, loadPlan, refreshCatalog,
   get selection() { return selection; },
   refreshPalette: () => { scene?.refreshPalette(); invalidate(); },
+  // What the interaction trial drives and reads. They say nothing about how
+  // the picture is drawn, so the trial works whichever renderer is active.
+  get stats() { return { ...renderStats }; },
+  get plan() { return loadedPlan; },
+  get editing() { return Boolean(editor); },
+  get editSelection() { return editor?.selection ?? []; },
+  editLayout: () => editLayout(true),
+  clientPoint: (x, y, z) => scene?.clientPoint(x, y, z) ?? null,
 };
