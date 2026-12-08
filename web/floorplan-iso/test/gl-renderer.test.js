@@ -3,26 +3,45 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGlRenderer } from '../js/gl/renderer.js';
-import { VERTEX_LAYOUT, createRefs } from '../js/gl/buffers.js';
-import { FACE_ATTRIBUTES, FACE_VERTEX, STATE, STATE_WIDTH } from '../js/gl/shaders.js';
+import { toRgba } from '../js/gl/colours.js';
+import { EDGE_BYTES, EDGE_LAYOUT, ENDS, VERTEX_LAYOUT, createRefs } from '../js/gl/buffers.js';
+import { EDGE_ATTRIBUTES, EDGE_VERTEX, FACE_ATTRIBUTES, FACE_VERTEX, STATE, STATE_WIDTH } from '../js/gl/shaders.js';
 import { WALL_BUILD_HEIGHT } from '../js/gl/span.js';
 import { RENDERER_API } from '../js/render.js';
 import { createFakeGl } from './fake-gl.mjs';
-import { PLAN, STATE as PAGE, frameOf, sceneBlocks } from './gl-fixture.mjs';
+import { PALETTE, PLAN, STATE as PAGE, frameOf, parseColour, sceneBlocks } from './gl-fixture.mjs';
 
 const UPLOADS = ['bufferData', 'bufferSubData', 'texImage2D', 'texSubImage2D'];
 const BLOCK_PASSES = ['walls', 'leaves', 'furniture'];
+const EDGE_PASSES = ['wall-edges', 'leaf-edges', 'furniture-edges'];
 
+// A renderer as the scene leaves it before the first frame: made, given the
+// skin, and sized.
 function setup() {
   const gl = createFakeGl();
   const asked = [];
   const refs = createRefs(PLAN);
-  const renderer = createGlRenderer({ gl, plan: PLAN, refs, hooks: {}, requestFrame: (callback) => asked.push(callback) });
+  const renderer = createGlRenderer({
+    gl, plan: PLAN, refs, hooks: {}, parseColour, requestFrame: (callback) => asked.push(callback),
+  });
+  renderer.setPalette(PALETTE);
+  // The frame the skin asked for finds nothing to draw yet.
+  for (const callback of asked.splice(0)) callback();
   renderer.resize(1440, 1000, 1);
   const named = (from, ...names) => gl.calls.slice(from).filter((call) => names.includes(call.name));
   const blockPasses = () => renderer.debug.passes.filter((name) => BLOCK_PASSES.includes(name));
-  return { gl, refs, renderer, asked, named, blockPasses, blocks: sceneBlocks() };
+  const edgePasses = () => renderer.debug.passes.filter((name) => EDGE_PASSES.includes(name));
+  // The last value a uniform was given since a point in the calls.
+  const uniform = (from, name) => named(from, 'uniform1f', 'uniform2f', 'uniform4f')
+    .filter((call) => call.args[0].uniform === name).at(-1)?.args.slice(1);
+  return { gl, refs, renderer, asked, named, blockPasses, edgePasses, uniform, blocks: sceneBlocks() };
 }
+
+// The fixture skin's outline colour as the shader is given it.
+const EDGE = toRgba(PALETTE.edge, parseColour);
+
+// Outline records of the blocks that are not glazing: three to a side.
+const opaqueRecords = (list) => list.filter((block) => block.mat !== 'glass').reduce((n, block) => n + 3 * block.poly.length, 0);
 
 test('the WebGL renderer has every renderer member', () => {
   const { renderer } = setup();
@@ -30,9 +49,10 @@ test('the WebGL renderer has every renderer member', () => {
   assert.equal(renderer.wallBuildHeight, WALL_BUILD_HEIGHT);
   assert.deepEqual(renderer.pick(10, 10), { itemId: null, deskId: null, roomId: null });
   assert.deepEqual(Object.keys(renderer.debug).sort(),
-    ['clientPoint', 'counters', 'coverage', 'loseContext', 'only', 'passes', 'pixel', 'restoreContext']);
+    ['clientPoint', 'counters', 'coverage', 'loseContext', 'only', 'passes', 'pixel', 'restoreContext', 'setZoom']);
   assert.equal(renderer.debug.only, null);
-  for (const set of ['setPalette', 'setEditSelection', 'setDeskSelection', 'setRoomSelection', 'setHoverRoom']) {
+  assert.equal(renderer.setPalette(PALETTE), undefined);
+  for (const set of ['setEditSelection', 'setDeskSelection', 'setRoomSelection', 'setHoverRoom']) {
     assert.equal(renderer[set](null), undefined);
   }
 });
@@ -40,7 +60,7 @@ test('the WebGL renderer has every renderer member', () => {
 test('the first frame sends each mesh and the state texture once', () => {
   const { gl, renderer, blocks, named } = setup();
   const drawn = renderer.draw(frameOf(blocks));
-  assert.equal(named(0, 'bufferData').length, 6, 'a vertex and an index buffer for walls, leaves and furniture');
+  assert.equal(named(0, 'bufferData').length, 9, 'a vertex, an index and an outline buffer for walls, leaves and furniture');
   assert.equal(named(0, 'texImage2D').length, 1);
   assert.equal(named(0, 'texSubImage2D').length, 0);
   const [state] = named(0, 'texImage2D');
@@ -48,6 +68,7 @@ test('the first frame sends each mesh and the state texture once', () => {
   assert.deepEqual(renderer.debug.counters, {
     draws: 1, geometryUploads: 3,
     geometryBytes: named(0, 'bufferData').reduce((n, call) => n + call.args[1].byteLength, 0), stateUploads: 1,
+    edges: opaqueRecords(blocks.walls.solids) + opaqueRecords(blocks.walls.leaves) + opaqueRecords(blocks.furniture),
   });
 
   // Glazing is neither drawn nor counted until it has a pass of its own.
@@ -183,8 +204,10 @@ test('zoom redraws with a new matrix', () => {
   state.build = 0.2;
   state.wallHeight = 0.5;
   asked[0]();
+  // One matrix, given to each program that places blocks.
   const matrices = named(from, 'uniformMatrix4fv');
-  assert.equal(matrices.length, 1);
+  assert.deepEqual(matrices.map((call) => call.args[0].uniform), ['uMatrix', 'uMatrix']);
+  assert.deepEqual([...matrices[1].args[2]], [...matrices[0].args[2]]);
   assert.notDeepEqual([...matrices[0].args[2]], [...before.args[2]]);
   assert.equal(matrices[0].args[2][0], before.args[2][0] * 2, 'scaled by the zoom');
   assert.deepEqual(named(from, ...UPLOADS), []);
@@ -207,7 +230,7 @@ test('a furniture change rebuilds the furniture mesh and nothing else', () => {
   const from = gl.calls.length;
   renderer.furnitureChanged(new Set(['f-1']));
   renderer.draw(frameOf(blocks));
-  assert.equal(named(from, 'bufferData').length, 2);
+  assert.equal(named(from, 'bufferData').length, 3);
   assert.equal(renderer.debug.counters.geometryUploads, 4);
 
   // A new array is a change as well, and a floor that has grown past a row
@@ -215,8 +238,10 @@ test('a furniture change rebuilds the furniture mesh and nothing else', () => {
   const many = Array.from({ length: STATE_WIDTH }, (_, i) => ({ ...blocks.furniture[0], itemId: `extra-${i}` }));
   const before = gl.calls.length;
   renderer.draw(frameOf({ walls: blocks.walls, furniture: many }));
-  assert.equal(named(before, 'bufferData').length, 2);
+  assert.equal(named(before, 'bufferData').length, 3);
   assert.deepEqual(named(before, 'texImage2D').map((call) => call.args[4]), [2]);
+  assert.equal(renderer.debug.counters.edges,
+    opaqueRecords(blocks.walls.solids) + opaqueRecords(blocks.walls.leaves) + opaqueRecords(many));
 });
 
 test('resizing sets the drawing buffer and redraws', () => {
@@ -255,7 +280,7 @@ test('a restored context is rebuilt from kept arrays', () => {
   renderer.contextRestored();
   assert.equal(named(from, 'createProgram').length, programs);
   const again = { buffers: named(from, 'bufferData'), state: named(from, 'texImage2D') };
-  assert.equal(again.buffers.length, 6);
+  assert.equal(again.buffers.length, 9);
   // The very arrays of the first upload, not copies read back from the card.
   again.buffers.forEach((call, i) => assert.equal(call.args[1], first.buffers[i].args[1]));
   assert.equal(again.state.length, 1);
@@ -266,8 +291,12 @@ test('a restored context is rebuilt from kept arrays', () => {
   // The handles of the lost context are not used on the new one.
   const arrays = (calls) => calls.map((call) => call.args[0]).filter(Boolean);
   const old = new Set(arrays(gl.calls.slice(0, from).filter((call) => call.name === 'bindVertexArray')));
-  assert.equal(old.size, 3);
+  assert.equal(old.size, 6);
   for (const array of arrays(named(from, 'bindVertexArray'))) assert.ok(!old.has(array));
+  // A new program has forgotten the skin: the outline colour is sent again,
+  // and the outlines are drawn.
+  assert.deepEqual(named(from, 'uniform4f').map((call) => call.args.slice(1)), [[...EDGE.slice(0, 3), PALETTE.edgeOpacity]]);
+  assert.equal(named(from, 'drawArraysInstanced').length, 3);
   // The redraw is of the last frame given, lost or not.
   const turn = named(from, 'uniform2f').find((call) => call.args[0].uniform === 'uTurn');
   assert.ok(Math.abs(turn.args[1] - Math.cos((20 * Math.PI) / 180)) < 1e-12);
@@ -281,8 +310,186 @@ test('the test hooks reach the lost-context extension and destroy frees the card
   assert.deepEqual(named(0, 'loseContext', 'restoreContext').map((call) => call.name), ['loseContext', 'restoreContext']);
   const from = gl.calls.length;
   renderer.destroy();
-  assert.equal(named(from, 'deleteBuffer').length, 6);
-  assert.equal(named(from, 'deleteVertexArray').length, 3);
+  assert.equal(named(from, 'deleteBuffer').length, 9);
+  assert.equal(named(from, 'deleteVertexArray').length, 6);
   assert.equal(named(from, 'deleteTexture').length, 1);
-  assert.equal(named(from, 'deleteProgram').length, 1);
+  assert.equal(named(from, 'deleteProgram').length, 2);
+});
+
+test('the outline pointers follow the record layout, one record an instance', () => {
+  const { gl, renderer, blocks, named } = setup();
+  renderer.draw(frameOf(blocks));
+  assert.deepEqual(EDGE_ATTRIBUTES.map(([name]) => name), Object.keys(EDGE_LAYOUT));
+  EDGE_ATTRIBUTES.forEach(([name, type], location) => {
+    assert.ok(EDGE_VERTEX.includes(`layout(location = ${location}) in ${type} ${name};`), name);
+  });
+  // The shader's bit tests are the record's flags.
+  for (const bit of [ENDS.A_TOP, ENDS.B_TOP, ENDS.ALWAYS]) assert.ok(EDGE_VERTEX.includes(`(aEnds & ${bit}u)`));
+  // The walls' face pointers come first (eight), then their outline's.
+  const float = named(0, 'vertexAttribPointer').slice(4, 10).map((call) => call.args);
+  const integer = named(0, 'vertexAttribIPointer').slice(4, 8).map((call) => call.args);
+  assert.deepEqual(float, [
+    [0, 2, gl.FLOAT, false, EDGE_BYTES, 0], [1, 2, gl.FLOAT, false, EDGE_BYTES, 8], [2, 2, gl.FLOAT, false, EDGE_BYTES, 16],
+    [3, 1, gl.FLOAT, false, EDGE_BYTES, 24], [5, 2, gl.SHORT, true, EDGE_BYTES, 32], [6, 2, gl.SHORT, true, EDGE_BYTES, 36],
+  ]);
+  assert.deepEqual(integer, [
+    [4, 1, gl.UNSIGNED_INT, EDGE_BYTES, 28], [7, 1, gl.UNSIGNED_BYTE, EDGE_BYTES, 40],
+    [8, 1, gl.UNSIGNED_BYTE, EDGE_BYTES, 41], [9, 1, gl.UNSIGNED_SHORT, EDGE_BYTES, 42],
+  ]);
+  assert.deepEqual(named(0, 'vertexAttribDivisor').slice(0, 10).map((call) => call.args),
+    EDGE_ATTRIBUTES.map((_, location) => [location, 1]));
+  assert.equal(named(0, 'vertexAttribDivisor').length, 30);
+});
+
+test('edges are drawn after offset faces, without depth writes', () => {
+  const { gl, renderer, blocks } = setup();
+  renderer.draw(frameOf(blocks));
+  assert.deepEqual(renderer.debug.passes, [...BLOCK_PASSES, ...EDGE_PASSES]);
+
+  // Replays the frame's calls, noting the state each draw was made under.
+  const on = new Set();
+  const now = { offset: null, mask: true, blend: null, depth: null };
+  const draws = [];
+  for (const { name, args } of gl.calls) {
+    if (name === 'enable') on.add(args[0]);
+    if (name === 'disable') on.delete(args[0]);
+    if (name === 'polygonOffset') now.offset = args;
+    if (name === 'depthMask') [now.mask] = args;
+    if (name === 'blendFunc') now.blend = args;
+    if (name === 'depthFunc') [now.depth] = args;
+    if (name === 'drawElements' || name === 'drawArraysInstanced') draws.push({ name, args, ...now, on: new Set(on) });
+  }
+  assert.deepEqual(draws.map((draw) => draw.name),
+    ['drawElements', 'drawElements', 'drawElements', 'drawArraysInstanced', 'drawArraysInstanced', 'drawArraysInstanced']);
+  for (const face of draws.slice(0, 3)) {
+    assert.ok(face.on.has(gl.POLYGON_OFFSET_FILL));
+    assert.deepEqual(face.offset, [1, 1]);
+    assert.equal(face.mask, true);
+    assert.ok(!face.on.has(gl.BLEND));
+  }
+  const records = [blocks.walls.solids, blocks.walls.leaves, blocks.furniture].map(opaqueRecords);
+  // Glazing's records are in the buffer and not in the count.
+  assert.ok(blocks.walls.solids.some((block) => block.mat === 'glass'));
+  draws.slice(3).forEach((edge, i) => {
+    assert.deepEqual(edge.args, [gl.TRIANGLE_STRIP, 0, 4, records[i]]);
+    assert.equal(edge.mask, false);
+    assert.ok(edge.on.has(gl.DEPTH_TEST));
+    assert.equal(edge.depth, gl.LEQUAL);
+    assert.ok(edge.on.has(gl.BLEND));
+    assert.deepEqual(edge.blend, [gl.ONE, gl.ONE_MINUS_SRC_ALPHA]);
+    // The edges carry no bias of their own.
+    assert.ok(!edge.on.has(gl.POLYGON_OFFSET_FILL));
+  });
+  assert.equal(renderer.debug.counters.edges, records.reduce((a, b) => a + b));
+  assert.deepEqual(gl.calls.filter((call) => call.name === 'depthMask').at(-1).args, [true]);
+  assert.ok(!on.has(gl.BLEND), 'blending is off again for the next frame\'s faces');
+});
+
+test('edge width is in device pixels and ignores zoom', () => {
+  const { gl, renderer, blocks, asked, named, uniform } = setup();
+  renderer.resize(1440, 1000, 2);
+  renderer.draw(frameOf(blocks));
+  assert.deepEqual(uniform(0, 'uEdgeWidth'), [0.6 * 2]);
+  assert.deepEqual(uniform(0, 'uViewport'), [2880, 2000]);
+  for (const k of [1, 8]) {
+    const from = gl.calls.length;
+    renderer.setZoom({ k, x: 10, y: 20 });
+    asked.pop()();
+    assert.equal(named(from, 'drawArraysInstanced').length, 3);
+    assert.deepEqual(uniform(from, 'uEdgeWidth'), [0.6 * 2], `at a zoom of ${k}`);
+  }
+  // The width follows the display's density and the skin, nothing else.
+  let from = gl.calls.length;
+  renderer.resize(1440, 1000, 1);
+  assert.deepEqual(uniform(from, 'uEdgeWidth'), [0.6]);
+  renderer.setPalette({ ...PALETTE, edgeWidth: 1.1 });
+  from = gl.calls.length;
+  renderer.draw(frameOf(blocks));
+  assert.deepEqual(uniform(from, 'uEdgeWidth'), [1.1]);
+});
+
+test('a palette change uploads no geometry', () => {
+  const { gl, renderer, blocks, asked, named, uniform } = setup();
+  renderer.draw(frameOf(blocks));
+  assert.deepEqual(uniform(0, 'uEdgeColour'), [...EDGE.slice(0, 3), PALETTE.edgeOpacity]);
+  const from = gl.calls.length;
+  renderer.setPalette({ ...PALETTE, edge: '#38e1ff', edgeOpacity: 0.85 });
+  assert.deepEqual(uniform(from, 'uEdgeColour'), [0x38 / 255, 0xe1 / 255, 1, 0.85]);
+  assert.deepEqual(named(from, 'bufferData', 'bufferSubData'), []);
+  assert.equal(asked.length, 1, 'one frame is asked for');
+  assert.equal(named(from, 'drawElements').length, 0, 'nothing is drawn until the frame');
+  // The colour went to the outline program, not to whichever was in use.
+  assert.deepEqual(gl.calls.slice(from).map((call) => call.name), ['useProgram', 'uniform4f']);
+  const firstEdges = gl.calls.findIndex((call) => call.name === 'drawArraysInstanced');
+  const outlineProgram = gl.calls.slice(0, firstEdges).findLast((call) => call.name === 'useProgram').args[0];
+  assert.equal(gl.calls[from].args[0], outlineProgram);
+
+  asked[0]();
+  assert.deepEqual(named(from, 'bufferData', 'bufferSubData'), []);
+  assert.equal(named(from, 'drawArraysInstanced').length, 3);
+  assert.equal(renderer.debug.counters.geometryUploads, 3);
+
+  // A skin change while the context is lost is kept for the restore.
+  renderer.contextLost();
+  const lost = gl.calls.length;
+  renderer.setPalette({ ...PALETTE, edge: '#ffffff', edgeOpacity: 0.5 });
+  assert.equal(gl.calls.length, lost);
+  renderer.contextRestored();
+  assert.deepEqual(uniform(lost, 'uEdgeColour'), [1, 1, 1, 0.5]);
+});
+
+test('no edge pass at zero opacity', () => {
+  const { gl, renderer, blocks, named, edgePasses } = setup();
+  renderer.draw(frameOf(blocks));
+  assert.deepEqual(edgePasses(), EDGE_PASSES);
+  renderer.setPalette({ ...PALETTE, edgeOpacity: 0 });
+  const from = gl.calls.length;
+  renderer.draw(frameOf(blocks));
+  assert.deepEqual(edgePasses(), []);
+  assert.deepEqual(renderer.debug.passes, BLOCK_PASSES);
+  assert.equal(named(from, 'drawArraysInstanced').length, 0);
+  assert.equal(renderer.debug.counters.edges, 0);
+  // Nothing is left changed for the faces: no blending, depth writes as they were.
+  assert.deepEqual(named(from, 'depthMask', 'blendFunc'), []);
+});
+
+test('edge passes follow the toggles and the debug filter', () => {
+  const { gl, renderer, blocks, named, edgePasses } = setup();
+  renderer.draw(frameOf(blocks, { ...PAGE, doors: false }));
+  assert.deepEqual(edgePasses(), ['wall-edges', 'furniture-edges']);
+  renderer.draw(frameOf(blocks, { ...PAGE, furniture: false }));
+  assert.deepEqual(edgePasses(), ['wall-edges', 'leaf-edges']);
+
+  renderer.debug.only = 'blocks';
+  renderer.draw(frameOf(blocks));
+  assert.deepEqual(renderer.debug.passes, BLOCK_PASSES);
+  assert.equal(renderer.debug.counters.edges, 0);
+
+  // The lines alone, none hidden by a face that is not drawn.
+  renderer.debug.only = 'edges';
+  let from = gl.calls.length;
+  assert.deepEqual(renderer.draw(frameOf(blocks)), { prisms: 0, faces: 0 });
+  assert.deepEqual(renderer.debug.passes, EDGE_PASSES);
+  assert.equal(named(from, 'drawElements').length, 0);
+  const calls = gl.calls.slice(from);
+  const off = calls.findIndex((call) => call.name === 'disable' && call.args[0] === gl.DEPTH_TEST);
+  assert.ok(off >= 0 && off < calls.findIndex((call) => call.name === 'drawArraysInstanced'));
+
+  // The next ordinary frame tests depth again.
+  renderer.debug.only = null;
+  from = gl.calls.length;
+  renderer.draw(frameOf(blocks));
+  assert.deepEqual(named(from, 'enable')[0].args, [gl.DEPTH_TEST]);
+  assert.deepEqual(named(from, 'disable').map((call) => call.args[0]), [gl.POLYGON_OFFSET_FILL, gl.BLEND]);
+});
+
+test('the debug zoom moves the canvas as a zoom does', () => {
+  const { gl, renderer, blocks, asked, named } = setup();
+  renderer.draw(frameOf(blocks));
+  const [before] = named(0, 'uniformMatrix4fv');
+  const from = gl.calls.length;
+  renderer.debug.setZoom({ k: 4, x: 0, y: 0 });
+  assert.equal(asked.length, 1);
+  asked[0]();
+  assert.equal(named(from, 'uniformMatrix4fv')[0].args[2][0], before.args[2][0] * 4);
 });

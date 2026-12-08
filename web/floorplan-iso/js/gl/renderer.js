@@ -2,23 +2,32 @@
 // frame sends only numbers. The view angle, pan and zoom are one matrix; wall
 // height, cut height and build progress are uniforms; which walls are cut is
 // a small texture; the doors and furniture toggles choose which ranges are
-// drawn. Depth comes from the depth buffer, so nothing is sorted.
+// drawn. Depth comes from the depth buffer, so nothing is sorted. Outlines
+// are a second program over one record per edge, drawn after the faces.
 //
 // createGlRenderer needs a WebGL2 context and no DOM, so Node tests drive it
 // with a recording stand-in. mountGlRenderer is the part that touches the
 // page.
 
-import { VERTEX_BYTES, VERTEX_LAYOUT, blockMesh, createRefs } from './buffers.js';
+import { EDGE_BYTES, EDGE_LAYOUT, VERTEX_BYTES, VERTEX_LAYOUT, blockMesh, createRefs, edgeRecords } from './buffers.js';
+import { toRgba } from './colours.js';
 import { canvasSize, clipMatrix, depthRangeOf } from './matrix.js';
-import { FACE_ATTRIBUTES, FACE_FRAGMENT, FACE_VERTEX, STATE, STATE_WIDTH } from './shaders.js';
+import {
+  EDGE_ATTRIBUTES, EDGE_FRAGMENT, EDGE_VERTEX, FACE_ATTRIBUTES, FACE_FRAGMENT, FACE_VERTEX, STATE, STATE_WIDTH,
+} from './shaders.js';
 import { WALL_BUILD_HEIGHT } from './span.js';
 
 // The passes that draw blocks, in drawing order. Later passes are added
 // around them under other names; debug.only = 'blocks' keeps just these.
 const BLOCK_PASSES = ['walls', 'leaves', 'furniture'];
-const PASSES = [...BLOCK_PASSES];
+// The outline passes and the block pass each takes its records and its
+// toggle from; debug.only = 'edges' keeps just these.
+const EDGE_PASSES = [['wall-edges', 'walls'], ['leaf-edges', 'leaves'], ['furniture-edges', 'furniture']];
 
-const UNIFORMS = ['uMatrix', 'uToViewer', 'uTurn', 'uWallHeight', 'uCutHeight', 'uBuild', 'uState'];
+// What every program that places blocks is given each frame.
+const PLACING = ['uMatrix', 'uToViewer', 'uWallHeight', 'uCutHeight', 'uBuild', 'uState'];
+const FACE_UNIFORMS = [...PLACING, 'uTurn'];
+const EDGE_UNIFORMS = [...PLACING, 'uViewport', 'uEdgeWidth', 'uEdgeColour'];
 
 const isOpaque = (block) => block.mat !== 'glass';
 
@@ -38,8 +47,9 @@ function itemGroups(blocks) {
 }
 
 // hooks is how picking will report to the scene; nothing is picked yet, so
-// it is accepted and not used.
-export function createGlRenderer({ gl, plan, refs, hooks, requestFrame }) {
+// it is accepted and not used. parseColour reads a skin's CSS colour; left
+// out, it is the page's own parser, which Node does not have.
+export function createGlRenderer({ gl, plan, refs, hooks, requestFrame, parseColour }) {
   const depthRange = depthRangeOf(plan);
   // Kept from before any loss: a lost context gives out no extensions, and
   // this one is how a test restores it.
@@ -65,27 +75,37 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame }) {
   let inputs = null;
   let transform = { k: 1, x: 0, y: 0 };
   let size = [1, 1];
-  let zoomed = false;
+  let ratio = 1;
+  // A redraw has been asked for and no paint has happened since.
+  let pending = false;
   let lost = false;
-  // What the setters were last given. Nothing reads it yet: colours,
+  // What the setters were last given. Only the palette is read yet: the
   // selections and the hover tint are drawn by later passes, and holding
   // them now means the renderer already answers to the whole interface.
   const held = { palette: null, editSelection: null, deskSelection: null, roomSelection: null, hoverRoom: null };
+  // Kept as numbers because a restored context has forgotten its uniforms.
+  let edgeColour = [0, 0, 0, 0];
 
   const debug = {
-    counters: { draws: 0, geometryUploads: 0, geometryBytes: 0, stateUploads: 0 },
+    counters: { draws: 0, geometryUploads: 0, geometryBytes: 0, stateUploads: 0, edges: 0 },
     passes: [],
+    // null, 'blocks' or 'edges'. 'edges' also drops the depth test, so a
+    // trial reads the lines alone, with none hidden behind a face that is
+    // not drawn.
     only: null,
     coverage,
     pixel,
     clientPoint,
+    // Moves the canvas and not the page's overlay, so a trial can read the
+    // picture at a stated scale; the page's fit puts both back together.
+    setZoom: (next) => setZoom(next),
     loseContext: () => loseExtension.loseContext(),
     restoreContext: () => loseExtension.restoreContext(),
   };
 
   // ---- what lives on the graphics card
-  let program = null;
-  let uniforms = {};
+  let faces = null;
+  let edges = null;
   let stateTexture = null;
 
   function compile(type, source) {
@@ -95,10 +115,10 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame }) {
     return shader;
   }
 
-  function createProgram() {
-    const vertex = compile(gl.VERTEX_SHADER, FACE_VERTEX);
-    const fragment = compile(gl.FRAGMENT_SHADER, FACE_FRAGMENT);
-    program = gl.createProgram();
+  function createProgram(what, vertexSource, fragmentSource, names) {
+    const vertex = compile(gl.VERTEX_SHADER, vertexSource);
+    const fragment = compile(gl.FRAGMENT_SHADER, fragmentSource);
+    const program = gl.createProgram();
     gl.attachShader(program, vertex);
     gl.attachShader(program, fragment);
     gl.linkProgram(program);
@@ -106,12 +126,32 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame }) {
     // not a shader error, and the restore builds the program again.
     if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
       const log = [gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment)].filter(Boolean).join('\n');
-      throw new Error(`the block shaders did not build:\n${log}`);
+      throw new Error(`the ${what} shaders did not build:\n${log}`);
     }
     // The program keeps its shaders alive; the handles are not needed again.
     gl.deleteShader(vertex);
     gl.deleteShader(fragment);
-    uniforms = Object.fromEntries(UNIFORMS.map((name) => [name, gl.getUniformLocation(program, name)]));
+    return { program, uniforms: Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(program, name)])) };
+  }
+
+  function sendEdgeColour() {
+    gl.useProgram(edges.program);
+    gl.uniform4f(edges.uniforms.uEdgeColour, ...edgeColour);
+  }
+
+  function createPrograms() {
+    faces = createProgram('block', FACE_VERTEX, FACE_FRAGMENT, FACE_UNIFORMS);
+    edges = createProgram('outline', EDGE_VERTEX, EDGE_FRAGMENT, EDGE_UNIFORMS);
+    sendEdgeColour();
+  }
+
+  // Points the bound vertex array's attributes into the bound buffer.
+  function point(attributes, stride, layout) {
+    attributes.forEach(([name, , count, type, reading], location) => {
+      gl.enableVertexAttribArray(location);
+      if (reading === 'integer') gl.vertexAttribIPointer(location, count, gl[type], stride, layout[name]);
+      else gl.vertexAttribPointer(location, count, gl[type], reading === 'normalised', stride, layout[name]);
+    });
   }
 
   function upload(slot) {
@@ -122,19 +162,26 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame }) {
     gl.bindVertexArray(slot.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, slot.vertexBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, mesh.vertices, gl.STATIC_DRAW);
-    FACE_ATTRIBUTES.forEach(([name, , count, type, reading], location) => {
-      gl.enableVertexAttribArray(location);
-      if (reading === 'integer') gl.vertexAttribIPointer(location, count, gl[type], VERTEX_BYTES, VERTEX_LAYOUT[name]);
-      else gl.vertexAttribPointer(location, count, gl[type], reading === 'normalised', VERTEX_BYTES, VERTEX_LAYOUT[name]);
-    });
+    point(FACE_ATTRIBUTES, VERTEX_BYTES, VERTEX_LAYOUT);
     // The index buffer binding belongs to the vertex array, so it is made
     // while the array is bound.
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, slot.indexBuffer);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
+
+    // The outline records go with the mesh they outline: built from the
+    // same blocks, they are stale exactly when it is.
+    slot.edgeVao ??= gl.createVertexArray();
+    slot.edgeBuffer ??= gl.createBuffer();
+    gl.bindVertexArray(slot.edgeVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, slot.edgeBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, slot.edges.records, gl.STATIC_DRAW);
+    point(EDGE_ATTRIBUTES, EDGE_BYTES, EDGE_LAYOUT);
+    // One record per edge, not per corner of its quad.
+    EDGE_ATTRIBUTES.forEach((_, location) => gl.vertexAttribDivisor(location, 1));
     gl.bindVertexArray(null);
     slot.stale = false;
     debug.counters.geometryUploads += 1;
-    debug.counters.geometryBytes += mesh.vertices.byteLength + mesh.indices.byteLength;
+    debug.counters.geometryBytes += mesh.vertices.byteLength + mesh.indices.byteLength + slot.edges.records.byteLength;
   }
 
   function uploadState() {
@@ -158,6 +205,7 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame }) {
   function setMesh(name, groups) {
     const slot = meshes[name];
     slot.mesh = blockMesh(groups, refs);
+    slot.edges = edgeRecords(groups, refs);
     // Glazing is not drawn yet, so it is not counted as drawn either.
     slot.blocks = groups.reduce((n, group) => n + group.blocks.filter(isOpaque).length, 0);
     slot.stale = true;
@@ -231,36 +279,89 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame }) {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
-
-    const { view } = inputs;
-    const turn = (view.theta * Math.PI) / 180;
-    gl.useProgram(program);
-    gl.uniformMatrix4fv(uniforms.uMatrix, false, clipMatrix(view, transform, size, depthRange));
-    gl.uniform2f(uniforms.uToViewer, view.toViewer[0], view.toViewer[1]);
-    gl.uniform2f(uniforms.uTurn, Math.cos(turn), Math.sin(turn));
-    gl.uniform1f(uniforms.uWallHeight, inputs.wallHeight);
-    gl.uniform1f(uniforms.uCutHeight, inputs.cutHeight);
-    gl.uniform1f(uniforms.uBuild, inputs.build);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, stateTexture);
-    gl.uniform1i(uniforms.uState, 0);
+
+    const { view } = inputs;
+    const matrix = clipMatrix(view, transform, size, depthRange);
+    // A program keeps its own uniforms, so each one that places blocks is
+    // given the frame's numbers again.
+    const use = ({ program, uniforms }) => {
+      gl.useProgram(program);
+      gl.uniformMatrix4fv(uniforms.uMatrix, false, matrix);
+      gl.uniform2f(uniforms.uToViewer, view.toViewer[0], view.toViewer[1]);
+      gl.uniform1f(uniforms.uWallHeight, inputs.wallHeight);
+      gl.uniform1f(uniforms.uCutHeight, inputs.cutHeight);
+      gl.uniform1f(uniforms.uBuild, inputs.build);
+      gl.uniform1i(uniforms.uState, 0);
+      return uniforms;
+    };
 
     debug.passes.length = 0;
-    for (const name of PASSES) {
-      if (debug.only === 'blocks' && !BLOCK_PASSES.includes(name)) continue;
-      const slot = meshes[name];
-      const { start, count } = slot.mesh.opaque;
-      if (!inputs.enabled[name] || !count) continue;
-      gl.bindVertexArray(slot.vao);
-      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, start * Uint32Array.BYTES_PER_ELEMENT);
-      debug.passes.push(name);
-      drawn.prisms += slot.blocks;
-      drawn.faces += count / 3;
+    debug.counters.edges = 0;
+    if (debug.only !== 'edges') {
+      const turn = (view.theta * Math.PI) / 180;
+      gl.uniform2f(use(faces).uTurn, Math.cos(turn), Math.sin(turn));
+      // A face and its own outline are at one depth, and which of the two
+      // won would vary from pixel to pixel. Pushing every face back by the
+      // smallest step the depth buffer can tell apart puts each just behind
+      // its outline and leaves the faces' order among themselves alone.
+      gl.enable(gl.POLYGON_OFFSET_FILL);
+      gl.polygonOffset(1, 1);
+      for (const name of BLOCK_PASSES) {
+        const slot = meshes[name];
+        const { start, count } = slot.mesh.opaque;
+        if (!inputs.enabled[name] || !count) continue;
+        gl.bindVertexArray(slot.vao);
+        gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, start * Uint32Array.BYTES_PER_ELEMENT);
+        debug.passes.push(name);
+        drawn.prisms += slot.blocks;
+        drawn.faces += count / 3;
+      }
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+    }
+    // A skin without outlines, or a renderer not yet given a skin, draws
+    // none; this rule is for the block outlines only.
+    if (debug.only !== 'blocks' && held.palette?.edgeOpacity > 0) {
+      const uniforms = use(edges);
+      gl.uniform2f(uniforms.uViewport, gl.canvas.width, gl.canvas.height);
+      // In device pixels, so the line is as wide on a dense display as the
+      // SVG's stroke; the zoom is in the matrix and never in the width.
+      gl.uniform1f(uniforms.uEdgeWidth, held.palette.edgeWidth * ratio);
+      // The lines are tested against the faces' depth and leave none of
+      // their own: a line's faded border would otherwise hide what is drawn
+      // behind it later.
+      gl.depthMask(false);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      if (debug.only === 'edges') gl.disable(gl.DEPTH_TEST);
+      for (const [name, of] of EDGE_PASSES) {
+        const slot = meshes[of];
+        // The opaque blocks' records come first; glazing's wait for the
+        // pass that draws glazing.
+        const count = slot.edges.glass.start;
+        if (!inputs.enabled[of] || !count) continue;
+        gl.bindVertexArray(slot.edgeVao);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+        debug.passes.push(name);
+        debug.counters.edges += count;
+      }
+      gl.disable(gl.BLEND);
+      // Clearing the depth buffer needs depth writes on.
+      gl.depthMask(true);
     }
     gl.bindVertexArray(null);
-    zoomed = false;
+    pending = false;
     debug.counters.draws += 1;
     return drawn;
+  }
+
+  // A redraw can be asked for several times a frame and is often followed
+  // by a full draw in the same frame (an instant fit, a skin change); it
+  // runs only if nothing has painted since.
+  function redraw() {
+    pending = true;
+    requestFrame(() => { if (pending) paint(); });
   }
 
   function draw(frame) {
@@ -268,18 +369,23 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame }) {
     return paint();
   }
 
-  // A zoom event can arrive several times a frame and is often followed by a
-  // full draw in the same frame (an instant fit); the redraw runs only if
-  // nothing has painted since.
   function setZoom(next) {
     transform = { k: next.k, x: next.x, y: next.y };
-    zoomed = true;
-    requestFrame(() => { if (zoomed) paint(); });
+    redraw();
+  }
+
+  // A skin change is numbers only: the records carry no colour or width.
+  function setPalette(palette) {
+    held.palette = palette;
+    edgeColour = [...toRgba(palette.edge, parseColour).slice(0, 3), palette.edgeOpacity];
+    if (!lost) sendEdgeColour();
+    redraw();
   }
 
   // width and height are the stage's CSS pixels. Setting a canvas's size
   // clears it, even to the size it has, so an unchanged size is left alone.
   function resize(width, height, dpr) {
+    ratio = dpr;
     const [w, h] = canvasSize(width, height, dpr, maxSize);
     if (size[0] === width && size[1] === height && gl.canvas.width === w && gl.canvas.height === h) return;
     size = [width, height];
@@ -297,14 +403,13 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame }) {
   // an error, so they are dropped rather than deleted.
   function contextRestored() {
     lost = false;
-    program = null;
     stateTexture = null;
     stateStale = 'all';
     for (const slot of Object.values(meshes)) {
-      slot.vao = slot.vertexBuffer = slot.indexBuffer = null;
+      slot.vao = slot.vertexBuffer = slot.indexBuffer = slot.edgeVao = slot.edgeBuffer = null;
       slot.stale = true;
     }
-    createProgram();
+    createPrograms();
     gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
     paint();
   }
@@ -347,19 +452,21 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame }) {
       gl.deleteVertexArray(slot.vao ?? null);
       gl.deleteBuffer(slot.vertexBuffer ?? null);
       gl.deleteBuffer(slot.indexBuffer ?? null);
+      gl.deleteVertexArray(slot.edgeVao ?? null);
+      gl.deleteBuffer(slot.edgeBuffer ?? null);
     }
     gl.deleteTexture(stateTexture);
-    gl.deleteProgram(program);
+    gl.deleteProgram(faces.program);
+    gl.deleteProgram(edges.program);
     // Nothing may draw after this; a redraw already asked for finds no frame.
     inputs = null;
   }
 
-  createProgram();
+  createPrograms();
 
   return {
     wallBuildHeight: WALL_BUILD_HEIGHT,
-    draw, setZoom, resize,
-    setPalette(palette) { held.palette = palette; },
+    draw, setZoom, resize, setPalette,
     furnitureChanged() { furnitureStale = true; },
     setEditSelection(ids) { held.editSelection = ids; },
     setDeskSelection(id) { held.deskSelection = id; },

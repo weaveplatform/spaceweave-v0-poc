@@ -58,6 +58,20 @@ export const STATE = {
   activeRoom: null, furniture: true, doors: true, glass: true, build: 1, moving: false,
 };
 
+// The part of a skin the renderer reads, with the default skin's outline.
+export const PALETTE = { edge: '#1d2329', edgeWidth: 0.6, edgeOpacity: 0.28 };
+
+// Stands in for the page's colour parser, which Node does not have: reads
+// #rrggbb and #rrggbbaa and answers as that parser does, with an object
+// whose rgb() has channels 0..255 and an opacity 0..1, or null.
+export function parseColour(css) {
+  const hex = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(css);
+  if (!hex) return null;
+  const channel = (i) => parseInt(hex[1].slice(i, i + 2), 16);
+  const colour = { r: channel(0), g: channel(2), b: channel(4), opacity: hex[2] ? parseInt(hex[2], 16) / 255 : 1 };
+  return { rgb: () => colour };
+}
+
 // One frame as the scene builds it, from blocks that stay the same arrays
 // between frames unless a test replaces them.
 export function frameOf(blocks, state = STATE, cutWalls = null) {

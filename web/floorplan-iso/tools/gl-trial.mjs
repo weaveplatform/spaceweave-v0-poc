@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Checks, in a real Chrome, what only a graphics card can show of the WebGL
 // renderer: that the canvas is the stage's size, that the picture answers to
-// the page's state, and that it survives a lost context. Which calls a
+// the page's state, that it survives a lost context, and that the outlines
+// keep their width and show over their own faces. Which calls a
 // change costs is proven without a browser, in test/gl-renderer.test.js;
 // frame rates are the interaction trial's job.
 //
@@ -23,6 +24,26 @@ const BASE = {
   theta: -45, phi: 35.26, wallHeight: 1.5, cutaway: false, cutawayMode: 'exterior', cutHeight: 0.3,
   activeRoom: null, furniture: true, doors: true, build: 1, moving: false,
 };
+
+// The outline checks' conditions: one device pixel per CSS pixel, so a pixel
+// read is a pixel drawn; a skin whose outline is strong and under a pixel
+// wide; and the floor from directly above, where a wall's top is two parallel
+// lines with nothing of its sides between them.
+const OUTLINE_SKIN = 'neon';
+const OUTLINE_VIEW = { theta: 0, phi: 90 };
+const OUTLINE_WALLS = 5;
+
+// Runs of consecutive values above half the largest, as their lengths.
+function runsOf(alphas) {
+  const half = Math.max(...alphas) / 2;
+  const runs = [];
+  let length = 0;
+  for (const alpha of [...alphas, 0]) {
+    if (alpha > half) length++;
+    else if (length) { runs.push(length); length = 0; }
+  }
+  return runs;
+}
 
 const argv = process.argv.slice(2);
 if (argv.length !== 2) {
@@ -49,7 +70,7 @@ try {
 
   // Loads the page afresh at a device pixel ratio. The site's own query
   // string is kept.
-  const open = async (ratio) => {
+  const open = async (ratio, skin = 'model') => {
     const [width, height] = VIEWPORT;
     await page.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: ratio, mobile: false });
     // Through a blank page, so the floor is loaded again even when the
@@ -66,7 +87,7 @@ try {
     if (!blank) throw new Error('the tab did not leave the page it was on');
     const url = new URL(site);
     url.searchParams.set('plan', PLAN);
-    url.searchParams.set('skin', 'model');
+    url.searchParams.set('skin', skin);
     url.searchParams.set('renderer', 'webgl');
     await page.call('Page.navigate', { url: url.href });
     let ready = false;
@@ -98,6 +119,46 @@ try {
       try { return debug.coverage(); } finally { debug.only = null; }
     })()`);
   };
+
+  // Puts wall number `index` of the longest plain walls at the canvas's
+  // centre at scale k and reads the device pixels on a line across it,
+  // through its midpoint, from just outside one long top edge to just
+  // outside the other. With `lines` the outlines are read alone; without,
+  // the whole picture. The walls are the page's own, chosen there: outer or
+  // inner walls with no opening at their midpoint, longest first.
+  const across = (index, k, lines) => evaluate(`(() => {
+    const debug = floorplan.scene.debug;
+    const { walls, THICKNESS } = floorplan.plan;
+    const length = (w) => Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]);
+    const wall = walls
+      .filter((w) => (w.kind === 'exterior' || w.kind === 'interior')
+        && !(w.openings ?? []).some((o) => o.a <= length(w) / 2 && length(w) / 2 <= o.b))
+      .sort((a, b) => length(b) - length(a))[${index}];
+    const box = document.querySelector('canvas.stage-gl').getBoundingClientRect();
+    const z = floorplan.state.wallHeight;
+    const mid = [(wall.from[0] + wall.to[0]) / 2, (wall.from[1] + wall.to[1]) / 2];
+    const centre = [Math.floor(box.width / 2), Math.floor(box.height / 2)];
+    debug.setZoom({ k: ${k}, x: 0, y: 0 });
+    const at = debug.clientPoint(mid[0], mid[1], z);
+    debug.setZoom({ k: ${k}, x: centre[0] - (at[0] - box.left), y: centre[1] - (at[1] - box.top) });
+    const from = debug.clientPoint(wall.from[0], wall.from[1], z);
+    const to = debug.clientPoint(wall.to[0], wall.to[1], z);
+    const run = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    // The screen axis nearest the wall's normal; these walls lie along one.
+    const step = Math.abs(to[0] - from[0]) >= Math.abs(to[1] - from[1]) ? [0, 1] : [1, 0];
+    const half = (THICKNESS[wall.kind] / 2) * (run / length(wall));
+    const reach = Math.ceil(half) + 6;
+    const pixels = [];
+    debug.only = ${lines ? "'edges'" : 'null'};
+    try {
+      for (let i = -reach; i <= reach; i++) {
+        pixels.push(debug.pixel(box.left + centre[0] + 0.5 + i * step[0], box.top + centre[1] + 0.5 + i * step[1]));
+      }
+    } finally { debug.only = null; }
+    return { pixels, apart: 2 * half, ratio: devicePixelRatio };
+  })()`);
+  // Leaves the canvas where the page's own zoom has the overlay.
+  const refit = () => evaluate('floorplan.scene.fit(floorplan.state)');
 
   const notes = {};
   const checks = [
@@ -162,6 +223,59 @@ try {
       const after = await coverage({});
       notes['context-restore'] = { before, after, ...during };
       return during.lost && during.restored && before > 0 && after === before;
+    }],
+    // A line is as many device pixels wide at a zoom of 32 as at 8: each of
+    // a wall's two long top edges is a run of one or two pixels (the skin's
+    // 0.8 is drawn one wide, and anti-aliasing can share it between two).
+    ['outline-width', async () => {
+      await open(1, OUTLINE_SKIN);
+      await set({ ...BASE, ...OUTLINE_VIEW });
+      const read = [];
+      try {
+        for (let index = 0; index < OUTLINE_WALLS; index++) {
+          const wall = { runs: [], apart: [] };
+          for (const k of [8, 32]) {
+            const line = await across(index, k, true);
+            if (line.ratio !== 1) throw new Error(`the device pixel ratio is ${line.ratio}, not 1`);
+            wall.runs.push(runsOf(line.pixels.map((pixel) => pixel[3])));
+            wall.apart.push(Math.round(line.apart));
+          }
+          read.push(wall);
+        }
+      } finally { await refit(); }
+      notes['outline-width'] = read;
+      return read.every(({ runs: [near, far], apart }) => apart.every((gap) => gap >= 32)
+        && near.length === 2 && far.length === 2
+        && near.every((length, i) => (length === 1 || length === 2) && length === far[i]));
+    }],
+    // A wall's top outline is drawn over the wall's own top face: the pixel
+    // on the line is nearer the skin's outline colour than the face's middle
+    // is. The line is found with the outlines alone, then read in the whole
+    // picture.
+    ['outline-depth', async () => {
+      await open(1, OUTLINE_SKIN);
+      await set({ ...BASE, ...OUTLINE_VIEW });
+      const edge = await evaluate(`(() => {
+        const { r, g, b } = d3.color(getComputedStyle(document.querySelector('.stage-wrap')).getPropertyValue('--edge').trim()).rgb();
+        return [r, g, b];
+      })()`);
+      const from = (pixel) => Math.hypot(...edge.map((channel, i) => channel - pixel[i]));
+      const read = [];
+      try {
+        for (let index = 0; index < OUTLINE_WALLS; index++) {
+          const lines = (await across(index, 16, true)).pixels.map((pixel) => pixel[3]);
+          const half = Math.max(...lines) / 2;
+          // The first line's pixel nearest the wall's middle, so the pixel
+          // read lies over the face and not beside the wall.
+          let on = lines.findIndex((alpha) => alpha > half);
+          while (lines[on + 1] > half) on++;
+          const picture = (await across(index, 16, false)).pixels;
+          const face = picture[(picture.length - 1) / 2];
+          read.push({ line: Math.round(from(picture[on])), face: Math.round(from(face)), faceAlpha: face[3] });
+        }
+      } finally { await refit(); }
+      notes['outline-depth'] = read;
+      return read.filter(({ line, face, faceAlpha }) => faceAlpha === 255 && line < face).length >= OUTLINE_WALLS - 1;
     }],
   ];
 

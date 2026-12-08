@@ -2,7 +2,7 @@
 // site has no build step to inline them and a fetch per shader would delay
 // the first picture.
 
-import { KIND } from './buffers.js';
+import { ENDS, KIND } from './buffers.js';
 
 // The state texture holds one byte per reference number, this many to a row.
 // A row per thousand references keeps it within every card's texture width.
@@ -99,5 +99,104 @@ void main() {
     grey = 0.55 + 0.3 * (0.5 + 0.5 * nx);
   }
   colour = vec4(vec3(grey), 1.0);
+}
+`;
+
+// The outline record's attributes in location order, as FACE_ATTRIBUTES. One
+// record is one edge, read once per instance.
+export const EDGE_ATTRIBUTES = Object.freeze([
+  ['aA', 'vec2', 2, 'FLOAT', 'float'],
+  ['aB', 'vec2', 2, 'FLOAT', 'float'],
+  ['aSpan', 'vec2', 2, 'FLOAT', 'float'],
+  ['aDelay', 'float', 1, 'FLOAT', 'float'],
+  ['aRef', 'uint', 1, 'UNSIGNED_INT', 'integer'],
+  ['aNormalA', 'vec2', 2, 'SHORT', 'normalised'],
+  ['aNormalB', 'vec2', 2, 'SHORT', 'normalised'],
+  ['aEnds', 'uint', 1, 'UNSIGNED_BYTE', 'integer'],
+  ['aKind', 'uint', 1, 'UNSIGNED_BYTE', 'integer'],
+  ['aColour', 'uint', 1, 'UNSIGNED_SHORT', 'integer'],
+]);
+
+// An outline is a quad laid along the edge on screen, because a line
+// primitive is one pixel wide whatever width is asked for. Its four corners
+// come from gl_VertexID (bit 1 picks the end, bit 0 the side), so the only
+// buffer is the records. The width is in device pixels and the quad is built
+// after projection, so zoom does not reach it, and a vertical edge, whose
+// ends are one point in plan, still has a direction.
+//
+// An edge shows when its block does and one of the sides it borders faces
+// the viewer (the side test is the face shader's); a top edge always shows.
+// A back edge would be covered by its own block anyway, but glazing writes
+// no depth and its back edges would show through.
+//
+// The quad is wider and longer than the line by a pixel each way, so the
+// fragment shader has room to fade the line out. There is no depth bias
+// here: the faces are pushed back instead, and two biases would disagree at
+// steep angles.
+export const EDGE_VERTEX = `#version 300 es
+${declarations(EDGE_ATTRIBUTES)}
+uniform mat4 uMatrix;
+uniform vec2 uToViewer;
+uniform vec2 uViewport;
+uniform float uEdgeWidth;
+out vec2 vAt;
+flat out float vLength;
+${SPAN_GLSL}
+void main() {
+  vec2 drawn;
+  bool visible = blockSpan(aSpan, aDelay, aKind, aRef, drawn);
+  if ((aEnds & ${ENDS.ALWAYS}u) == 0u && dot(aNormalA, uToViewer) <= 1e-6 && dot(aNormalB, uToViewer) <= 1e-6) {
+    visible = false;
+  }
+  vec4 a = uMatrix * vec4(aA, (aEnds & ${ENDS.A_TOP}u) != 0u ? drawn.y : drawn.x, 1.0);
+  vec4 b = uMatrix * vec4(aB, (aEnds & ${ENDS.B_TOP}u) != 0u ? drawn.y : drawn.x, 1.0);
+  // The projection has no perspective, so clip space is the screen already.
+  vec2 pa = a.xy * 0.5 * uViewport;
+  vec2 pb = b.xy * 0.5 * uViewport;
+  float len = distance(pa, pb);
+  // An edge seen end on (a vertical one from directly above) is a dot with
+  // no direction to build along.
+  if (len < 1e-3) visible = false;
+  vAt = vec2(0.0);
+  vLength = 0.0;
+  if (!visible) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+  vec2 along = (pb - pa) / len;
+  vec2 across = vec2(-along.y, along.x);
+  float reach = max(uEdgeWidth, 1.0) / 2.0 + 1.0;
+  bool atB = (gl_VertexID & 2) != 0;
+  float side = (gl_VertexID & 1) != 0 ? reach : -reach;
+  float past = atB ? reach : -reach;
+  vec2 p = (atB ? pb : pa) + along * past + across * side;
+  vAt = vec2((atB ? len : 0.0) + past, side);
+  vLength = len;
+  gl_Position = vec4(p / (0.5 * uViewport), atB ? b.z : a.z, 1.0);
+}
+`;
+
+// The line's alpha falls from full to nothing over one pixel at its border,
+// which is the anti-aliasing. A width under a pixel is drawn one pixel wide
+// and fainter, as a thin stroke comes out of the SVG renderer. The distance
+// is to the edge's segment, not to its endless line, so the pixel the quad
+// runs past each end fades as the sides do instead of sticking out of a
+// corner. The colour is premultiplied, as the canvas is composited.
+export const EDGE_FRAGMENT = `#version 300 es
+// Not mediump: vAt.x runs the edge's whole length in pixels, and where
+// mediump is 16 bits a long wall's far end would lose the fractions the
+// fade is made of.
+precision highp float;
+uniform vec4 uEdgeColour;
+uniform float uEdgeWidth;
+in vec2 vAt;
+flat in float vLength;
+out vec4 colour;
+void main() {
+  float beyond = max(max(-vAt.x, vAt.x - vLength), 0.0);
+  float distanceFromCentreLine = length(vec2(beyond, vAt.y));
+  float alpha = uEdgeColour.a * min(uEdgeWidth, 1.0)
+    * clamp(max(uEdgeWidth, 1.0) / 2.0 + 0.5 - distanceFromCentreLine, 0.0, 1.0);
+  colour = vec4(uEdgeColour.rgb * alpha, alpha);
 }
 `;
