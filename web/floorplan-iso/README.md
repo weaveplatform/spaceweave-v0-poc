@@ -407,7 +407,10 @@ when it settles; repainting them every frame would halve the frame rate.
 | `js/plans/kit.js` | Shared tracing helpers (openings, furniture shorthands, pixel-to-metre conversion) and the contract a plan module must export |
 | `js/projection.js` | An orbiting parallel camera. Azimuth θ and elevation φ; φ = 90° is the source plan, θ = −45° with φ = 35.26° is true isometric |
 | `js/geometry.js` | Walls carved at openings into prisms, furniture built from prisms, visible faces, and draw ordering |
-| `js/render.js` | D3: data joins of faces to SVG paths, shading, labels, hover, `d3.zoom` |
+| `js/render.js` | The scene the page talks to: the view, `d3.zoom`, the blocks, cutaway, labels, hover and edit outlines, and the tooltip. It draws the floor through a renderer |
+| `js/svg/renderer.js` | The SVG renderer: D3 data joins of faces to SVG paths, shading, the ground and desk highlighting |
+| `js/frame.js` | The rules every renderer shares, with no DOM: the drawing scale, build growth, cutaway settings and the height a block is drawn at |
+| `js/renderer-choice.js` | Which renderer a page load uses; only `?renderer=` in the URL can ask for another, and it is not remembered |
 | `js/main.js` | Viewer state, explicit focus, controls and camera/build transitions |
 | `js/workspace.js` | View/Review navigation, import dialog, selection details and source evidence |
 | `js/selection.js` | Source-based selection details and containing-room lookup |

@@ -1,95 +1,81 @@
-// D3 renderer: projects the prisms for the current view state, orders them,
-// and joins the resulting faces to SVG paths. Everything is redrawn from state
-// on each frame, so animations only need to tween numbers in the state.
+// The scene: what the page talks to. It owns the view, pan and zoom, the
+// blocks, the cutaway decision, labels, hover and edit outlines and the
+// tooltip, and it draws the floor through the renderer it is given. Everything
+// is redrawn from state on each frame, so animations only need to tween
+// numbers in the state.
 
 import { makeView } from './projection.js';
-import { deskTargets, createDeskHighlight } from './desks.js';
+import { deskTargets } from './desks.js';
 import { createRoomCutaway } from './cutaway.js';
 import {
-  wallPrisms, balustradePrisms, furniturePrisms, projectPrism, createItemOrderer, centroid, polygonArea, floorFootprint, projectFootprint,
+  wallPrisms, balustradePrisms, furniturePrisms, centroid, polygonArea, floorFootprint,
 } from './geometry.js';
+import { PLINTH, PX_PER_M, cutSettings, growth } from './frame.js';
+import { knownRenderer } from './renderer-choice.js';
+import { selectionDelta } from './selection.js';
+import { isZone, spaceTip } from './spaces.js';
+import { fmt, pathOf } from './svg/path.js';
+import { createSvgRenderer } from './svg/renderer.js';
+
+// Names that lived here before the renderer was split out; tests and tools
+// import them from this module.
+export { selectionDelta };
+export { isZone, spaceClass, spaceFill, spaceTip } from './spaces.js';
+export { SELECTED_BRIGHTNESS, SELECTED_SATURATION, layerTransform, orderSiblings, selectedFill } from './svg/renderer.js';
 
 const d3 = globalThis.d3;
 
-const PX_PER_M = 40;
-const PLINTH = 0.22;
-const TILE = 0.3;
+// The members of a scene. The page, the layout editor and the browser trials
+// use these and nothing else, so the list is the contract a change to
+// createScene must keep.
+export const SCENE_API = Object.freeze([
+  'render', 'fit', 'refreshPalette', 'destroy', 'svg', 'focusObject', 'setSelection',
+  'setFurniture', 'setEditSelection', 'setLasso', 'screenPoint', 'setPanFilter', 'view',
+  'clientPoint', 'pick', 'renderer', 'debug',
+]);
 
-// Only big surfaces get pencil hatching: hatching every chair face doubles the
-// path count for detail too small to read.
-const HATCHED = new Set(['wall', 'cabinet', 'counter', 'appliance', 'door', 'plinth']);
+// The members of a renderer: what createScene calls on the object a renderer
+// factory returns.
+//
+//   wallBuildHeight       null when wall blocks are to be built at the current
+//                         wall height; a number to have them built once at
+//                         that height
+//   draw(frame)           draws one frame and returns { prisms, faces }. frame
+//                         is { state, view, sameView, palette, walls,
+//                         furniture, cutWalls, cutHeight }; walls is
+//                         { solids, leaves }, furniture the flat block array,
+//                         cutWalls a Set of wall ids or null. The first frame
+//                         has sameView false
+//   setZoom(transform)    follows the d3 zoom transform. It is called on every
+//                         zoom event and once more when a gesture settles, and
+//                         it owns the viewport group's transform and --zoom-k:
+//                         both must match the transform whenever the stage
+//                         does not carry the class gesturing
+//   setPalette(palette)   takes a newly read palette: once before the first
+//                         draw, and on every refreshPalette
+//   furnitureChanged(changed)  furniture blocks changed; changed is a Set of
+//                         item keys, or undefined for all of them
+//   setEditSelection(ids) marks the layout editor's selected items
+//   setDeskSelection(id)  marks the selected desk, or none with null
+//   setRoomSelection(room)  marks the selected room, or none with null
+//   setHoverRoom(room, view)  tints the highlighted room's floor under the
+//                         solids, or clears the tint with null
+//   pick(clientX, clientY)  returns { itemId, deskId, roomId }, each null
+//                         when the point is not over one
+//   debug                 an object of test hooks, or null
+//   destroy()             removes what it created
+export const RENDERER_API = Object.freeze([
+  'wallBuildHeight', 'draw', 'setZoom', 'setPalette', 'furnitureChanged', 'setEditSelection',
+  'setDeskSelection', 'setRoomSelection', 'setHoverRoom', 'pick', 'debug', 'destroy',
+]);
 
-const ZONE_NAMES = { meet: 'Meeting', work: 'Work', social: 'Social', service: 'Service' };
-
-// A zone is open plan: a tint of its use's colour over the slab, edged with a
-// dash and no walls, so it reads as an area rather than a room whose walls
-// went missing. A room is filled solid by its use and floor finish.
-// selectionDelta names what a change of selection touched, so the scene
-// restyles those items' faces rather than every face on the floor.
-export function selectionDelta(before, after) {
-  return {
-    added: [...after].filter((id) => !before.has(id)),
-    removed: [...before].filter((id) => !after.has(id)),
-  };
-}
-
-export const isZone = (r) => r.kind === 'zone';
-export function spaceFill(r, palette, mix) {
-  if (isZone(r)) return palette.zone[r.zone];
-  if (r.floor === 'tile') return palette.floor.tile;
-  if (r.floor === 'wood') return mix(palette.zone[r.zone], palette.floor.wood, 0.45);
-  return palette.zone[r.zone];
-}
-// A selected face is shown by its colour, not a CSS filter: a filter per path is
-// re-run on every redraw and made zoom with everything selected 5x slower. The
-// numbers are the filter's, and brightness is applied before saturate (each
-// clamped) because the other order paints bright fills differently.
-export const SELECTED_BRIGHTNESS = 1.15;
-export const SELECTED_SATURATION = 1.2;
-const selectedFills = new Map();
-const clamp255 = (v) => Math.min(255, Math.max(0, v));
-export function selectedFill(fill) {
-  const cached = selectedFills.get(fill);
-  if (cached !== undefined) return cached;
-  let rgb = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(fill)?.slice(1).map((h) => parseInt(h, 16));
-  if (!rgb) {
-    const c = typeof fill === 'string' ? globalThis.d3?.color(fill) : null;
-    if (c) rgb = [c.r, c.g, c.b];
-  }
-  let out = fill;
-  if (rgb) {
-    const [r, g, b] = rgb.map((v) => clamp255(v * SELECTED_BRIGHTNESS));
-    const s = SELECTED_SATURATION;
-    const mixed = [
-      (0.213 + 0.787 * s) * r + (0.715 - 0.715 * s) * g + (0.072 - 0.072 * s) * b,
-      (0.213 - 0.213 * s) * r + (0.715 + 0.285 * s) * g + (0.072 - 0.072 * s) * b,
-      (0.213 - 0.213 * s) * r + (0.715 - 0.715 * s) * g + (0.072 + 0.928 * s) * b,
-    ];
-    out = '#' + mixed.map((v) => Math.round(clamp255(v)).toString(16).padStart(2, '0')).join('');
-  }
-  selectedFills.set(fill, out);
-  return out;
-}
-export const spaceClass = (r) => (isZone(r) ? 'zone' : 'room');
-export const spaceTip = (r) => `${ZONE_NAMES[r.zone]}${isZone(r) ? ' · open plan' : ''} · ${r.area.toFixed(1)} m²`;
-
-// nodes is the layer's complete child list, in paint order. D3's order uses
-// compareDocumentPosition for every pair; that is costly across thousands of
-// SVG furniture faces. Immediate sibling identity gives the same final order.
-export function orderSiblings(parent, nodes) {
-  let next = null;
-  for (let i = nodes.length - 1; i >= 0; i--) {
-    const node = nodes[i];
-    if (node.nextSibling !== next) parent.insertBefore(node, next);
-    next = node;
-  }
-}
-
-const fmt = (v) => (Math.round(v * PX_PER_M * 10) / 10).toString();
-const pathOf = (pts) => `M${pts.map((p) => `${fmt(p[0])},${fmt(p[1])}`).join('L')}Z`;
+// One factory per name in IMPLEMENTED (renderer-choice.js). Each takes
+// { svg, root, plan, footprint, rooms, hooks } and returns a renderer.
+const RENDERERS = { svg: createSvgRenderer };
 
 // Skins are CSS custom properties on the stage (see styles.css and skins.js),
-// so the renderer reads its colours and knobs from there on every skin change.
+// so the scene reads its colours and knobs from there on every skin change
+// and hands them to its renderer.
 function readPalette(el) {
   const css = getComputedStyle(el);
   const v = (name) => css.getPropertyValue(`--${name}`).trim();
@@ -110,14 +96,6 @@ function readPalette(el) {
     zone: { meet: v('zone-meet'), work: v('zone-work'), social: v('zone-social'), service: v('zone-service') },
     floor: { wood: v('floor-wood'), tile: v('floor-tile') },
   };
-}
-
-// layerTransform is the CSS transform that shows a picture drawn at the zoom
-// transform `base` where `current` would draw it. It assumes the element it
-// is applied to has transform-origin 0 0, as #stage.moving-layer does.
-export function layerTransform(base, current) {
-  const r = current.k / base.k;
-  return `translate(${current.x - r * base.x}px, ${current.y - r * base.y}px) scale(${r})`;
 }
 
 // How long after a wheel zoom ends the picture is redrawn. It must stay below
@@ -183,7 +161,8 @@ export function createTipPlacer({ read, write, frame = requestAnimationFrame, ca
   };
 }
 
-export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, onStats, onSelect, onGesture }) {
+export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, onStats, onSelect, onGesture, renderer: rendererName = 'svg' }) {
+  const createRenderer = RENDERERS[knownRenderer(rendererName)];
   const svg = d3.select(svgEl);
   const tooltip = d3.select(tooltipEl);
   const W = plan.WIDTH;
@@ -195,38 +174,43 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   const distFromEntrance = (x, y) => Math.hypot(x - plan.ENTRANCE[0], y - plan.ENTRANCE[1]) / maxDist;
 
   let palette = readPalette(styleRoot);
-  let shadeCache = new Map();
+  const rooms = plan.rooms.map((r) => ({ ...r, area: polygonArea(r.polygon), c: r.label ?? centroid(r.polygon) }));
+  const roomsById = new Map(rooms.map(r => [r.id, r]));
 
-  // Filters and patterns that skins switch on through CSS (--solids-filter) or
-  // the hatch flag. Their colours come from the same custom properties.
-  svg.append('defs').html(`
-    <filter id="sketch" x="-5%" y="-5%" width="110%" height="110%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7" result="noise"/>
-      <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.6" xChannelSelector="R" yChannelSelector="G"/>
-    </filter>
-    <filter id="glow" x="-10%" y="-10%" width="120%" height="120%">
-      <feGaussianBlur in="SourceGraphic" stdDeviation="2.2" result="blur"/>
-      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-    <filter id="soft-shadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="14"/>
-    </filter>
-    <pattern id="hatch-light" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(55)">
-      <line x1="0" y1="0" x2="0" y2="6" style="stroke: var(--edge); stroke-opacity: .35; stroke-width: .7"/>
-    </pattern>
-    <pattern id="hatch-dark" width="3.5" height="3.5" patternUnits="userSpaceOnUse" patternTransform="rotate(55)">
-      <line x1="0" y1="0" x2="0" y2="3.5" style="stroke: var(--edge); stroke-opacity: .55; stroke-width: .8"/>
-    </pattern>`);
+  let hovered = null, selectedRoom = null, activeRoom = null;
+  let lastView = null;
 
-  const root = svg.append('g').attr('class', 'viewport');
-  const gShadow = root.append('g').attr('class', 'shadow');
-  const gBase = root.append('g').attr('class', 'base');
-  const gFloors = root.append('g').attr('class', 'floors');
-  const gTiles = root.append('g').attr('class', 'tiles');
-  // The hover tint sits under the solids so furniture stays legible; only the
-  // outline is drawn on top.
-  const gHoverFill = root.append('g').attr('class', 'hover-fill');
-  const gSolids = root.append('g').attr('class', 'solids');
+  // The renderer is made before anything is added to the page or listened
+  // to, so one that cannot start throws with the page as it was and the
+  // caller can make another. The viewport group is handed over detached for
+  // the same reason; the renderer's layers go into it first.
+  const root = d3.create('svg:g').attr('class', 'viewport');
+  const renderer = createRenderer({
+    svg, root, plan, footprint, rooms,
+    hooks: {
+      // room is null when the pointer leaves one.
+      onRoomHover(room, event) {
+        if (!room) { hovered = null; drawHover(); tip.hide(); return; }
+        if (svgEl.classList.contains('gesturing')) return;
+        if (hovered !== room) { hovered = room; drawHover(); }
+        showTip(event, room);
+      },
+      onRoomSelect(room) { onSelect?.({ type: 'room', id: room.id }); },
+      onDeskShow(event, desk, selected) {
+        // While the layout editor is open, desks are furniture to move, not
+        // desks to book: their review tooltip would only get in the way.
+        if (svgEl.classList.contains('editing')) return;
+        if (hovered) { hovered = null; drawHover(); }
+        showTooltip(event, desk.label, selected ? 'Selected · Click again or Esc to clear' : 'Click to select · Esc clears selection');
+      },
+      onDeskHide() { tip.hide(); },
+      onDeskSelect(desk) { onSelect?.(desk ? { type: 'desk', id: desk.id } : null); },
+      onClear() { onSelect?.(null); },
+    },
+  });
+  renderer.setPalette(palette);
+
+  svgEl.appendChild(root.node());
   const gOverlay = root.append('g').attr('class', 'overlay');
   // The layout editor's footprint outlines and lasso, above the solids.
   const gEdit = root.append('g').attr('class', 'edit-overlay');
@@ -261,36 +245,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
       tipHidden = false;
     },
   });
-  const targets = deskTargets(plan.furniture);
-  const deskByIndex = new Map(targets.map(desk => [desk.index, desk]));
-  const desks = createDeskHighlight({
-    container: gSolids.node(), svg: svgEl, targets,
-    show(event, desk, selected) {
-      // While the layout editor is open, desks are furniture to move, not
-      // desks to book: their review tooltip would only get in the way.
-      if (svgEl.classList.contains('editing')) return;
-      if (hovered) { hovered = null; drawHover(); }
-      showTooltip(event, desk.label, selected ? 'Selected · Click again or Esc to clear' : 'Click to select · Esc clears selection');
-    },
-    hide() { tip.hide(); },
-    // Hover work waits for the gesture to end; the browser still finds the
-    // element under the pointer, so clicks land where they always did.
-    paused: () => svgEl.classList.contains('gesturing'),
-    onSelect(desk) { onSelect?.(desk ? { type: 'desk', id: desk.id } : null); },
-  });
-
-  // Labels keep a constant on-screen size: CSS divides their font size by the
-  // zoom scale, so a 46 m clinic fitted to the window stays as readable as a
-  // 19 m office.
-  //
-  // applyTransform is the only code that writes the real transform, and base
-  // is what it last wrote: the transform the picture is drawn at.
-  let base = { x: 0, y: 0, k: 1 };
-  function applyTransform(t) {
-    root.attr('transform', t);
-    root.style('--zoom-k', t.k);
-    base = { x: t.x, y: t.y, k: t.k };
-  }
+  const deskByIndex = new Map(deskTargets(plan.furniture).map(desk => [desk.index, desk]));
 
   // The behaviour is bound to the stage's parent, not the <svg>: d3-zoom
   // measures the pointer against the element it is bound to, and against an
@@ -303,49 +258,30 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   // must not move the camera.
   const onStage = (filter) => (event) => svgEl.contains(event.target) && filter(event);
 
-  function clearLayer() {
-    svgEl.style.removeProperty('transform');
-    if (!svgEl.getAttribute('style')) svgEl.removeAttribute('style');
-  }
-
-  // While a gesture runs, nothing inside the SVG is rewritten: the finished
-  // picture is moved as one composited layer, and the real transform is
-  // written once when the gesture settles.
+  // The scene keeps the gesture's bookkeeping; what a camera movement writes
+  // to the picture is the renderer's, which is told the transform on every
+  // zoom event and once more when the gesture settles.
   function onPhase(phase) {
-    // The hover handlers read this class; it is a marker, not a style hook.
+    // The hover handlers and the renderer read this class; it is a marker,
+    // not a style hook.
     if (phase === 'start' || phase === 'resume') { svgEl.classList.add('gesturing'); tip.hide(); }
     else if (phase === 'release') svgEl.classList.remove('gesturing');
-    if (phase === 'start') svgEl.classList.add('moving-layer');
-    else if (phase === 'settle') {
-      applyTransform(d3.zoomTransform(zoomTarget.node()));
-      clearLayer();
-      svgEl.classList.remove('moving-layer');
-    }
+    else if (phase === 'settle') renderer.setZoom(d3.zoomTransform(zoomTarget.node()));
     onGesture?.(phase);
   }
   const gesture = createGesture({ settleMs: SETTLE_MS, onPhase });
 
   // An instant fit is followed by a redraw in the same frame (the elevation
-  // slider fits on every input event), so it writes the real transform rather
-  // than moving the layer.
+  // slider fits on every input event), so it is not a gesture: fit and
+  // focusObject flush any gesture before they move the camera this way.
   let instant = false;
   const zoom = d3.zoom().scaleExtent([0.2, 12]).filter(onStage(defaultPan)).on('zoom', (e) => {
-    if (instant) {
-      applyTransform(e.transform);
-      // The picture has just been redrawn at the new base, so a layer offset
-      // left by a gesture still settling would move it twice.
-      if (gesture.active) clearLayer();
-      return;
-    }
-    gesture.move();
-    svgEl.style.transform = layerTransform(base, e.transform);
+    if (!instant) gesture.move();
+    renderer.setZoom(e.transform);
   });
   // Only a wheel gesture's end carries a wheel event; a tween's carries none.
   zoom.on('end', (e) => gesture.release(e.sourceEvent?.type === 'wheel'));
   zoomTarget.call(zoom).on('dblclick.zoom', null);
-  svg.on('click.selection', event => {
-    if (!event.defaultPrevented && !event.target.closest('.floors path,[data-desk-id]')) onSelect?.(null);
-  });
 
   // ---- static geometry, built once (walls rebuild when their height changes)
   let id = 0;
@@ -363,15 +299,6 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   let items = plan.furniture;
   const deskIdOf = new Map(plan.furniture.map((item, index) => [item.id ?? index, deskByIndex.get(index)?.id]));
   let prismsOf = new Map();
-  // Item id to the set of its path nodes in gSolids, so a selection change
-  // visits only the items it names.
-  const itemPaths = new Map();
-  const forgetPath = (node, id) => {
-    const set = id && itemPaths.get(id);
-    if (!set) return;
-    set.delete(node);
-    if (!set.size) itemPaths.delete(id);
-  };
   let furniture = [];
   let furnitureShape = null;
   const itemKey = (item, index) => item.id ?? index;
@@ -382,11 +309,13 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
       deskId: deskIdOf.get(key), itemId: item.id,
     });
   }
+  // Returns whether every block was rebuilt.
   function buildFurniture(shape) {
-    if (furnitureShape && furnitureShape.corner === shape.corner && furnitureShape.facets === shape.facets) return;
+    if (furnitureShape && furnitureShape.corner === shape.corner && furnitureShape.facets === shape.facets) return false;
     furnitureShape = shape;
     prismsOf = new Map(items.map((item, index) => [itemKey(item, index), prismsFor(item, index, shape)]));
     furniture = [...prismsOf.values()].flat();
+    return true;
   }
   buildFurniture(palette.shape);
   const peopleOf = (list) => list.filter((f) => f.label).map((f) => ({ name: f.label, x: f.x, y: f.y }));
@@ -403,10 +332,6 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     return wallCache;
   }
 
-  const holes = footprint.flatMap((polygon) => polygon.slice(1));
-
-  const rooms = plan.rooms.map((r) => ({ ...r, area: polygonArea(r.polygon), c: r.label ?? centroid(r.polygon) }));
-  const roomsById = new Map(rooms.map(r => [r.id, r]));
   const roomCutaways = createRoomCutaway(plan.walls, plan.THICKNESS);
   let exteriorCuts = new Set(), exteriorAt = {};
   function exteriorCutaways(solids, view) {
@@ -419,108 +344,11 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     return exteriorCuts;
   }
 
-  // Tile grid lines, clipped to each tiled rectangle. A zone is a tint, not a
-  // finish, so it gets none.
-  const tileLines = [];
-  for (const area of [...plan.rooms.filter((r) => !isZone(r)), ...plan.floorPatches].filter((r) => r.floor === 'tile')) {
-    const xs = area.polygon.map((p) => p[0]);
-    const ys = area.polygon.map((p) => p[1]);
-    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    for (let x = x0 + TILE; x < x1 - 0.05; x += TILE) tileLines.push([[x, y0], [x, y1]]);
-    for (let y = y0 + TILE; y < y1 - 0.05; y += TILE) tileLines.push([[x0, y], [x1, y]]);
-  }
-
-  // ---- shading
-  function shade(mat, face, view) {
-    if (face.side === 'top') return mat === 'wall' ? palette.wallCap : palette[mat];
-    // Light from the camera's right: faces turned that way are brightest.
-    const nx = view.screenNormalX(face.nx, face.ny);
-    const { shadeMin, shadeMax } = palette;
-    const k = Math.round((shadeMin + (shadeMax - shadeMin) * (1 - (nx + 1) / 2)) * 50) / 50;
-    const key = `${mat}|${k}`;
-    let c = shadeCache.get(key);
-    if (!c) {
-      c = d3.color(palette[mat]).darker(k).formatHex();
-      shadeCache.set(key, c);
-    }
-    return c;
-  }
-
-  // Ground geometry stays fixed while the build changes prism heights.
-  function drawGround(view) {
-    // Ground shadow (skins with --shadow-opacity), base slab and floors
-    const shadowPath = footprint.map(([ring]) => pathOf(ring.map(([x, y]) => {
-      const [sx, sy] = view.project(x, y, -PLINTH);
-      return [sx + 0.3, sy + 0.55];
-    }))).join('');
-    gShadow.selectAll('path').data([0]).join('path').attr('d', shadowPath);
-
-    // A void is a hole through the slab's top. Under the hole, drawn first so
-    // the slab hides all but what shows through it: the hole's sides at slab
-    // level, then its floor a slab's depth down, darker, so it reads as depth.
-    const voidAt = (z) => holes.map((v) => pathOf(v.map(([x, y]) => view.project(x, y, z)))).join('');
-    const baseFaces = [
-      ...(holes.length ? [
-        { id: 'void-floor', d: voidAt(-PLINTH), fill: d3.color(palette.plinth).darker(1.2).formatHex() },
-      ] : []),
-      ...projectFootprint(footprint, view, -PLINTH, 0).map((f) => ({
-        id: f.id,
-        d: f.rings ? f.rings.map(pathOf).join('') : pathOf(f.pts),
-        fill: f.side === 'top' ? palette.plinth : shade('plinth', f, view),
-      })),
-    ];
-    gBase.selectAll('path').data(baseFaces, (f) => f.id).join('path')
-      .attr('d', (f) => f.d)
-      .attr('fill-rule', 'evenodd')
-      .attr('fill', (f) => f.fill)
-      .order();
-
-    const floorPts = (poly) => poly.map(([x, y]) => view.project(x, y, 0));
-    gFloors.selectAll('path').data(rooms, (r) => r.id).join((enter) => enter.append('path')
-      .on('pointerenter', (e, r) => {
-        if (svgEl.classList.contains('gesturing')) return;
-        hovered = r; drawHover(); showTip(e, r);
-      })
-      .on('pointermove', (e, r) => {
-        if (svgEl.classList.contains('gesturing')) return;
-        // A gesture can end with the pointer already inside a room, where no
-        // pointerenter will fire, so a move alone must bring hover back.
-        if (hovered !== r) { hovered = r; drawHover(); }
-        showTip(e, r);
-      })
-      .on('pointerleave', () => { hovered = null; drawHover(); tip.hide(); })
-      .attr('role', 'button').attr('tabindex', '0').attr('aria-label', r => r.name).attr('aria-pressed', 'false')
-      .on('click', (e, r) => onSelect?.({ type: 'room', id: r.id }))
-      .on('keydown', (e, r) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) onSelect?.({ type: 'room', id: r.id }); }
-      }))
-      .attr('d', (r) => pathOf(floorPts(r.polygon)))
-      .attr('class', spaceClass)
-      .attr('fill', (r) => spaceFill(r, palette, (a, b, t) => d3.interpolateRgb(a, b)(t)));
-
-    gTiles.selectAll('path.patch').data(plan.floorPatches, (p) => p.id).join('path').attr('class', 'patch')
-      .attr('d', (p) => pathOf(floorPts(p.polygon)))
-      .attr('fill', palette.floor.tile);
-    gTiles.selectAll('path.grid').data([0]).join('path').attr('class', 'grid')
-      .attr('d', tileLines.map(([a, b]) => {
-        const p = view.project(a[0], a[1], 0.003);
-        const q = view.project(b[0], b[1], 0.003);
-        return `M${fmt(p[0])},${fmt(p[1])}L${fmt(q[0])},${fmt(q[1])}`;
-      }).join(''));
-  }
-
-  const growth = (build, delay) => d3.easeCubicOut(Math.max(0, Math.min(1, (build - delay) / 0.22)));
-
   // ---- frame
-  let hovered = null, selectedRoom = null, activeRoom = null;
-  let lastView = null;
-  const orderItems = createItemOrderer();
-  const painted = new WeakMap();
-  let lastFaceIds = [];
-  // Most parts finish before the stagger ends. Reuse their projection and
-  // painted paths while the remaining parts grow, releasing them on a turn.
-  let projected = new WeakMap(), projectedAt = null;
-  let groundPalette = null, lastLabels = null;
+  // The angles of the last frame. A renderer may keep what it projected for
+  // as long as they hold, and the labels are placed only when they change.
+  let projectedAt = null;
+  let lastLabels = null;
   let lastPeople = null, lastLift = null;
   let hoverAt = {};
 
@@ -528,112 +356,19 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     const t0 = performance.now();
     const view = makeView({ theta: state.theta, phi: state.phi, cx: W / 2, cy: D / 2 });
     const sameView = projectedAt?.theta === state.theta && projectedAt?.phi === state.phi;
-    if (!sameView) {
-      projected = new WeakMap();
-      projectedAt = { theta: state.theta, phi: state.phi };
-    }
+    if (!sameView) projectedAt = { theta: state.theta, phi: state.phi };
     lastView = view;
     activeRoom = roomsById.get(state.activeRoom) ?? null;
-    const sinP = Math.sin((state.phi * Math.PI) / 180);
-    const cosP = Math.cos((state.phi * Math.PI) / 180);
 
-    if (!sameView || groundPalette !== palette) {
-      drawGround(view);
-      groundPalette = palette;
-    }
-
-    // Solids
-    const { solids, leaves } = wallsFor(state.wallHeight);
-    const cutHeight = Math.max(0, Math.min(state.wallHeight, state.cutHeight ?? 0.3));
+    // exteriorCutaways caches on the identity of walls.solids, so it is given
+    // the array wallsFor returned and not a copy.
+    const walls = wallsFor(renderer.wallBuildHeight ?? state.wallHeight);
+    const { cutHeight, mode } = cutSettings(state, Boolean(activeRoom));
     let cutWalls = null;
-    if (state.cutaway && cutHeight < state.wallHeight) {
-      const mode = state.cutawayMode ?? (activeRoom ? 'room' : 'exterior');
-      if (mode === 'room' && activeRoom) cutWalls = roomCutaways(activeRoom.polygon, view, state.wallHeight);
-      else if (mode === 'exterior') cutWalls = exteriorCutaways(solids, view);
-    }
-    let active = solids;
-    if (state.doors) active = active.concat(leaves);
-    if (state.furniture) active = active.concat(furniture);
+    if (mode === 'room') cutWalls = roomCutaways(activeRoom.polygon, view, state.wallHeight);
+    else if (mode === 'exterior') cutWalls = exteriorCutaways(walls.solids, view);
 
-    const items = [];
-    for (const p of active) {
-      if (!state.glass && p.mat === 'glass') continue;
-      let z0 = p.z0;
-      let z1 = p.z1;
-      if (p.wallId && cutWalls?.has(p.wallId)) {
-        z1 = Math.min(z1, cutHeight);
-        if (z0 >= z1) continue;
-      }
-      const g = growth(state.build, p.delay);
-      if (g < 0.002) continue;
-      z0 *= g;
-      z1 *= g;
-      let item = projected.get(p);
-      if (!item || item.z0e !== z0 || item.z1e !== z1) {
-        const proj = projectPrism(p, view, z0, z1);
-        const [, yr] = view.rotate(p.c[0], p.c[1]);
-        item = {
-          p, poly: p.sortPoly ?? p.poly, kind: p.kind, z0e: z0, z1e: z1, bbox: proj.bbox, faces: proj.faces,
-          key: yr * cosP + ((z0 + z1) / 2) * sinP,
-        };
-        projected.set(p, item);
-      }
-      items.push(item);
-    }
-    const ordered = orderItems(items, view);
-    const faces = [];
-    const hatch = palette.hatch && !state.moving;
-    for (const it of ordered) {
-      if (it.paintedPalette !== palette || it.paintedHatch !== hatch) {
-        it.drawn = [];
-        for (const f of it.faces) {
-          const d = pathOf(f.pts);
-          it.drawn.push({ id: `${it.p.id}:${f.side}`, d, fill: shade(it.p.mat, f, view), mat: it.p.mat, itemId: it.p.itemId,
-            deskId: it.p.deskId, deskTarget: Boolean(it.p.deskId && it.p.mat === 'wood' && f.side === 'top'),
-            wallId: it.p.wallId, z0: it.z0e, z1: it.z1e });
-          // Pencil hatching is a second, line-only path over the coloured face.
-          if (hatch && f.side !== 'top' && HATCHED.has(it.p.mat)) {
-            const dark = view.screenNormalX(f.nx, f.ny) < 0;
-            it.drawn.push({ id: `${it.p.id}:${f.side}:h`, d, fill: `url(#hatch-${dark ? 'dark' : 'light'})`, mat: 'hatch' });
-          }
-        }
-        it.paintedPalette = palette; it.paintedHatch = hatch;
-      }
-      faces.push(...it.drawn);
-    }
-    const bound = gSolids.selectAll('path').data(faces, (f) => f.id);
-    bound.exit().each(function () { desks.unbind(this); forgetPath(this, painted.get(this)?.itemId); }).remove();
-    const paths = bound.enter().append('path').merge(bound);
-    paths.each(function (f) {
-      const previous = painted.get(this);
-      if (previous?.d !== f.d) this.setAttribute('d', f.d);
-      const selected = editSelection.has(f.itemId);
-      if (previous?.fill !== f.fill || previous?.selected !== selected) this.setAttribute('fill', selected ? selectedFill(f.fill) : f.fill);
-      if (previous?.mat !== f.mat || previous?.selected !== selected) {
-        this.setAttribute('class', selected ? `${f.mat} item-selected` : f.mat);
-      }
-      if (previous?.itemId !== f.itemId) {
-        forgetPath(this, previous?.itemId);
-        if (f.itemId) {
-          if (!itemPaths.has(f.itemId)) itemPaths.set(f.itemId, new Set());
-          itemPaths.get(f.itemId).add(this);
-        }
-        if (f.itemId) this.dataset.itemId = f.itemId; else delete this.dataset.itemId;
-      }
-      f.selected = selected;
-      if (f.deskId || previous?.deskId) {
-        if (previous?.deskId !== f.deskId || previous?.deskTarget !== f.deskTarget || previous?.mat !== f.mat) desks.bind(this, f);
-        else if (previous?.fill !== f.fill) desks.refresh(this, f);
-      }
-      painted.set(this, f);
-    });
-    // D3's join orders the DOM, and an explicit order did it a second time.
-    // Growth usually keeps the same face order; don't walk thousands of DOM
-    // siblings or invalidate paths that already have their final attributes.
-    if (faces.length !== lastFaceIds.length || faces.some((f, i) => f.id !== lastFaceIds[i])) {
-      orderSiblings(gSolids.node(), paths.nodes());
-      lastFaceIds = faces.map((f) => f.id);
-    }
+    const drawn = renderer.draw({ state, view, sameView, palette, walls, furniture, cutWalls, cutHeight });
 
     // Labels
     if (!sameView || lastLabels !== state.labels) {
@@ -670,19 +405,20 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
 
     drawHover();
     drawEdit();
-    onStats?.({ prisms: items.length, faces: faces.length, ms: performance.now() - t0 });
+    onStats?.({ prisms: drawn.prisms, faces: drawn.faces, ms: performance.now() - t0 });
   }
 
+  // One cache check for both halves of the highlight, so a hover redraws the
+  // renderer's tint and the outline here once.
   function drawHover() {
     const view = lastView;
     const room = hovered ?? selectedRoom ?? activeRoom;
     if (hoverAt.room === room && hoverAt.theta === view?.theta && hoverAt.phi === view?.phi) return;
     hoverAt = { room, theta: view?.theta, phi: view?.phi };
-    const data = room && view ? [room] : [];
-    for (const g of [gHoverFill, gOverlay]) {
-      g.selectAll('path').data(data, (r) => r.id).join('path')
-        .attr('d', (r) => pathOf(r.polygon.map(([x, y]) => view.project(x, y, 0.01))));
-    }
+    const shown = room && view ? room : null;
+    renderer.setHoverRoom(shown, view);
+    gOverlay.selectAll('path').data(shown ? [shown] : [], (r) => r.id).join('path')
+      .attr('d', (r) => pathOf(r.polygon.map(([x, y]) => view.project(x, y, 0.01))));
   }
 
   function showTip(e, r) {
@@ -747,10 +483,9 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   function setSelection(selection) {
     const before = selectedRoom;
     selectedRoom = selection?.type === 'room' ? roomsById.get(selection.id) : null;
-    desks.setSelected(selection?.type === 'desk' ? selection.id : null);
+    renderer.setDeskSelection(selection?.type === 'desk' ? selection.id : null);
     if (before !== selectedRoom) {
-      gFloors.selectAll('path').filter(r => r === before || r === selectedRoom)
-        .attr('aria-pressed', r => String(r === selectedRoom));
+      renderer.setRoomSelection(selectedRoom ?? null);
       drawHover();
     }
   }
@@ -777,6 +512,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     furniture = [...rebuilt.values()].flat();
     people = peopleOf(items);
     peopleMoved = true;
+    renderer.furnitureChanged(changed);
   }
 
   function setEditSelection(ids) {
@@ -785,17 +521,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     // Every frame of a drag re-sends the same selection; nothing to do.
     if (!added.length && !removed.length) return;
     editSelection = next;
-    for (const [list, on] of [[added, true], [removed, false]]) {
-      for (const id of list) {
-        for (const node of itemPaths.get(id) ?? []) {
-          const f = node.__data__;
-          if (f.selected === on) continue;
-          node.setAttribute('class', on ? `${f.mat} item-selected` : f.mat);
-          node.setAttribute('fill', on ? selectedFill(f.fill) : f.fill);
-          f.selected = on;
-        }
-      }
-    }
+    renderer.setEditSelection(next);
     drawEdit();
   }
 
@@ -847,18 +573,15 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
 
   function refreshPalette() {
     palette = readPalette(styleRoot);
-    shadeCache = new Map();
-    buildFurniture(palette.shape);
+    renderer.setPalette(palette);
+    if (buildFurniture(palette.shape)) renderer.furnitureChanged(undefined);
   }
 
   function destroy() {
-    desks.destroy();
+    // Settled while the renderer can still write the transform.
     gesture.flush();
     zoomTarget.on('.zoom', null).interrupt('camera');
-    svg.on('.selection', null);
-    // The <svg> outlives the scene; the next one must not inherit a layer.
-    clearLayer();
-    svgEl.classList.remove('moving-layer');
+    renderer.destroy();
     svg.selectAll('*').remove();
     tip.hide();
   }
@@ -866,6 +589,9 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   return {
     render, fit, refreshPalette, destroy, svg, focusObject, setSelection,
     setFurniture, setEditSelection, setLasso, screenPoint, clientPoint, setPanFilter,
+    pick: (clientX, clientY) => renderer.pick(clientX, clientY),
+    renderer: rendererName,
+    debug: renderer.debug ?? null,
     get view() { return lastView; },
   };
 }

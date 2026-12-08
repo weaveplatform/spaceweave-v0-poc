@@ -18,3 +18,12 @@ export function describeSelection(plan, selection) {
   return { ...selection, label: desk.label, roomId: room?.id,
     detail: [size, room?.name].filter(Boolean).join(' · ') };
 }
+
+// selectionDelta names what a change of selection touched, so the scene and
+// its renderer restyle those items rather than every face on the floor.
+export function selectionDelta(before, after) {
+  return {
+    added: [...after].filter((id) => !before.has(id)),
+    removed: [...before].filter((id) => !after.has(id)),
+  };
+}
