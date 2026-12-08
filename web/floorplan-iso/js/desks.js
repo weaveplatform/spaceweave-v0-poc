@@ -9,7 +9,9 @@ export function deskTargets(furniture) {
 
 // One delegated interaction per scene; hovering never rebuilds the geometry.
 // Source identity survives replacement prisms when the skin or build changes.
-export function createDeskHighlight({ container, svg, targets, show, hide, onSelect }) {
+// paused() is true while the floor is moving: pointer hover does no work then,
+// and leaving a desk only clears it so nothing stays highlighted behind the pointer.
+export function createDeskHighlight({ container, svg, targets, show, hide, onSelect, paused = () => false }) {
   const desks = new Map(targets.map(desk => [desk.id, desk]));
   const parts = new Map(), listeners = [];
   let hovered = null, focused = null, selected = null;
@@ -62,13 +64,16 @@ export function createDeskHighlight({ container, svg, targets, show, hide, onSel
     target.addEventListener(type, handler);
     listeners.push(() => target.removeEventListener(type, handler));
   }
-  listen(container, 'pointerover', event => hover(idAt(event.target), event));
+  listen(container, 'pointerover', event => {
+    if (!paused()) hover(idAt(event.target), event);
+  });
   listen(container, 'pointermove', event => {
+    if (paused()) return;
     const id = idAt(event.target);
     if (id) hover(id, event);
   });
   listen(container, 'pointerout', event => {
-    const id = idAt(event.relatedTarget);
+    const id = paused() ? null : idAt(event.relatedTarget);
     if (id !== hovered) hover(id, id ? event : null);
   });
   listen(container, 'focusin', event => focus(idAt(event.target), event));

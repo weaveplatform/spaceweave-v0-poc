@@ -193,6 +193,68 @@ try {
       await new Promise((resolve) => setTimeout(resolve, 500));
       return during && await isStill();
     }],
+    ['hover-skipped-during-gesture', async () => {
+      const box = await evaluate(`(() => { const b = document.querySelector('#stage').getBoundingClientRect(); return { left: b.left, width: b.width, y: b.top + b.height / 2 }; })()`);
+      const points = [0, 1, 2, 3, 4, 5].map((i) => ({ x: box.left + box.width * (0.2 + 0.12 * i), y: box.y }));
+      await evaluate(`(() => {
+        globalThis.__hoverRecords = 0;
+        globalThis.__hoverObserver?.disconnect();
+        globalThis.__hoverObserver = new MutationObserver((records) => { globalThis.__hoverRecords += records.length; });
+        for (const selector of ['.hover-fill', '.overlay', '.solids']) {
+          globalThis.__hoverObserver.observe(document.querySelector(selector), { attributes: true, childList: true, subtree: true });
+        }
+      })()`);
+      const flush = () => evaluate('globalThis.__hoverRecords += globalThis.__hoverObserver.takeRecords().length');
+      for (const p of points) { await mouse('mouseMoved', p); await twoFrames(); }
+      await flush();
+      const atRest = await evaluate('globalThis.__hoverRecords');
+      await mouse('mouseMoved', { x: 5, y: 5 });
+      await twoFrames();
+      await flush();
+      await evaluate('globalThis.__hoverRecords = 0');
+      for (let i = 0; i < points.length; i++) {
+        await mouse('mouseWheel', points[i], { deltaX: 0, deltaY: i % 2 ? 40 : -40 });
+        await mouse('mouseMoved', points[i]);
+      }
+      const during = await evaluate(`(() => {
+        globalThis.__hoverRecords += globalThis.__hoverObserver.takeRecords().length;
+        return {
+          gesturing: document.querySelector('#stage').classList.contains('gesturing'),
+          hidden: document.querySelector('#tooltip').hidden,
+          records: globalThis.__hoverRecords,
+        };
+      })()`);
+      await evaluate('globalThis.__hoverObserver.disconnect()');
+      if (!during.gesturing) notes['hover-skipped-during-gesture'] = 'the sweep outran the gesture: #stage no longer had the class gesturing';
+      if (atRest === 0) notes['hover-skipped-during-gesture'] = 'hovering at rest changed nothing, so the check proves nothing';
+      return atRest > 0 && during.gesturing && during.hidden && during.records === 0;
+    }],
+    ['hover-resumes-after-gesture', async () => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const p = await evaluate(`(() => {
+        for (const path of document.querySelectorAll('.floors path')) {
+          const b = path.getBoundingClientRect();
+          for (let i = 1; i < 8; i++) for (let j = 1; j < 8; j++) {
+            const x = b.left + b.width * i / 8, y = b.top + b.height * j / 8;
+            if (document.elementFromPoint(x, y) === path) return { x, y };
+          }
+        }
+        return null;
+      })()`);
+      if (!p) return false;
+      const hidden = () => evaluate(`document.querySelector('#tooltip').hidden`);
+      await mouse('mouseMoved', p);
+      await twoFrames();
+      const shown = !await hidden();
+      await mouse('mouseWheel', p, { deltaX: 0, deltaY: -40 });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const quiet = await hidden() && await evaluate(`!document.querySelector('#stage').classList.contains('gesturing')`);
+      await mouse('mouseMoved', { x: p.x + 1, y: p.y });
+      await twoFrames();
+      const resumed = !await hidden() && await evaluate(`document.querySelectorAll('.hover-fill path').length === 1`);
+      await mouse('mouseMoved', { x: 5, y: 5 });
+      return shown && quiet && resumed;
+    }],
     // Last: it leaves through the editor's discard, which reloads the floor.
     ['editor-drag-motion', async () => {
       await evaluate('floorplan.editLayout()');

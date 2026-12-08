@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { SETTLE_MS, createGesture, isZone, layerTransform, selectedFill, spaceClass, spaceFill, spaceTip } from '../js/render.js';
+import { SETTLE_MS, createGesture, createTipPlacer, isZone, layerTransform, selectedFill, spaceClass, spaceFill, spaceTip } from '../js/render.js';
 
 const palette = {
   zone: { meet: '#a', work: '#b', social: '#c', service: '#d' },
@@ -189,4 +189,25 @@ test('a gesture starts on movement, settles once, and only a wheel zoom waits to
   }
   assert.equal(open, false);
   assert.equal(armed.size, 0);
+});
+
+test('the tooltip is measured once and written once a frame', () => {
+  const calls = [];
+  let pending = null;
+  const placer = createTipPlacer({
+    read: (request) => { calls.push(['read', request]); return [1, 2]; },
+    write: (request, position) => calls.push(['write', request, position]),
+    frame: (fn) => { pending = fn; return 7; },
+    cancel: (id) => { calls.push(['cancel', id]); pending = null; },
+  });
+  placer.show('a'); placer.show('b'); placer.show('c');
+  assert.deepEqual(calls, []);
+  pending();
+  assert.deepEqual(calls, [['read', 'c'], ['write', 'c', [1, 2]]]);
+
+  calls.length = 0;
+  placer.show('d');
+  placer.hide();
+  assert.deepEqual(calls, [['cancel', 7], ['write', null, undefined]]);
+  assert.equal(pending, null);
 });
