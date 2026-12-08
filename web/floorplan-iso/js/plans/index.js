@@ -7,6 +7,7 @@ export const PLANS = [
   { id: 'clinic', name: 'Clinic', blurb: 'Physical therapy practice (SmartDraw sample)', load: () => import('./pt-clinic.js') },
   { id: 'suites', name: 'Suites', blurb: 'New Urban Suites, third floor', load: () => import('./urban-suites.js') },
   { id: 'corporate', name: 'Corporate', blurb: 'Open-plan floor with private offices', load: () => import('./corporate-floor.js') },
+  { id: 'large-floor', name: 'Large floor', blurb: 'Generated floor for performance checks', method: 'Generated in code, not traced from a drawing.', load: () => import('./large-floor.js') },
 ];
 
 export const DEFAULT_PLAN = 'office';

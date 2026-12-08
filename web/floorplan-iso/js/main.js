@@ -431,7 +431,7 @@ async function loadPlan(id) {
   });
   sourceLink.href = plan.SOURCE.url;
   sourceLink.textContent = plan.SOURCE.credit;
-  traceMethod.textContent = !entry.generated ? HAND_TRACED
+  traceMethod.textContent = !entry.generated ? entry.method ?? HAND_TRACED
     : entry.tracer === 'claude'
       ? 'Traced with the Claude tracer.' : 'Traced locally with the automatic tracer.';
   planName.textContent = plan.SOURCE.title;

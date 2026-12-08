@@ -7,7 +7,7 @@ The viewer remains native JavaScript/D3 with no build step.
 
 A static viewer and review workspace for floor plans traced into interactive
 3D models. Imported floors appear in the header; four hand-traced examples
-are available separately under **Examples**. `?plan=` links directly to a floor.
+and one generated large floor are available separately under **Examples**. `?plan=` links directly to a floor.
 
 | Plan | Source | Size | Calibration |
 |---|---|---|---|
@@ -18,6 +18,10 @@ are available separately under **Examples**. `?plan=` links directly to a floor.
 
 The images are linked, not copied, because they belong to their publishers.
 Each plan module's header comment records how its scale was measured.
+
+**Large floor** is not traced from anything: `js/plans/large-floor.js`
+generates it. It has about 1,400 walls and 800 furniture items, exists to
+measure rendering, and opens with `?plan=large-floor`.
 
 New plans don't need tracing by hand: drop an image on the page (or into a
 folder) and the `spaceweave` worker traces it and adds it to the floor selector
