@@ -59,8 +59,8 @@ func (c *Client) ResetUserPassword(ctx context.Context, id string) (*operator.On
 }
 
 // Groups is every user group, with its member count and attached policies.
-func (c *Client) Groups(ctx context.Context) (*operator.RoleList, error) {
-	return decoded[operator.RoleList](c.Operator.ListRoles(ctx))
+func (c *Client) Groups(ctx context.Context) (*operator.GroupList, error) {
+	return decoded[operator.GroupList](c.Operator.ListGroups(ctx))
 }
 
 // GroupMembers lists a group's people.
@@ -95,19 +95,19 @@ func (c *Client) RevokeApplicationToken(ctx context.Context, id string) error {
 }
 
 // CreateGroup adds a custom group.
-func (c *Client) CreateGroup(ctx context.Context, in operator.RoleInput) (*operator.Role, error) {
-	return decoded[operator.Role](c.Operator.CreateRole(ctx, in))
+func (c *Client) CreateGroup(ctx context.Context, in operator.GroupInput) (*operator.Group, error) {
+	return decoded[operator.Group](c.Operator.CreateGroup(ctx, in))
 }
 
 // UpdateGroup renames or redescribes a custom group; a built-in group is
 // refused with 409.
-func (c *Client) UpdateGroup(ctx context.Context, groupID string, basedOn int, in operator.RoleInput) (*operator.Role, error) {
-	return decoded[operator.Role](c.Operator.UpdateRole(ctx, groupID, &operator.UpdateRoleParams{BasedOn: basedOn}, in))
+func (c *Client) UpdateGroup(ctx context.Context, groupID string, basedOn int, in operator.GroupInput) (*operator.Group, error) {
+	return decoded[operator.Group](c.Operator.UpdateGroup(ctx, groupID, &operator.UpdateGroupParams{BasedOn: basedOn}, in))
 }
 
 // DeleteGroup deletes a custom group and takes it from everyone in it.
 func (c *Client) DeleteGroup(ctx context.Context, groupID string, basedOn int) error {
-	return closed(checked(c.Operator.DeleteRole(ctx, groupID, &operator.DeleteRoleParams{BasedOn: basedOn})))
+	return closed(checked(c.Operator.DeleteGroup(ctx, groupID, &operator.DeleteGroupParams{BasedOn: basedOn})))
 }
 
 // IdentityProviders is the single sign-on providers, by name.

@@ -292,14 +292,14 @@ func TestUnitIdentityThroughTheRouter(t *testing.T) {
 
 	// Groups and their members.
 	var roles struct {
-		Roles []struct {
+		Groups []struct {
 			ID          string
 			MemberCount int
 			Policies    []string
 		}
 	}
-	r.expect(exchange{method: "GET", path: "/operator/v1/roles", token: admin}, 200, &roles)
-	if len(roles.Roles) != 3 || roles.Roles[0].MemberCount != 1 || roles.Roles[0].Policies[0] != "AdministratorAccess" {
+	r.expect(exchange{method: "GET", path: "/operator/v1/groups", token: admin}, 200, &roles)
+	if len(roles.Groups) != 3 || roles.Groups[0].MemberCount != 1 || roles.Groups[0].Policies[0] != "AdministratorAccess" {
 		t.Fatalf("roles %+v", roles)
 	}
 	var role struct {
@@ -307,10 +307,10 @@ func TestUnitIdentityThroughTheRouter(t *testing.T) {
 		Version int
 	}
 	r.expect(exchange{
-		method: "POST", path: "/operator/v1/roles", token: admin,
+		method: "POST", path: "/operator/v1/groups", token: admin,
 		body: `{"name":"Floor wardens","description":"Walk the floors"}`,
 	}, 201, &role)
-	r.expect(exchange{method: "POST", path: "/operator/v1/roles", token: admin, body: `{"name":"Bad","capabilities":["plans.view"]}`}, 400, nil)
+	r.expect(exchange{method: "POST", path: "/operator/v1/groups", token: admin, body: `{"name":"Bad","capabilities":["plans.view"]}`}, 400, nil)
 	var members struct {
 		Members []struct{ ID, Email string }
 	}
@@ -334,15 +334,15 @@ func TestUnitIdentityThroughTheRouter(t *testing.T) {
 		t.Fatalf("last administrator: %+v", refused)
 	}
 	r.expect(exchange{
-		method: "PUT", path: fmt.Sprintf("/operator/v1/roles/%s?basedOn=%d", role.ID, role.Version), token: admin,
+		method: "PUT", path: fmt.Sprintf("/operator/v1/groups/%s?basedOn=%d", role.ID, role.Version), token: admin,
 		body: `{"name":"Wardens"}`,
 	}, 200, &role)
 	r.expect(exchange{
-		method: "PUT", path: "/operator/v1/roles/administrator?basedOn=1", token: admin,
+		method: "PUT", path: "/operator/v1/groups/administrator?basedOn=1", token: admin,
 		body: `{"name":"Admins"}`,
 	}, 409, nil)
-	r.expect(exchange{method: "DELETE", path: fmt.Sprintf("/operator/v1/roles/%s?basedOn=%d", role.ID, role.Version), token: admin}, 204, nil)
-	r.expect(exchange{method: "DELETE", path: fmt.Sprintf("/operator/v1/roles/%s?basedOn=%d", role.ID, role.Version), token: admin}, 404, nil)
+	r.expect(exchange{method: "DELETE", path: fmt.Sprintf("/operator/v1/groups/%s?basedOn=%d", role.ID, role.Version), token: admin}, 204, nil)
+	r.expect(exchange{method: "DELETE", path: fmt.Sprintf("/operator/v1/groups/%s?basedOn=%d", role.ID, role.Version), token: admin}, 404, nil)
 	r.expect(exchange{method: "GET", path: groupMembers, token: admin}, 404, nil)
 
 	// Settings and anonymous viewing.

@@ -426,16 +426,16 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Temporarily unavailable
-  /roles:
+  /groups:
     get:
-      operationId: listRoles
+      operationId: listGroups
       description: "Every user group, built-in first, with how many people are in it and the managed policies attached to it. Needs identity:ListGroups."
       responses:
         "200":
           content:
             application/json:
               schema:
-                "$ref": "#/components/schemas/RoleList"
+                "$ref": "#/components/schemas/GroupList"
           description: Success
         "400":
           content:
@@ -498,20 +498,20 @@ paths:
                 "$ref": "#/components/schemas/Problem"
           description: Temporarily unavailable
     post:
-      operationId: createRole
+      operationId: createGroup
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              "$ref": "#/components/schemas/RoleInput"
-      description: Adds a custom role. Needs identity.manage.
+              "$ref": "#/components/schemas/GroupInput"
+      description: Adds a custom group. Needs identity.manage.
       responses:
         "201":
           content:
             application/json:
               schema:
-                "$ref": "#/components/schemas/Role"
+                "$ref": "#/components/schemas/Group"
           description: Created
         "400":
           content:
@@ -573,12 +573,12 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Temporarily unavailable
-  "/roles/{roleId}":
+  "/groups/{groupId}":
     put:
-      operationId: updateRole
+      operationId: updateGroup
       parameters:
         - in: path
-          name: roleId
+          name: groupId
           required: true
           schema:
             type: string
@@ -596,14 +596,14 @@ paths:
         content:
           application/json:
             schema:
-              "$ref": "#/components/schemas/RoleInput"
-      description: "Changes a custom role; it applies to everyone holding it at once. 409 for a built-in role. Needs identity.manage."
+              "$ref": "#/components/schemas/GroupInput"
+      description: "Changes a custom group; it applies to everyone in it at once. 409 for a built-in group. Needs identity.manage."
       responses:
         "200":
           content:
             application/json:
               schema:
-                "$ref": "#/components/schemas/Role"
+                "$ref": "#/components/schemas/Group"
           description: Success
         "400":
           content:
@@ -666,10 +666,10 @@ paths:
                 "$ref": "#/components/schemas/Problem"
           description: Temporarily unavailable
     delete:
-      operationId: deleteRole
+      operationId: deleteGroup
       parameters:
         - in: path
-          name: roleId
+          name: groupId
           required: true
           schema:
             type: string
@@ -682,7 +682,7 @@ paths:
             type: integer
             minimum: 0
           description: "The version the change was made against; 409 if it has changed since."
-      description: Deletes a custom role and takes it from everyone who held it. Needs identity.manage.
+      description: Deletes a custom group and takes everyone out of it. Needs identity.manage.
       responses:
         "204":
           description: Deleted
@@ -2032,7 +2032,7 @@ components:
           type: string
           format: date-time
       description: "A one-time code the person enters on /accept.html (or follows as /accept.html#code=<code>)."
-    Role:
+    Group:
       type: object
       additionalProperties: false
       required:
@@ -2068,7 +2068,7 @@ components:
           items:
             type: string
             maxLength: 128
-    RoleInput:
+    GroupInput:
       type: object
       additionalProperties: false
       required:
@@ -2081,16 +2081,16 @@ components:
         description:
           type: string
           maxLength: 200
-    RoleList:
+    GroupList:
       type: object
       additionalProperties: false
       required:
-        - roles
+        - groups
       properties:
-        roles:
+        groups:
           type: array
           items:
-            "$ref": "#/components/schemas/Role"
+            "$ref": "#/components/schemas/Group"
     AccessSettings:
       type: object
       additionalProperties: false
@@ -2313,7 +2313,7 @@ components:
         groupRoles:
           type: array
           items:
-            "$ref": "#/components/schemas/GroupRole"
+            "$ref": "#/components/schemas/GroupMapping"
           maxItems: 200
           description: "Roles given by group, worked out again at every sign-in."
         googleGroups:
@@ -2398,7 +2398,7 @@ components:
         groupRoles:
           type: array
           items:
-            "$ref": "#/components/schemas/GroupRole"
+            "$ref": "#/components/schemas/GroupMapping"
           maxItems: 200
           description: "Roles given by group, worked out again at every sign-in."
         googleGroups:
@@ -2440,7 +2440,7 @@ components:
           type: string
           maxLength: 100
       description: "The ID token claims to read; left out, email (then preferred_username), name and groups."
-    GroupRole:
+    GroupMapping:
       type: object
       additionalProperties: false
       required:

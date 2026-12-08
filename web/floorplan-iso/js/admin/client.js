@@ -47,16 +47,16 @@ export function createAdminClient(fetchImpl = globalThis.fetch, { onSignedOut } 
     }),
     unassignPlan: (floorId, basedOn, planId) => call(`floors/${seg(floorId)}/plans/${seg(planId)}`, { method: 'DELETE', basedOn }),
 
-    // Access: people, roles, application tokens, single sign-on and the sign-in settings.
+    // Access: people, groups, application tokens, single sign-on and the sign-in settings.
     users: ({ q, status, start, count } = {}) => call('users', { query: { q, status, start, count } }),
     user: (id) => call(`users/${seg(id)}`),
     inviteUser: (input) => call('users', { method: 'POST', body: input }),
     updateUser: (id, basedOn, input) => call(`users/${seg(id)}`, { method: 'PATCH', basedOn, body: input }),
     resetPassword: (id) => call(`users/${seg(id)}/password-reset`, { method: 'POST' }),
-    roles: () => call('roles'),
-    createRole: (input) => call('roles', { method: 'POST', body: input }),
-    updateRole: (id, basedOn, input) => call(`roles/${seg(id)}`, { method: 'PUT', basedOn, body: input }),
-    deleteRole: (id, basedOn) => call(`roles/${seg(id)}`, { method: 'DELETE', basedOn }),
+    groups: () => call('groups'),
+    createGroup: (input) => call('groups', { method: 'POST', body: input }),
+    updateGroup: (id, basedOn, input) => call(`groups/${seg(id)}`, { method: 'PUT', basedOn, body: input }),
+    deleteGroup: (id, basedOn) => call(`groups/${seg(id)}`, { method: 'DELETE', basedOn }),
     groupMembers: (id) => call(`groups/${seg(id)}/members`),
     addGroupMembers: (id, userIds) => call(`groups/${seg(id)}/members`, { method: 'POST', body: { userIds } }),
     removeGroupMember: (id, userId) => call(`groups/${seg(id)}/members/${seg(userId)}`, { method: 'DELETE' }),

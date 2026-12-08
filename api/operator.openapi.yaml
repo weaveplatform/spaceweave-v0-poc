@@ -2325,6 +2325,326 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Temporarily unavailable
+  /groups:
+    get:
+      operationId: listGroups
+      description: "Every user group, built-in first, with how many people are in it and the managed policies attached to it. Needs identity:ListGroups."
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GroupList"
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+    post:
+      operationId: createGroup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/GroupInput"
+      description: Adds a custom group. Needs identity.manage.
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Group"
+          description: Created
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+  "/groups/{groupId}":
+    put:
+      operationId: updateGroup
+      parameters:
+        - in: path
+          name: groupId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - in: query
+          name: basedOn
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+          description: "The version the change was made against; 409 if it has changed since."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/GroupInput"
+      description: "Changes a custom group; it applies to everyone in it at once. 409 for a built-in group. Needs identity.manage."
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Group"
+          description: Success
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
+    delete:
+      operationId: deleteGroup
+      parameters:
+        - in: path
+          name: groupId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - in: query
+          name: basedOn
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+          description: "The version the change was made against; 409 if it has changed since."
+      description: Deletes a custom group and takes everyone out of it. Needs identity.manage.
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Input cannot be processed
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "#/components/schemas/Problem"
+          description: Temporarily unavailable
   "/groups/{groupId}/members":
     get:
       operationId: listGroupMembers
@@ -5041,326 +5361,6 @@ paths:
               schema:
                 "$ref": "#/components/schemas/Problem"
           description: Temporarily unavailable
-  /roles:
-    get:
-      operationId: listRoles
-      description: "Every user group, built-in first, with how many people are in it and the managed policies attached to it. Needs identity:ListGroups."
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/RoleList"
-          description: Success
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
-    post:
-      operationId: createRole
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              "$ref": "#/components/schemas/RoleInput"
-      description: Adds a custom role. Needs identity.manage.
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/Role"
-          description: Created
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
-  "/roles/{roleId}":
-    put:
-      operationId: updateRole
-      parameters:
-        - in: path
-          name: roleId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 64
-        - in: query
-          name: basedOn
-          required: true
-          schema:
-            type: integer
-            minimum: 0
-          description: "The version the change was made against; 409 if it has changed since."
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              "$ref": "#/components/schemas/RoleInput"
-      description: "Changes a custom role; it applies to everyone holding it at once. 409 for a built-in role. Needs identity.manage."
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/Role"
-          description: Success
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
-    delete:
-      operationId: deleteRole
-      parameters:
-        - in: path
-          name: roleId
-          required: true
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 64
-        - in: query
-          name: basedOn
-          required: true
-          schema:
-            type: integer
-            minimum: 0
-          description: "The version the change was made against; 409 if it has changed since."
-      description: Deletes a custom role and takes it from everyone who held it. Needs identity.manage.
-      responses:
-        "204":
-          description: Deleted
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Invalid request
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Authentication required
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Action forbidden
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Resource not found
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: State conflict
-        "413":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Request too large
-        "415":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Unsupported media type
-        "422":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Input cannot be processed
-        "500":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Internal error
-        "503":
-          content:
-            application/problem+json:
-              schema:
-                "$ref": "#/components/schemas/Problem"
-          description: Temporarily unavailable
   /runtime:
     get:
       description: Reads the configured tracing runtime, the blob store and current plan-state counts. workers is configured concurrency, not remote worker sessions. No local filesystem paths or provider credentials are exposed.
@@ -6888,6 +6888,81 @@ components:
         assignedAt:
           type: string
           format: date-time
+    Group:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - builtIn
+        - version
+      properties:
+        srn:
+          type: string
+          maxLength: 2048
+          description: "Its Spaceweave resource name, as policies name it."
+        id:
+          type: string
+          minLength: 1
+          maxLength: 64
+        name:
+          type: string
+        description:
+          type: string
+        builtIn:
+          type: boolean
+        version:
+          type: integer
+          minimum: 1
+        memberCount:
+          type: integer
+          minimum: 0
+          description: "How many people are in it."
+        policies:
+          type: array
+          description: "The names of the managed policies attached to it."
+          items:
+            type: string
+            maxLength: 128
+    GroupInput:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        description:
+          type: string
+          maxLength: 200
+    GroupList:
+      type: object
+      additionalProperties: false
+      required:
+        - groups
+      properties:
+        groups:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Group"
+    GroupMapping:
+      type: object
+      additionalProperties: false
+      required:
+        - group
+        - role
+      properties:
+        group:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: "As the groups claim carries it: for Microsoft Entra ID, the group's object id."
+        role:
+          type: string
+          minLength: 1
+          maxLength: 64
     GroupMember:
       type: object
       additionalProperties: false
@@ -6943,22 +7018,6 @@ components:
             type: string
             minLength: 1
             maxLength: 64
-    GroupRole:
-      type: object
-      additionalProperties: false
-      required:
-        - group
-        - role
-      properties:
-        group:
-          type: string
-          minLength: 1
-          maxLength: 200
-          description: "As the groups claim carries it: for Microsoft Entra ID, the group's object id."
-        role:
-          type: string
-          minLength: 1
-          maxLength: 64
     Guardrail:
       type: object
       additionalProperties: false
@@ -7500,7 +7559,7 @@ components:
         groupRoles:
           type: array
           items:
-            "$ref": "#/components/schemas/GroupRole"
+            "$ref": "#/components/schemas/GroupMapping"
           maxItems: 200
           description: "Roles given by group, worked out again at every sign-in."
         googleGroups:
@@ -7617,7 +7676,7 @@ components:
         groupRoles:
           type: array
           items:
-            "$ref": "#/components/schemas/GroupRole"
+            "$ref": "#/components/schemas/GroupMapping"
           maxItems: 200
           description: "Roles given by group, worked out again at every sign-in."
         googleGroups:
@@ -7644,65 +7703,6 @@ components:
           type: array
           items:
             "$ref": "#/components/schemas/Provider"
-    Role:
-      type: object
-      additionalProperties: false
-      required:
-        - id
-        - name
-        - builtIn
-        - version
-      properties:
-        srn:
-          type: string
-          maxLength: 2048
-          description: "Its Spaceweave resource name, as policies name it."
-        id:
-          type: string
-          minLength: 1
-          maxLength: 64
-        name:
-          type: string
-        description:
-          type: string
-        builtIn:
-          type: boolean
-        version:
-          type: integer
-          minimum: 1
-        memberCount:
-          type: integer
-          minimum: 0
-          description: "How many people are in it."
-        policies:
-          type: array
-          description: "The names of the managed policies attached to it."
-          items:
-            type: string
-            maxLength: 128
-    RoleInput:
-      type: object
-      additionalProperties: false
-      required:
-        - name
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 60
-        description:
-          type: string
-          maxLength: 200
-    RoleList:
-      type: object
-      additionalProperties: false
-      required:
-        - roles
-      properties:
-        roles:
-          type: array
-          items:
-            "$ref": "#/components/schemas/Role"
     Runtime:
       properties:
         queue:

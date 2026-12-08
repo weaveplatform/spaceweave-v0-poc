@@ -3794,6 +3794,19 @@ components:
       required:
         - rules
       type: object
+    LayerPurpose:
+      properties:
+        help:
+          type: string
+        label:
+          type: string
+        role:
+          type: string
+      required:
+        - role
+        - label
+        - help
+      type: object
     LayerRule:
       additionalProperties: false
       properties:
@@ -4014,7 +4027,7 @@ components:
           $ref: '#/components/schemas/LayerProfile'
         roles:
           items:
-            $ref: '#/components/schemas/RoleInfo'
+            $ref: '#/components/schemas/LayerPurpose'
           type: array
       required:
         - name
@@ -4071,19 +4084,6 @@ components:
         note:
           maxLength: 65536
           type: string
-      type: object
-    RoleInfo:
-      properties:
-        help:
-          type: string
-        label:
-          type: string
-        role:
-          type: string
-      required:
-        - role
-        - label
-        - help
       type: object
     Scale:
       properties:

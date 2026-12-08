@@ -14,7 +14,7 @@ func TestUnitGroupsAndProviders(t *testing.T) {
 	var got []string
 	c := clientFor(t, recorder(&got, func(*http.Request) bool { return false }), WithToken("op"))
 	ctx := t.Context()
-	group := operator.RoleInput{Name: "Facilities"}
+	group := operator.GroupInput{Name: "Facilities"}
 	provider := operator.ProviderInput{Name: "Entra", ClientId: "cid"}
 	const providerBody = `{"clientId":"cid","name":"Entra"}`
 	runSteps(t, &got, []step{
@@ -30,7 +30,7 @@ func TestUnitGroupsAndProviders(t *testing.T) {
 		{func() error { _, err := c.UpdateUser(ctx, "usr_1", 2, operator.UserUpdate{}); return err },
 			"PATCH /operator/v1/users/usr_1?basedOn=2 {}"},
 		{func() error { _, err := c.ResetUserPassword(ctx, "usr_1"); return err }, "POST /operator/v1/users/usr_1/password-reset"},
-		{func() error { _, err := c.Groups(ctx); return err }, "GET /operator/v1/roles"},
+		{func() error { _, err := c.Groups(ctx); return err }, "GET /operator/v1/groups"},
 		{func() error { _, err := c.GroupMembers(ctx, "grp_1"); return err }, "GET /operator/v1/groups/grp_1/members"},
 		{func() error { _, err := c.AddGroupMembers(ctx, "grp_1", "usr_1"); return err },
 			`POST /operator/v1/groups/grp_1/members {"userIds":["usr_1"]}`},
@@ -41,9 +41,9 @@ func TestUnitGroupsAndProviders(t *testing.T) {
 			return err
 		}, `POST /operator/v1/application-tokens {"name":"ci"}`},
 		{func() error { return c.RevokeApplicationToken(ctx, "tok_1") }, "DELETE /operator/v1/application-tokens/tok_1"},
-		{func() error { _, err := c.CreateGroup(ctx, group); return err }, `POST /operator/v1/roles {"name":"Facilities"}`},
-		{func() error { _, err := c.UpdateGroup(ctx, "grp_1", 2, group); return err }, `PUT /operator/v1/roles/grp_1?basedOn=2 {"name":"Facilities"}`},
-		{func() error { return c.DeleteGroup(ctx, "grp_1", 3) }, "DELETE /operator/v1/roles/grp_1?basedOn=3"},
+		{func() error { _, err := c.CreateGroup(ctx, group); return err }, `POST /operator/v1/groups {"name":"Facilities"}`},
+		{func() error { _, err := c.UpdateGroup(ctx, "grp_1", 2, group); return err }, `PUT /operator/v1/groups/grp_1?basedOn=2 {"name":"Facilities"}`},
+		{func() error { return c.DeleteGroup(ctx, "grp_1", 3) }, "DELETE /operator/v1/groups/grp_1?basedOn=3"},
 		{func() error { _, err := c.IdentityProviders(ctx); return err }, "GET /operator/v1/identity-providers"},
 		{func() error { _, err := c.CreateIdentityProvider(ctx, provider); return err }, "POST /operator/v1/identity-providers " + providerBody},
 		{func() error { _, err := c.IdentityProvider(ctx, "idp_1"); return err }, "GET /operator/v1/identity-providers/idp_1"},

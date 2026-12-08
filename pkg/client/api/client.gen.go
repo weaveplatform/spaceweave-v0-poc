@@ -1018,6 +1018,13 @@ type LayerProfile struct {
 	Rules       []LayerRule `json:"rules"`
 }
 
+// LayerPurpose defines model for LayerPurpose.
+type LayerPurpose struct {
+	Help  string `json:"help"`
+	Label string `json:"label"`
+	Role  string `json:"role"`
+}
+
 // LayerRule defines model for LayerRule.
 type LayerRule struct {
 	Codes    *[]string `json:"codes,omitempty"`
@@ -1116,12 +1123,12 @@ type Processing struct {
 
 // ProfileReply defines model for ProfileReply.
 type ProfileReply struct {
-	Active  bool         `json:"active"`
-	Builtin bool         `json:"builtin"`
-	Exists  bool         `json:"exists"`
-	Name    string       `json:"name"`
-	Profile LayerProfile `json:"profile"`
-	Roles   []RoleInfo   `json:"roles"`
+	Active  bool           `json:"active"`
+	Builtin bool           `json:"builtin"`
+	Exists  bool           `json:"exists"`
+	Name    string         `json:"name"`
+	Profile LayerProfile   `json:"profile"`
+	Roles   []LayerPurpose `json:"roles"`
 }
 
 // Progress defines model for Progress.
@@ -1147,13 +1154,6 @@ type ReviewReply struct {
 // ReviewRequest defines model for ReviewRequest.
 type ReviewRequest struct {
 	Note *string `json:"note,omitempty"`
-}
-
-// RoleInfo defines model for RoleInfo.
-type RoleInfo struct {
-	Help  string `json:"help"`
-	Label string `json:"label"`
-	Role  string `json:"role"`
 }
 
 // Scale defines model for Scale.

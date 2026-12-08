@@ -362,7 +362,7 @@ components:
           $ref: '#/components/schemas/LayerProfile'
         roles:
           items:
-            $ref: '#/components/schemas/RoleInfo'
+            $ref: '#/components/schemas/LayerPurpose'
           type: array
       required:
         - name
@@ -402,7 +402,7 @@ components:
           maxLength: 65536
           type: string
       type: object
-    RoleInfo:
+    LayerPurpose:
       properties:
         help:
           type: string
