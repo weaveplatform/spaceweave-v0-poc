@@ -26,9 +26,10 @@ const mod = (event) => (isMac ? event.metaKey : event.ctrlKey);
  * @param {object} o.entry     its catalogue entry (id, updatedAt, editDraft)
  * @param {object} o.api       createApi()
  * @param {() => void} o.invalidate   redraw on the next frame
+ * @param {() => () => void} [o.beginMotion]   marks the picture as moving until the returned function is called
  * @param {(how: 'closed'|'published'|'discarded') => void} o.onClose
  */
-export async function openEditor({ scene, plan, entry, api, invalidate, onClose }) {
+export async function openEditor({ scene, plan, entry, api, invalidate, beginMotion, onClose }) {
   const $ = (id) => document.getElementById(id);
   const bar = $('edit-bar');
   const svg = scene.svg.node();
@@ -109,6 +110,7 @@ export async function openEditor({ scene, plan, entry, api, invalidate, onClose 
     if (!press.dragging && Math.hypot(event.clientX - press.x, event.clientY - press.y) < DRAG_START) return;
     if (!press.dragging) {
       press.dragging = true;
+      press.endMotion = beginMotion?.();
       if (press.id) {
         // Alt-drag copies: the selection, with what was pressed, is
         // duplicated in place and the copies are what moves.
@@ -149,12 +151,14 @@ export async function openEditor({ scene, plan, entry, api, invalidate, onClose 
       if (p.alt) model.toggle(p.id);
       else model.select([p.id]);
     }
+    p.endMotion?.();
   }
 
   function onPointerCancel() {
     if (!press) return;
     press.move?.cancel();
     scene.setLasso(null);
+    press.endMotion?.();
     press = null;
   }
 
@@ -315,6 +319,7 @@ export async function openEditor({ scene, plan, entry, api, invalidate, onClose 
   function close(how = 'closed') {
     if (closed) return;
     closed = true;
+    press?.endMotion?.();
     for (const [target, type, fn, capture] of listeners) target.removeEventListener(type, fn, capture);
     stopListening();
     if (frame) cancelAnimationFrame(frame);
