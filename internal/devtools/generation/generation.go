@@ -14,16 +14,17 @@ var ErrStale = errors.New("generated REST outputs are stale; run make generate")
 // Outputs names the committed bundles and wire code, including newly added files.
 func Outputs() []string {
 	var paths []string
-	for _, surface := range []string{"api", "operator"} {
+	for _, surface := range []struct{ dir, name string }{{"api", "product"}, {"operator", "operator"}} {
+		server := "internal/platform/gen/" + surface.dir + "/" + surface.name
+		client := "pkg/client/" + surface.dir + "/" + surface.name
 		paths = append(
 			paths,
-			"api/"+surface+".openapi.yaml",
-			"internal/platform/gen/"+surface+"/server.gen.go",
-			"pkg/client/"+surface+"/client.gen.go",
+			"api/"+surface.dir+".openapi.yaml",
+			server+"_models.gen.go", server+"_server.gen.go", server+"_spec.gen.go",
+			client+"_models.gen.go", client+"_client.gen.go",
 		)
 	}
-	// The operation tables, read from both bundles (tools/optable).
-	return append(paths, "internal/platform/gen/operations/operations.gen.go", "pkg/sdk/operations.gen.go")
+	return append(paths, "internal/platform/gen/operations/gateway_operation_table.gen.go", "pkg/sdk/sdk_operation_table.gen.go")
 }
 
 // Verify compares bytes before and after generation, so untracked outputs are

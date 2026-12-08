@@ -176,13 +176,13 @@ var index = func() map[string]Operation {
 // Server and SDK are the two generated tables.
 var (
 	Server = Target{
-		Output:  "internal/platform/gen/operations/operations.gen.go",
+		Output:  "internal/platform/gen/operations/gateway_operation_table.gen.go",
 		Doc:     "// Package operations is every REST operation with its cost class, as the\n// contracts declare them; the gateway's rate limits read it.\n",
 		Package: "operations", Var: "All", Type: "Operation", Preamble: ServerPreamble,
 		CostNames: map[string]string{Standard: "Standard", Expensive: "Expensive"},
 	}
 	SDK = Target{
-		Output:  "pkg/sdk/operations.gen.go",
+		Output:  "pkg/sdk/sdk_operation_table.gen.go",
 		Package: "sdk", Var: "Operations", Type: "Operation",
 		CostNames: map[string]string{Standard: "CostStandard", Expensive: "CostExpensive"},
 	}

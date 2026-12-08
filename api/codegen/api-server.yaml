@@ -1,0 +1,8 @@
+# make generate runs this against api/api.openapi.yaml.
+generate:
+  chi-server: true
+  strict-server: true
+output: internal/platform/gen/api/product_server.gen.go
+output-options:
+  skip-prune: true
+package: api

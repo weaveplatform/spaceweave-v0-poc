@@ -1,0 +1,7 @@
+# make generate runs this against api/api.openapi.yaml.
+generate:
+  embedded-spec: true
+output: internal/platform/gen/api/product_spec.gen.go
+output-options:
+  skip-prune: true
+package: api
