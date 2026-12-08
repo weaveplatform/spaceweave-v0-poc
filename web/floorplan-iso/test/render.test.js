@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { SETTLE_MS, createGesture, isZone, layerTransform, spaceClass, spaceFill, spaceTip } from '../js/render.js';
+import { SETTLE_MS, createGesture, isZone, layerTransform, selectedFill, spaceClass, spaceFill, spaceTip } from '../js/render.js';
 
 const palette = {
   zone: { meet: '#a', work: '#b', social: '#c', service: '#d' },
@@ -63,6 +63,15 @@ test('the overlay tool draws a zone apart from a room', async () => {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('a selected face is brightened and saturated without a filter', () => {
+  assert.equal(selectedFill('#808080'), '#939393');
+  assert.equal(selectedFill('#ffffff'), '#ffffff');
+  assert.equal(selectedFill('#000000'), '#000000');
+  const out = selectedFill('#c99b6d').slice(1).match(/../g).map((h) => parseInt(h, 16));
+  assert.ok(Math.max(...out) - Math.min(...out) > 106);
+  assert.equal(selectedFill('url(#hatch-dark)'), 'url(#hatch-dark)');
 });
 
 test('the gesture layer maps the drawn transform onto the current one', () => {

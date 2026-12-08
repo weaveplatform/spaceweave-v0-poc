@@ -87,3 +87,8 @@ test('strokes on solids, the slab, floors and edit outlines take their width fro
     assert.ok(!text.includes('vector-effect'), `${selector} still uses vector-effect`);
   }
 });
+
+test('the layout editor uses no filter for selection or its toolbar', () => {
+  assert.ok(!css.includes('backdrop-filter'));
+  assert.ok(!css.includes('item-selected'));
+});
