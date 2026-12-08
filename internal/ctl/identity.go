@@ -114,14 +114,14 @@ func login(endpoint *string, creds credentials, client func(token string) (*sdk.
 			if err != nil {
 				return err
 			}
-			me, err := c.Me(cmd.Context())
+			who, err := me(cmd.Context(), c)
 			if err != nil {
-				return err //nolint:wrapcheck // the server's problem
+				return err
 			}
 			if err := creds.save(*endpoint, token); err != nil {
 				return err
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Signed in to %s as %s.\n", *endpoint, me.Name)
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Signed in to %s as %s.\n", *endpoint, who.Name)
 			return nil
 		},
 	}
@@ -161,17 +161,31 @@ func tokens(client clientFunc) *cobra.Command {
 			if cmd.Flags().Changed("expires-in-days") {
 				in.ExpiresInDays = &days
 			}
-			return c.CreateMyToken(cmd.Context(), in)
+			r, err := c.API.CreateMyTokenWithResponse(cmd.Context(), nil, in)
+			if err != nil {
+				return nil, fmt.Errorf("create token: %w", err)
+			}
+			return r.JSON201, checked(r.HTTPResponse, r.Body)
 		})
 	create.Flags().StringVar(&name, "name", "", "what the token is for")
 	create.Flags().IntVar(&days, "expires-in-days", 0, "days until it stops working (0: never)")
 	root.AddCommand(
 		remote("list", "List your personal tokens", 0, client,
-			func(cmd *cobra.Command, c *sdk.Client, _ []string) (any, error) { return c.MyTokens(cmd.Context()) }),
+			func(cmd *cobra.Command, c *sdk.Client, _ []string) (any, error) {
+				r, err := c.API.ListMyTokensWithResponse(cmd.Context())
+				if err != nil {
+					return nil, fmt.Errorf("list tokens: %w", err)
+				}
+				return r.JSON200, checked(r.HTTPResponse, r.Body)
+			}),
 		create,
 		remote("revoke", "Revoke one of your tokens; it stops working at once", 1, client,
 			func(cmd *cobra.Command, c *sdk.Client, args []string) (any, error) {
-				return map[string]string{"revoked": args[0]}, c.RevokeMyToken(cmd.Context(), args[0])
+				r, err := c.API.RevokeMyTokenWithResponse(cmd.Context(), args[0], nil)
+				if err != nil {
+					return nil, fmt.Errorf("revoke token: %w", err)
+				}
+				return map[string]string{"revoked": args[0]}, checked(r.HTTPResponse, r.Body)
 			}),
 	)
 	return root
@@ -190,7 +204,11 @@ func users(client clientFunc) *cobra.Command {
 				st := opclient.ListUsersParamsStatus(status)
 				p.Status = &st
 			}
-			return c.Users(cmd.Context(), p)
+			r, err := c.Operator.ListUsersWithResponse(cmd.Context(), p)
+			if err != nil {
+				return nil, fmt.Errorf("list people: %w", err)
+			}
+			return r.JSON200, checked(r.HTTPResponse, r.Body)
 		})
 	list.Flags().StringVar(&q, "query", "", "match the email or name")
 	list.Flags().StringVar(&status, "status", "", "invited, active or disabled")
@@ -199,18 +217,30 @@ func users(client clientFunc) *cobra.Command {
 	invite := remote("invite", "Invite a person; prints the code they set a password with", 0, client,
 		func(cmd *cobra.Command, c *sdk.Client, _ []string) (any, error) {
 			in.Roles = &roles
-			return c.InviteUser(cmd.Context(), in)
+			r, err := c.Operator.InviteUserWithResponse(cmd.Context(), in)
+			if err != nil {
+				return nil, fmt.Errorf("invite: %w", err)
+			}
+			return r.JSON201, checked(r.HTTPResponse, r.Body)
 		})
 	invite.Flags().StringVar(&in.Email, "email", "", "their email address")
 	invite.Flags().StringVar(&in.Name, "name", "", "their name")
 	invite.Flags().StringSliceVar(&roles, "role", []string{"viewer"}, "a role to give them (repeatable)")
 	setStatus := func(use, short string, to opclient.UserUpdateStatus) *cobra.Command {
 		return remote(use, short, 1, client, func(cmd *cobra.Command, c *sdk.Client, args []string) (any, error) {
-			u, err := c.User(cmd.Context(), args[0])
+			u, err := c.Operator.GetUserWithResponse(cmd.Context(), args[0])
 			if err != nil {
-				return nil, err //nolint:wrapcheck // SDK errors are the command's public errors
+				return nil, fmt.Errorf("read person: %w", err)
 			}
-			return c.UpdateUser(cmd.Context(), args[0], u.Version, opclient.UserUpdate{Status: &to})
+			if err := checked(u.HTTPResponse, u.Body); err != nil {
+				return nil, err
+			}
+			r, err := c.Operator.UpdateUserWithResponse(cmd.Context(), args[0],
+				&opclient.UpdateUserParams{BasedOn: u.JSON200.Version}, opclient.UserUpdate{Status: &to})
+			if err != nil {
+				return nil, fmt.Errorf("update person: %w", err)
+			}
+			return r.JSON200, checked(r.HTTPResponse, r.Body)
 		})
 	}
 	root.AddCommand(list, invite,
@@ -218,7 +248,11 @@ func users(client clientFunc) *cobra.Command {
 		setStatus("enable", "Let a disabled person sign in again", opclient.UserUpdateStatusActive),
 		remote("reset-password", "Print a one-time code the person sets a new password with", 1, client,
 			func(cmd *cobra.Command, c *sdk.Client, args []string) (any, error) {
-				return c.ResetUserPassword(cmd.Context(), args[0])
+				r, err := c.Operator.ResetUserPasswordWithResponse(cmd.Context(), args[0])
+				if err != nil {
+					return nil, fmt.Errorf("reset password: %w", err)
+				}
+				return r.JSON200, checked(r.HTTPResponse, r.Body)
 			}),
 	)
 	return root
