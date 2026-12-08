@@ -117,6 +117,11 @@ try {
   // second releases.
   let beforeDrag = null;
 
+  // Both the state and the class, in one round trip.
+  const MOVING = `({ state: floorplan.state.moving, cls: document.querySelector('.stage-wrap').classList.contains('moving') })`;
+  const isMoving = async () => { const m = await evaluate(MOVING); return m.state && m.cls; };
+  const isStill = async () => { const m = await evaluate(MOVING); return !m.state && !m.cls; };
+
   const checks = [
     ['click-is-not-a-gesture', async () => {
       await mouse('mousePressed', c, { button: 'left', buttons: 1, clickCount: 1 });
@@ -156,13 +161,80 @@ try {
       return during.layer && during.attribute === before.attribute
         && !after.layer && !after.styled && parts(after.attribute)[2] > parts(before.attribute)[2];
     }],
+    ['slider-motion', async () => {
+      const original = await evaluate(`document.querySelector('#wall-height').value`);
+      const other = await evaluate(`(() => {
+        const input = document.querySelector('#wall-height');
+        const step = +input.step;
+        return String(+input.value + step <= +input.max ? +input.value + step : +input.value - step);
+      })()`);
+      const set = (value) => evaluate(`(() => {
+        const input = document.querySelector('#wall-height');
+        input.value = ${JSON.stringify(value)};
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      })()`);
+      await set(other);
+      const during = await isMoving();
+      await set(original);
+      await evaluate('new Promise((r) => { let n = 0; const f = () => (++n >= 30 ? r() : requestAnimationFrame(f)); f(); })');
+      return during && await isStill();
+    }],
+    ['fit-motion', async () => {
+      await evaluate(`document.querySelector('#reset').click()`);
+      await twoFrames();
+      const during = await isMoving();
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      return during && await isStill();
+    }],
+    ['gesture-motion', async () => {
+      await mouse('mouseWheel', c, { deltaX: 0, deltaY: -240 });
+      await twoFrames();
+      const during = await isMoving();
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return during && await isStill();
+    }],
+    // Last: it leaves through the editor's discard, which reloads the floor.
+    ['editor-drag-motion', async () => {
+      await evaluate('floorplan.editLayout()');
+      await evaluate(`new Promise((resolve, reject) => {
+        const began = performance.now();
+        const check = () => {
+          if (floorplan.editing && !document.querySelector('#edit-bar').hidden) return resolve(true);
+          if (performance.now() - began > 10000) return reject(new Error('the layout editor did not open'));
+          requestAnimationFrame(check);
+        };
+        check();
+      })`);
+      const at = await evaluate(`(() => {
+        for (const path of document.querySelectorAll('#stage [data-item-id]')) {
+          const b = path.getBoundingClientRect();
+          const x = b.left + b.width / 2, y = b.top + b.height / 2;
+          if (document.elementFromPoint(x, y) === path) return { x, y };
+        }
+        return null;
+      })()`);
+      if (!at) return false;
+      await mouse('mousePressed', at, { button: 'left', buttons: 1, clickCount: 1 });
+      await mouse('mouseMoved', { x: at.x + 40, y: at.y }, { button: 'left', buttons: 1 });
+      await twoFrames();
+      const during = await isMoving();
+      await mouse('mouseReleased', { x: at.x + 40, y: at.y }, { button: 'left', clickCount: 1 });
+      await twoFrames();
+      const after = await isStill();
+      await leaveEditor();
+      return during && after;
+    }],
   ];
 
   const results = {};
   const notes = {};
   for (const [name, check] of checks) {
     try {
-      await settled();
+      // drag-settles-on-release starts with the mouse still held from the
+      // check before it. The picture counts as moving for the whole drag, so
+      // waiting for it to settle here would wait for a release that only the
+      // check itself performs.
+      if (name !== 'drag-settles-on-release') await settled();
       results[name] = (await check()) === true;
     } catch (err) {
       // A check that could not run has not passed; the rest still run.
