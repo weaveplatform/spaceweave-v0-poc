@@ -130,9 +130,14 @@ try {
     const debug = floorplan.scene.debug;
     const { walls, THICKNESS } = floorplan.plan;
     const length = (w) => Math.hypot(w.to[0] - w.from[0], w.to[1] - w.from[1]);
+    // An opening's ends are absolute coordinates on the axis the wall mostly
+    // runs along, not distances from its start, so the midpoint is taken on
+    // that axis too.
+    const middle = (w) => (Math.abs(w.to[0] - w.from[0]) > Math.abs(w.to[1] - w.from[1])
+      ? (w.from[0] + w.to[0]) / 2 : (w.from[1] + w.to[1]) / 2);
     const wall = walls
       .filter((w) => (w.kind === 'exterior' || w.kind === 'interior')
-        && !(w.openings ?? []).some((o) => o.a <= length(w) / 2 && length(w) / 2 <= o.b))
+        && !(w.openings ?? []).some((o) => Math.min(o.a, o.b) <= middle(w) && middle(w) <= Math.max(o.a, o.b)))
       .sort((a, b) => length(b) - length(a))[${index}];
     const box = document.querySelector('canvas.stage-gl').getBoundingClientRect();
     const z = floorplan.state.wallHeight;
