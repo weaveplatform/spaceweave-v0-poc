@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { makeView } from '../js/projection.js';
-import { SETTLE_MS, createGesture, isZone, layerTransform, selectedFill, spaceClass, spaceFill, spaceTip, tileCell } from '../js/render.js';
+import { SETTLE_MS, createGesture, createTipPlacer, isZone, layerTransform, selectedFill, selectionDelta, spaceClass, spaceFill, spaceTip, tileCell } from '../js/render.js';
 
 const palette = {
   zone: { meet: '#a', work: '#b', social: '#c', service: '#d' },
@@ -213,4 +213,30 @@ test('a tile cell keeps its grid lines one width on screen', () => {
     near(wx * Math.abs(a * d - b * c) / Math.hypot(c, d), 0.6 / k);
     near(wy * Math.abs(a * d - b * c) / Math.hypot(a, b), 0.6 / k);
   }
+});
+
+test('the tooltip is measured once and written once a frame', () => {
+  const calls = [];
+  let pending = null;
+  const placer = createTipPlacer({
+    read: (request) => { calls.push(['read', request]); return [1, 2]; },
+    write: (request, position) => calls.push(['write', request, position]),
+    frame: (fn) => { pending = fn; return 7; },
+    cancel: (id) => { calls.push(['cancel', id]); pending = null; },
+  });
+  placer.show('a'); placer.show('b'); placer.show('c');
+  assert.deepEqual(calls, []);
+  pending();
+  assert.deepEqual(calls, [['read', 'c'], ['write', 'c', [1, 2]]]);
+
+  calls.length = 0;
+  placer.show('d');
+  placer.hide();
+  assert.deepEqual(calls, [['cancel', 7], ['write', null, undefined]]);
+  assert.equal(pending, null);
+});
+
+test('a selection change names only the items added and removed', () => {
+  assert.deepEqual(selectionDelta(new Set(['a', 'b']), new Set(['b', 'c'])), { added: ['c'], removed: ['a'] });
+  assert.deepEqual(selectionDelta(new Set(['a', 'b']), new Set(['b', 'a'])), { added: [], removed: [] });
 });

@@ -167,6 +167,42 @@ try {
       return during.layer && during.attribute === before.attribute
         && !after.layer && !after.styled && parts(after.attribute)[2] > parts(before.attribute)[2];
     }],
+    ['stroke-follows-zoom', async () => {
+      // No desk may be hovered or selected: those rules set their own widths.
+      await page.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await page.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await mouse('mouseMoved', { x: 5, y: 5 });
+      await twoFrames();
+      // Every width is read as screen pixels: the computed width times k.
+      const measure = () => evaluate(`(() => {
+        const k = d3.zoomTransform(document.querySelector('#stage')).k;
+        const edge = parseFloat(getComputedStyle(document.querySelector('.stage-wrap')).getPropertyValue('--edge-width'));
+        const width = (node) => parseFloat(getComputedStyle(node).strokeWidth) * k;
+        const solid = [...document.querySelectorAll('.solids path')]
+          .find((p) => !p.hasAttribute('data-desk-id') && !p.classList.contains('hatch') && !p.classList.contains('glass'));
+        const base = document.querySelector('.base path');
+        const floor = [...document.querySelectorAll('.floors path')].find((p) => !p.classList.contains('zone'));
+        const zone = document.querySelector('.floors path.zone');
+        return {
+          k, edge,
+          solid: solid && width(solid), base: base && width(base), floor: floor && width(floor),
+          zone: zone && {
+            width: width(zone),
+            dashes: getComputedStyle(zone).strokeDasharray.split(/[ ,]+/).map((d) => parseFloat(d) * k),
+          },
+        };
+      })()`);
+      const right = (m) => m.solid !== null && m.base !== null && m.floor !== null
+        && near(m.solid, m.edge) && near(m.base, 0.6) && near(m.floor, 0.6)
+        && (m.zone === null || (near(m.zone.width, 1.2) && m.zone.dashes.length === 2
+          && near(m.zone.dashes[0], 5) && near(m.zone.dashes[1], 4)));
+      const first = await measure();
+      if (first.zone === null) notes['stroke-follows-zoom'] = 'the plan has no zone, so zone widths and dashes were not checked';
+      await mouse('mouseWheel', c, { deltaX: 0, deltaY: -240 });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const second = await measure();
+      return right(first) && right(second) && !near(first.k, second.k);
+    }],
     ['slider-motion', async () => {
       const original = await evaluate(`document.querySelector('#wall-height').value`);
       const other = await evaluate(`(() => {
@@ -245,7 +281,69 @@ try {
       await setSkin('model');
       return ok;
     }],
-    // Last: it leaves through the editor's discard, which reloads the floor.
+    ['hover-skipped-during-gesture', async () => {
+      const box = await evaluate(`(() => { const b = document.querySelector('#stage').getBoundingClientRect(); return { left: b.left, width: b.width, y: b.top + b.height / 2 }; })()`);
+      const points = [0, 1, 2, 3, 4, 5].map((i) => ({ x: box.left + box.width * (0.2 + 0.12 * i), y: box.y }));
+      await evaluate(`(() => {
+        globalThis.__hoverRecords = 0;
+        globalThis.__hoverObserver?.disconnect();
+        globalThis.__hoverObserver = new MutationObserver((records) => { globalThis.__hoverRecords += records.length; });
+        for (const selector of ['.hover-fill', '.overlay', '.solids']) {
+          globalThis.__hoverObserver.observe(document.querySelector(selector), { attributes: true, childList: true, subtree: true });
+        }
+      })()`);
+      const flush = () => evaluate('globalThis.__hoverRecords += globalThis.__hoverObserver.takeRecords().length');
+      for (const p of points) { await mouse('mouseMoved', p); await twoFrames(); }
+      await flush();
+      const atRest = await evaluate('globalThis.__hoverRecords');
+      await mouse('mouseMoved', { x: 5, y: 5 });
+      await twoFrames();
+      await flush();
+      await evaluate('globalThis.__hoverRecords = 0');
+      for (let i = 0; i < points.length; i++) {
+        await mouse('mouseWheel', points[i], { deltaX: 0, deltaY: i % 2 ? 40 : -40 });
+        await mouse('mouseMoved', points[i]);
+      }
+      const during = await evaluate(`(() => {
+        globalThis.__hoverRecords += globalThis.__hoverObserver.takeRecords().length;
+        return {
+          gesturing: document.querySelector('#stage').classList.contains('gesturing'),
+          hidden: document.querySelector('#tooltip').hidden,
+          records: globalThis.__hoverRecords,
+        };
+      })()`);
+      await evaluate('globalThis.__hoverObserver.disconnect()');
+      if (!during.gesturing) notes['hover-skipped-during-gesture'] = 'the sweep outran the gesture: #stage no longer had the class gesturing';
+      if (atRest === 0) notes['hover-skipped-during-gesture'] = 'hovering at rest changed nothing, so the check proves nothing';
+      return atRest > 0 && during.gesturing && during.hidden && during.records === 0;
+    }],
+    ['hover-resumes-after-gesture', async () => {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const p = await evaluate(`(() => {
+        for (const path of document.querySelectorAll('.floors path')) {
+          const b = path.getBoundingClientRect();
+          for (let i = 1; i < 8; i++) for (let j = 1; j < 8; j++) {
+            const x = b.left + b.width * i / 8, y = b.top + b.height * j / 8;
+            if (document.elementFromPoint(x, y) === path) return { x, y };
+          }
+        }
+        return null;
+      })()`);
+      if (!p) return false;
+      const hidden = () => evaluate(`document.querySelector('#tooltip').hidden`);
+      await mouse('mouseMoved', p);
+      await twoFrames();
+      const shown = !await hidden();
+      await mouse('mouseWheel', p, { deltaX: 0, deltaY: -40 });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const quiet = await hidden() && await evaluate(`!document.querySelector('#stage').classList.contains('gesturing')`);
+      await mouse('mouseMoved', { x: p.x + 1, y: p.y });
+      await twoFrames();
+      const resumed = !await hidden() && await evaluate(`document.querySelectorAll('.hover-fill path').length === 1`);
+      await mouse('mouseMoved', { x: 5, y: 5 });
+      return shown && quiet && resumed;
+    }],
+    // It leaves through the editor's discard, which reloads the floor.
     ['editor-drag-motion', async () => {
       await evaluate('floorplan.editLayout()');
       await evaluate(`new Promise((resolve, reject) => {
@@ -275,6 +373,90 @@ try {
       const after = await isStill();
       await leaveEditor();
       return during && after;
+    }],
+    // The four checks below share one open layout editor. The first opens it;
+    // leaveEditor closes it at the end of the last.
+    ['select-all-is-drawn', async () => {
+      await settled();
+      await evaluate('floorplan.editLayout()');
+      await evaluate(`new Promise((resolve, reject) => {
+        const began = performance.now();
+        const check = () => {
+          if (floorplan.editing && !document.querySelector('#edit-bar').hidden) return resolve(true);
+          if (performance.now() - began > 10000) return reject(new Error('the layout editor did not open'));
+          requestAnimationFrame(check);
+        };
+        check();
+      })`);
+      await evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', metaKey: true, ctrlKey: true, bubbles: true }))");
+      await twoFrames();
+      return evaluate(`(() => {
+        const paths = [...document.querySelectorAll('.solids path[data-item-id]')];
+        return document.querySelector('#edit-count').textContent !== 'Nothing selected'
+          && paths.length > 0 && paths.every((p) => p.classList.contains('item-selected'))
+          && document.querySelectorAll('.edit-overlay path.footprint').length > 0;
+      })()`);
+    }],
+    ['clear-selection-is-drawn', async () => {
+      await settled();
+      await evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
+      await twoFrames();
+      return evaluate(`floorplan.editing && !document.querySelector('.solids path.item-selected')
+        && !document.querySelector('.edit-overlay path.footprint')`);
+    }],
+    ['lasso-is-drawn', async () => {
+      await settled();
+      const q = await evaluate(`(() => {
+        const b = document.querySelector('#stage').getBoundingClientRect();
+        for (let fy = 0.2; fy <= 0.8; fy += 0.05) {
+          for (let fx = 0.2; fx <= 0.8; fx += 0.05) {
+            const x = b.left + b.width * fx; const y = b.top + b.height * fy;
+            if (x + 80 > b.right || y + 80 > b.bottom) continue;
+            const el = document.elementFromPoint(x, y);
+            if (el && !el.closest('[data-item-id]')) return { x, y };
+          }
+        }
+        return null;
+      })()`);
+      if (!q) return false;
+      const lassoD = () => evaluate("document.querySelector('.edit-overlay path.lasso')?.getAttribute('d') ?? null");
+      await mouse('mousePressed', q, { button: 'left', buttons: 1, clickCount: 1 });
+      await mouse('mouseMoved', { x: q.x + 40, y: q.y + 40 }, { button: 'left', buttons: 1 });
+      await twoFrames();
+      const first = await lassoD();
+      await mouse('mouseMoved', { x: q.x + 80, y: q.y + 80 }, { button: 'left', buttons: 1 });
+      await twoFrames();
+      const second = await lassoD();
+      await mouse('mouseReleased', { x: q.x + 80, y: q.y + 80 }, { button: 'left', clickCount: 1 });
+      return first !== null && second !== null && first !== second;
+    }],
+    ['drag-moves-the-outline', async () => {
+      await settled();
+      const p = await evaluate(`(() => {
+        for (const path of document.querySelectorAll('.solids path[data-item-id]')) {
+          const b = path.getBoundingClientRect();
+          const x = b.left + b.width / 2; const y = b.top + b.height / 2;
+          if (document.elementFromPoint(x, y) === path) return { x, y, id: path.dataset.itemId };
+        }
+        return null;
+      })()`);
+      if (!p) return false;
+      await mouse('mousePressed', p, { button: 'left', buttons: 1, clickCount: 1 });
+      await mouse('mouseReleased', p, { button: 'left', clickCount: 1 });
+      await twoFrames();
+      const first = await evaluate(`(() => {
+        const f = document.querySelector('.edit-overlay path.footprint');
+        const paths = [...document.querySelectorAll('.solids path')].filter((x) => x.dataset.itemId === ${JSON.stringify(p.id)});
+        return f && paths.length > 0 && paths.every((x) => x.classList.contains('item-selected')) ? f.getAttribute('d') : null;
+      })()`);
+      if (first === null) return false;
+      await mouse('mousePressed', p, { button: 'left', buttons: 1, clickCount: 1 });
+      await mouse('mouseMoved', { x: p.x + 40, y: p.y }, { button: 'left', buttons: 1 });
+      await twoFrames();
+      const moved = await evaluate("document.querySelector('.edit-overlay path.footprint')?.getAttribute('d') ?? null");
+      await mouse('mouseReleased', { x: p.x + 40, y: p.y }, { button: 'left', clickCount: 1 });
+      await leaveEditor();
+      return moved !== null && moved !== first;
     }],
   ];
 

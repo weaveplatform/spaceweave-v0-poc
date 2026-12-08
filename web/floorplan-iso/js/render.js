@@ -35,6 +35,15 @@ const ZONE_NAMES = { meet: 'Meeting', work: 'Work', social: 'Social', service: '
 // A zone is open plan: a tint of its use's colour over the slab, edged with a
 // dash and no walls, so it reads as an area rather than a room whose walls
 // went missing. A room is filled solid by its use and floor finish.
+// selectionDelta names what a change of selection touched, so the scene
+// restyles those items' faces rather than every face on the floor.
+export function selectionDelta(before, after) {
+  return {
+    added: [...after].filter((id) => !before.has(id)),
+    removed: [...before].filter((id) => !after.has(id)),
+  };
+}
+
 export const isZone = (r) => r.kind === 'zone';
 export function spaceFill(r, palette, mix) {
   if (isZone(r)) return palette.zone[r.zone];
@@ -188,6 +197,30 @@ export function createGesture({ settleMs, onPhase, setTimer = setTimeout, clearT
   };
 }
 
+// Tooltip requests arrive on every pointer event; placing each one would read
+// the stage's box straight after the previous write and force a layout inside
+// the handler. Only the latest request is placed, once, in the next frame.
+export function createTipPlacer({ read, write, frame = requestAnimationFrame, cancel = cancelAnimationFrame }) {
+  let request = null, waiting = null;
+  return {
+    show(next) {
+      request = next;
+      if (waiting !== null) return;
+      waiting = frame(() => {
+        waiting = null;
+        const current = request;
+        request = null;
+        if (current) write(current, read(current));
+      });
+    },
+    hide() {
+      if (waiting !== null) { cancel(waiting); waiting = null; }
+      request = null;
+      write(null);
+    },
+  };
+}
+
 export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, onStats, onSelect, onGesture }) {
   const svg = d3.select(svgEl);
   const tooltip = d3.select(tooltipEl);
@@ -238,7 +271,34 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   const gLabels = root.append('g').attr('class', 'labels');
   tooltip.selectAll('*').remove();
   const tipTitle = tooltip.append('strong'), tipDetail = tooltip.append('span');
-  let tipName, tipText;
+  let tipName, tipText, tipHidden = true;
+  // The read runs at the start of a frame, before anything has been written, so
+  // it does not force a layout; its box must not be cached across frames
+  // because the stage moves when the page scrolls in the narrow layout.
+  const tip = createTipPlacer({
+    read(request) {
+      const { clientX, clientY, target } = request;
+      if (Number.isFinite(clientX) && Number.isFinite(clientY)) {
+        const box = svgEl.parentElement.getBoundingClientRect();
+        return [clientX - box.left - svgEl.parentElement.clientLeft, clientY - box.top - svgEl.parentElement.clientTop];
+      }
+      const box = target.getBoundingClientRect(), parent = svgEl.parentElement.getBoundingClientRect();
+      return [box.left + box.width / 2 - parent.left, box.top - parent.top];
+    },
+    write(request, position) {
+      if (!request) {
+        // A hide while hidden writes nothing, so it cannot dirty the page.
+        if (!tipHidden) { tooltip.attr('hidden', true); tipHidden = true; }
+        return;
+      }
+      const { title, detail } = request, [x, y] = position;
+      if (tipName !== title) { tipTitle.text(title); tipName = title; }
+      if (tipText !== detail) { tipDetail.text(detail); tipText = detail; }
+      tooltip.attr('hidden', null)
+        .style('left', `${x + 14}px`).style('top', `${y + 14}px`);
+      tipHidden = false;
+    },
+  });
   const targets = deskTargets(plan.furniture);
   const deskByIndex = new Map(targets.map(desk => [desk.index, desk]));
   const desks = createDeskHighlight({
@@ -250,7 +310,10 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
       if (hovered) { hovered = null; drawHover(); }
       showTooltip(event, desk.label, selected ? 'Selected · Click again or Esc to clear' : 'Click to select · Esc clears selection');
     },
-    hide() { tooltip.attr('hidden', true); },
+    hide() { tip.hide(); },
+    // Hover work waits for the gesture to end; the browser still finds the
+    // element under the pointer, so clicks land where they always did.
+    paused: () => svgEl.classList.contains('gesturing'),
     onSelect(desk) { onSelect?.(desk ? { type: 'desk', id: desk.id } : null); },
   });
 
@@ -263,7 +326,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   let base = { x: 0, y: 0, k: 1 };
   function applyTransform(t) {
     root.attr('transform', t);
-    gLabels.style('--zoom-k', t.k);
+    root.style('--zoom-k', t.k);
     base = { x: t.x, y: t.y, k: t.k };
     // Before the first frame there are no lines to size; drawGround sizes
     // them for base.k when it draws them.
@@ -290,6 +353,9 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   // picture is moved as one composited layer, and the real transform is
   // written once when the gesture settles.
   function onPhase(phase) {
+    // The hover handlers read this class; it is a marker, not a style hook.
+    if (phase === 'start' || phase === 'resume') { svgEl.classList.add('gesturing'); tip.hide(); }
+    else if (phase === 'release') svgEl.classList.remove('gesturing');
     if (phase === 'start') svgEl.classList.add('moving-layer');
     else if (phase === 'settle') {
       applyTransform(d3.zoomTransform(zoomTarget.node()));
@@ -338,6 +404,15 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   let items = plan.furniture;
   const deskIdOf = new Map(plan.furniture.map((item, index) => [item.id ?? index, deskByIndex.get(index)?.id]));
   let prismsOf = new Map();
+  // Item id to the set of its path nodes in gSolids, so a selection change
+  // visits only the items it names.
+  const itemPaths = new Map();
+  const forgetPath = (node, id) => {
+    const set = id && itemPaths.get(id);
+    if (!set) return;
+    set.delete(node);
+    if (!set.size) itemPaths.delete(id);
+  };
   let furniture = [];
   let furnitureShape = null;
   const itemKey = (item, index) => item.id ?? index;
@@ -485,9 +560,18 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
 
     const floorPts = (poly) => poly.map(([x, y]) => view.project(x, y, 0));
     gFloors.selectAll('path').data(rooms, (r) => r.id).join((enter) => enter.append('path')
-      .on('pointerenter', (e, r) => { hovered = r; drawHover(); showTip(e, r); })
-      .on('pointermove', (e, r) => showTip(e, r))
-      .on('pointerleave', () => { hovered = null; drawHover(); tooltip.attr('hidden', true); })
+      .on('pointerenter', (e, r) => {
+        if (svgEl.classList.contains('gesturing')) return;
+        hovered = r; drawHover(); showTip(e, r);
+      })
+      .on('pointermove', (e, r) => {
+        if (svgEl.classList.contains('gesturing')) return;
+        // A gesture can end with the pointer already inside a room, where no
+        // pointerenter will fire, so a move alone must bring hover back.
+        if (hovered !== r) { hovered = r; drawHover(); }
+        showTip(e, r);
+      })
+      .on('pointerleave', () => { hovered = null; drawHover(); tip.hide(); })
       .attr('role', 'button').attr('tabindex', '0').attr('aria-label', r => r.name).attr('aria-pressed', 'false')
       .on('click', (e, r) => onSelect?.({ type: 'room', id: r.id }))
       .on('keydown', (e, r) => {
@@ -657,7 +741,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
       faces.push(...it.drawn);
     }
     const bound = gSolids.selectAll('path').data(faces, (f) => f.id);
-    bound.exit().each(function () { desks.unbind(this); }).remove();
+    bound.exit().each(function () { desks.unbind(this); forgetPath(this, painted.get(this)?.itemId); }).remove();
     const paths = bound.enter().append('path').merge(bound);
     paths.each(function (f) {
       const previous = painted.get(this);
@@ -668,6 +752,11 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
         this.setAttribute('class', selected ? `${f.mat} item-selected` : f.mat);
       }
       if (previous?.itemId !== f.itemId) {
+        forgetPath(this, previous?.itemId);
+        if (f.itemId) {
+          if (!itemPaths.has(f.itemId)) itemPaths.set(f.itemId, new Set());
+          itemPaths.get(f.itemId).add(this);
+        }
         if (f.itemId) this.dataset.itemId = f.itemId; else delete this.dataset.itemId;
       }
       f.selected = selected;
@@ -740,17 +829,8 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   }
 
   function showTooltip(e, title, detail) {
-    let x, y;
-    if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) [x, y] = d3.pointer(e, svgEl.parentElement);
-    else {
-      const box = e.target.getBoundingClientRect(), parent = svgEl.parentElement.getBoundingClientRect();
-      x = box.left + box.width / 2 - parent.left;
-      y = box.top - parent.top;
-    }
-    if (tipName !== title) { tipTitle.text(title); tipName = title; }
-    if (tipText !== detail) { tipDetail.text(detail); tipText = detail; }
-    tooltip.attr('hidden', null)
-      .style('left', `${x + 14}px`).style('top', `${y + 14}px`);
+    if (svgEl.classList.contains('gesturing')) return;
+    tip.show({ clientX: e.clientX, clientY: e.clientY, target: e.target, title, detail });
   }
 
   // ---- camera
@@ -839,15 +919,22 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   }
 
   function setEditSelection(ids) {
-    editSelection = new Set(ids);
-    gSolids.selectAll('path').each(function (f) {
-      const on = editSelection.has(f.itemId);
-      if (f.selected !== on) {
-        this.setAttribute('class', on ? `${f.mat} item-selected` : f.mat);
-        this.setAttribute('fill', on ? selectedFill(f.fill) : f.fill);
-        f.selected = on;
+    const next = new Set(ids);
+    const { added, removed } = selectionDelta(editSelection, next);
+    // Every frame of a drag re-sends the same selection; nothing to do.
+    if (!added.length && !removed.length) return;
+    editSelection = next;
+    for (const [list, on] of [[added, true], [removed, false]]) {
+      for (const id of list) {
+        for (const node of itemPaths.get(id) ?? []) {
+          const f = node.__data__;
+          if (f.selected === on) continue;
+          node.setAttribute('class', on ? `${f.mat} item-selected` : f.mat);
+          node.setAttribute('fill', on ? selectedFill(f.fill) : f.fill);
+          f.selected = on;
+        }
       }
-    });
+    }
     drawEdit();
   }
 
@@ -855,9 +942,15 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   function setLasso(points) { lasso = points; drawEdit(); }
 
   // The selection's floor outlines and the lasso.
+  // What drawEdit last drew from. The lasso is one array that grows in place,
+  // so its length is recorded beside the reference.
+  let editAt = {};
   function drawEdit() {
     const view = lastView;
-    const outlines = view ? furniture.filter((p) => editSelection.has(p.itemId))
+    if (editAt.selection === editSelection && editAt.furniture === furniture && editAt.lasso === lasso
+      && editAt.lassoLength === lasso?.length && editAt.theta === view?.theta && editAt.phi === view?.phi) return;
+    editAt = { selection: editSelection, furniture, lasso, lassoLength: lasso?.length, theta: view?.theta, phi: view?.phi };
+    const outlines = view ? [...editSelection].flatMap((id) => prismsOf.get(id) ?? [])
       .map((p) => pathOf(p.poly.map(([x, y]) => view.project(x, y, 0.02)))) : [];
     gEdit.selectAll('path.footprint').data(outlines).join('path').attr('class', 'footprint').attr('d', (d) => d);
     const loop = lasso?.length > 1 ? [`${pathOf(lasso)}`] : [];
@@ -906,7 +999,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     clearLayer();
     svgEl.classList.remove('moving-layer');
     svg.selectAll('*').remove();
-    tooltip.attr('hidden', true);
+    tip.hide();
   }
 
   return {
