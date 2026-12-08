@@ -31,6 +31,36 @@ export function spaceFill(r, palette, mix) {
   if (r.floor === 'wood') return mix(palette.zone[r.zone], palette.floor.wood, 0.45);
   return palette.zone[r.zone];
 }
+// A selected face is shown by its colour, not a CSS filter: a filter per path is
+// re-run on every redraw and made zoom with everything selected 5x slower. The
+// numbers are the filter's, and brightness is applied before saturate (each
+// clamped) because the other order paints bright fills differently.
+export const SELECTED_BRIGHTNESS = 1.15;
+export const SELECTED_SATURATION = 1.2;
+const selectedFills = new Map();
+const clamp255 = (v) => Math.min(255, Math.max(0, v));
+export function selectedFill(fill) {
+  const cached = selectedFills.get(fill);
+  if (cached !== undefined) return cached;
+  let rgb = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(fill)?.slice(1).map((h) => parseInt(h, 16));
+  if (!rgb) {
+    const c = typeof fill === 'string' ? globalThis.d3?.color(fill) : null;
+    if (c) rgb = [c.r, c.g, c.b];
+  }
+  let out = fill;
+  if (rgb) {
+    const [r, g, b] = rgb.map((v) => clamp255(v * SELECTED_BRIGHTNESS));
+    const s = SELECTED_SATURATION;
+    const mixed = [
+      (0.213 + 0.787 * s) * r + (0.715 - 0.715 * s) * g + (0.072 - 0.072 * s) * b,
+      (0.213 - 0.213 * s) * r + (0.715 + 0.285 * s) * g + (0.072 - 0.072 * s) * b,
+      (0.213 - 0.213 * s) * r + (0.715 - 0.715 * s) * g + (0.072 + 0.928 * s) * b,
+    ];
+    out = '#' + mixed.map((v) => Math.round(clamp255(v)).toString(16).padStart(2, '0')).join('');
+  }
+  selectedFills.set(fill, out);
+  return out;
+}
 export const spaceClass = (r) => (isZone(r) ? 'zone' : 'room');
 export const spaceTip = (r) => `${ZONE_NAMES[r.zone]}${isZone(r) ? ' · open plan' : ''} · ${r.area.toFixed(1)} m²`;
 
@@ -393,14 +423,15 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     paths.each(function (f) {
       const previous = painted.get(this);
       if (previous?.d !== f.d) this.setAttribute('d', f.d);
-      if (previous?.fill !== f.fill) this.setAttribute('fill', f.fill);
-      if (previous?.mat !== f.mat || previous?.selected !== editSelection.has(f.itemId)) {
-        this.setAttribute('class', editSelection.has(f.itemId) ? `${f.mat} item-selected` : f.mat);
+      const selected = editSelection.has(f.itemId);
+      if (previous?.fill !== f.fill || previous?.selected !== selected) this.setAttribute('fill', selected ? selectedFill(f.fill) : f.fill);
+      if (previous?.mat !== f.mat || previous?.selected !== selected) {
+        this.setAttribute('class', selected ? `${f.mat} item-selected` : f.mat);
       }
       if (previous?.itemId !== f.itemId) {
         if (f.itemId) this.dataset.itemId = f.itemId; else delete this.dataset.itemId;
       }
-      f.selected = editSelection.has(f.itemId);
+      f.selected = selected;
       if (f.deskId || previous?.deskId) {
         if (previous?.deskId !== f.deskId || previous?.deskTarget !== f.deskTarget || previous?.mat !== f.mat) desks.bind(this, f);
         else if (previous?.fill !== f.fill) desks.refresh(this, f);
@@ -564,6 +595,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
       const on = editSelection.has(f.itemId);
       if (f.selected !== on) {
         this.setAttribute('class', on ? `${f.mat} item-selected` : f.mat);
+        this.setAttribute('fill', on ? selectedFill(f.fill) : f.fill);
         f.selected = on;
       }
     });
