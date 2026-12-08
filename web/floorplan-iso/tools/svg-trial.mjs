@@ -230,7 +230,11 @@ try {
   const notes = {};
   for (const [name, check] of checks) {
     try {
-      await settled();
+      // drag-settles-on-release starts with the mouse still held from the
+      // check before it. The picture counts as moving for the whole drag, so
+      // waiting for it to settle here would wait for a release that only the
+      // check itself performs.
+      if (name !== 'drag-settles-on-release') await settled();
       results[name] = (await check()) === true;
     } catch (err) {
       // A check that could not run has not passed; the rest still run.
