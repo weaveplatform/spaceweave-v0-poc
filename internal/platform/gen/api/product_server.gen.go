@@ -51,7 +51,7 @@ type ServerInterface interface {
 	ApproveFloorplan(w http.ResponseWriter, r *http.Request, id string, params ApproveFloorplanParams)
 
 	// (GET /floorplans/{id}/artifacts/{artifact})
-	GetFloorplanArtifact(w http.ResponseWriter, r *http.Request, id string, artifact GetFloorplanArtifactParamsArtifact)
+	GetFloorplanArtifact(w http.ResponseWriter, r *http.Request, id string, artifact GetFloorplanArtifactParamsArtifact, params GetFloorplanArtifactParams)
 
 	// (DELETE /floorplans/{id}/edit)
 	DiscardFloorplanEdit(w http.ResponseWriter, r *http.Request, id string, params DiscardFloorplanEditParams)
@@ -187,7 +187,7 @@ func (_ Unimplemented) ApproveFloorplan(w http.ResponseWriter, r *http.Request, 
 }
 
 // (GET /floorplans/{id}/artifacts/{artifact})
-func (_ Unimplemented) GetFloorplanArtifact(w http.ResponseWriter, r *http.Request, id string, artifact GetFloorplanArtifactParamsArtifact) {
+func (_ Unimplemented) GetFloorplanArtifact(w http.ResponseWriter, r *http.Request, id string, artifact GetFloorplanArtifactParamsArtifact, params GetFloorplanArtifactParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -661,8 +661,32 @@ func (siw *ServerInterfaceWrapper) GetFloorplanArtifact(w http.ResponseWriter, r
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetFloorplanArtifactParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.GetFloorplanArtifact(w, r, id, artifact)
+		siw.Handler.GetFloorplanArtifact(w, r, id, artifact, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3965,6 +3989,7 @@ func (response ApproveFloorplan503ApplicationProblemPlusJSONResponse) VisitAppro
 type GetFloorplanArtifactRequestObject struct {
 	Id       string                             `json:"id"`
 	Artifact GetFloorplanArtifactParamsArtifact `json:"artifact"`
+	Params   GetFloorplanArtifactParams
 }
 
 type GetFloorplanArtifactResponseObject interface {
@@ -3972,7 +3997,9 @@ type GetFloorplanArtifactResponseObject interface {
 }
 
 type GetFloorplanArtifact200ResponseHeaders struct {
+	CacheControl       *string
 	ContentDisposition *string
+	ETag               *string
 }
 
 type GetFloorplanArtifact200JSONResponse struct {
@@ -3987,8 +4014,14 @@ func (response GetFloorplanArtifact200JSONResponse) VisitGetFloorplanArtifactRes
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
 	if response.Headers.ContentDisposition != nil {
 		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
 	}
 	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
@@ -4007,8 +4040,14 @@ func (response GetFloorplanArtifact200ApplicationoctetStreamResponse) VisitGetFl
 	if response.ContentLength != 0 {
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
 	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
 	if response.Headers.ContentDisposition != nil {
 		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
 	}
 	w.WriteHeader(200)
 
@@ -4031,8 +4070,14 @@ func (response GetFloorplanArtifact200ImagejpegResponse) VisitGetFloorplanArtifa
 	if response.ContentLength != 0 {
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
 	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
 	if response.Headers.ContentDisposition != nil {
 		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
 	}
 	w.WriteHeader(200)
 
@@ -4055,8 +4100,14 @@ func (response GetFloorplanArtifact200ImagepngResponse) VisitGetFloorplanArtifac
 	if response.ContentLength != 0 {
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
 	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
 	if response.Headers.ContentDisposition != nil {
 		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
 	}
 	w.WriteHeader(200)
 
@@ -4079,8 +4130,14 @@ func (response GetFloorplanArtifact200ImagesvgXmlResponse) VisitGetFloorplanArti
 	if response.ContentLength != 0 {
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
 	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
 	if response.Headers.ContentDisposition != nil {
 		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
 	}
 	w.WriteHeader(200)
 
@@ -4103,8 +4160,14 @@ func (response GetFloorplanArtifact200ImagewebpResponse) VisitGetFloorplanArtifa
 	if response.ContentLength != 0 {
 		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
 	}
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
 	if response.Headers.ContentDisposition != nil {
 		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
 	}
 	w.WriteHeader(200)
 
@@ -4113,6 +4176,26 @@ func (response GetFloorplanArtifact200ImagewebpResponse) VisitGetFloorplanArtifa
 	}
 	_, err := io.Copy(w, response.Body)
 	return err
+}
+
+type GetFloorplanArtifact304ResponseHeaders struct {
+	CacheControl *string
+	ETag         *string
+}
+
+type GetFloorplanArtifact304Response struct {
+	Headers GetFloorplanArtifact304ResponseHeaders
+}
+
+func (response GetFloorplanArtifact304Response) VisitGetFloorplanArtifactResponse(w http.ResponseWriter) error {
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	if response.Headers.ETag != nil {
+		w.Header().Set("ETag", fmt.Sprint(*response.Headers.ETag))
+	}
+	w.WriteHeader(304)
+	return nil
 }
 
 type GetFloorplanArtifact400ApplicationProblemPlusJSONResponse Problem
@@ -9714,11 +9797,12 @@ func (sh *strictHandler) ApproveFloorplan(w http.ResponseWriter, r *http.Request
 }
 
 // GetFloorplanArtifact operation middleware
-func (sh *strictHandler) GetFloorplanArtifact(w http.ResponseWriter, r *http.Request, id string, artifact GetFloorplanArtifactParamsArtifact) {
+func (sh *strictHandler) GetFloorplanArtifact(w http.ResponseWriter, r *http.Request, id string, artifact GetFloorplanArtifactParamsArtifact, params GetFloorplanArtifactParams) {
 	var request GetFloorplanArtifactRequestObject
 
 	request.Id = id
 	request.Artifact = artifact
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.GetFloorplanArtifact(ctx, request.(GetFloorplanArtifactRequestObject))

@@ -27,12 +27,20 @@ test('product reads use versioned REST routes and encode resource identifiers', 
     '/api/v1/floorplans/floor%20%2F%20one/artifacts/report',
     '/api/v1/layer-profiles/client%20one',
   ]);
-  for (const { init } of calls) {
-    assert.equal(init.cache, 'no-store');
+  for (const { url, init } of calls) {
+    assert.equal(init.cache, url.endsWith('/artifacts/report') ? 'no-cache' : 'no-store');
     assert.equal(init.headers, undefined, 'reads need no local mutation header or bearer token');
   }
   assert.equal(artifactUrl('floor / one', 'overlay'), '/api/v1/floorplans/floor%20%2F%20one/artifacts/overlay');
   assert.equal(fileUrl('floor / one', 'sha / one'), '/api/v1/floorplans/floor%20%2F%20one/files/sha%20%2F%20one');
+});
+
+test('artifact reads revalidate and other reads are never cached', async () => {
+  const { api, calls } = client();
+  await api.artifact('f', 'model');
+  await api.get('f');
+  assert.equal(calls[0].init.cache, 'no-cache');
+  assert.equal(calls[1].init.cache, 'no-store');
 });
 
 test('profile writes preserve JSON and the local mutation header', async () => {

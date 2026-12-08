@@ -63,7 +63,9 @@ export function createApi(fetchImpl = globalThis.fetch, { onSignedOut } = {}) {
     },
     get: id => call(floorplanPath(id)),
     processing: id => call(`${floorplanPath(id)}/processing`),
-    artifact: (id, artifact) => call(`${floorplanPath(id)}/artifacts/${encodeURIComponent(artifact)}`),
+    // no-cache makes the browser send If-None-Match and reuse its copy on a 304;
+    // no-store, the default for every other read, never keeps a copy.
+    artifact: (id, artifact) => call(`${floorplanPath(id)}/artifacts/${encodeURIComponent(artifact)}`, { cache: 'no-cache' }),
     upload(file, name = file.name) {
       const form = new FormData();
       form.append('image', file, name);

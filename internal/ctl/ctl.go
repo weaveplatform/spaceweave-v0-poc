@@ -507,7 +507,7 @@ func download(client clientFunc, artifact bool) *cobra.Command {
 					return fmt.Errorf("%w: unknown artifact %q", ErrUsage, args[1])
 				}
 				//nolint:bodyclose // Stream closes a failed response; a good one is closed below
-				response, err = sdk.Stream(c.API.GetFloorplanArtifact(cmd.Context(), args[0], kind))
+				response, err = sdk.Stream(c.API.GetFloorplanArtifact(cmd.Context(), args[0], kind, nil))
 			} else {
 				//nolint:bodyclose // Stream closes a failed response; a good one is closed below
 				response, err = sdk.Stream(c.API.DownloadFloorplanFile(cmd.Context(), args[0], args[1]))

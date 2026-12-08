@@ -431,6 +431,12 @@ paths:
               - edit
               - traced
             type: string
+        - description: Entity tags the caller already holds. When one names the current artifact, the response is 304 with no body.
+          in: header
+          name: If-None-Match
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           content:
@@ -456,9 +462,24 @@ paths:
               schema:
                 format: binary
                 type: string
-          description: Artifact bytes. Content-Type identifies the stored format. Model JSON contains versioned source links.
+          description: Artifact bytes. Content-Type identifies the stored format. Model JSON contains versioned source links. Model and report JSON carry an ETag and may be revalidated.
           headers:
+            Cache-Control:
+              schema:
+                type: string
             Content-Disposition:
+              schema:
+                type: string
+            ETag:
+              schema:
+                type: string
+        "304":
+          description: Not modified. The caller's copy is current.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            ETag:
               schema:
                 type: string
         "400":
