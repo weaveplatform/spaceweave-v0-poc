@@ -143,7 +143,7 @@ type ClientInterface interface {
 	ApproveFloorplan(ctx context.Context, id string, params *ApproveFloorplanParams, body ApproveFloorplanJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetFloorplanArtifact performs a GET /floorplans/{id}/artifacts/{artifact} (the `GetFloorplanArtifact` operationId) request.
-	GetFloorplanArtifact(ctx context.Context, id string, artifact GetFloorplanArtifactParamsArtifact, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetFloorplanArtifact(ctx context.Context, id string, artifact GetFloorplanArtifactParamsArtifact, params *GetFloorplanArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DiscardFloorplanEdit performs a DELETE /floorplans/{id}/edit (the `DiscardFloorplanEdit` operationId) request.
 	//
@@ -491,8 +491,8 @@ func (c *Client) ApproveFloorplan(ctx context.Context, id string, params *Approv
 }
 
 // GetFloorplanArtifact performs a GET /floorplans/{id}/artifacts/{artifact} (the `GetFloorplanArtifact` operationId) request.
-func (c *Client) GetFloorplanArtifact(ctx context.Context, id string, artifact GetFloorplanArtifactParamsArtifact, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetFloorplanArtifactRequest(c.Server, id, artifact)
+func (c *Client) GetFloorplanArtifact(ctx context.Context, id string, artifact GetFloorplanArtifactParamsArtifact, params *GetFloorplanArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetFloorplanArtifactRequest(c.Server, id, artifact, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1447,7 +1447,7 @@ func NewApproveFloorplanRequestWithBody(server string, id string, params *Approv
 }
 
 // NewGetFloorplanArtifactRequest constructs an http.Request for the GetFloorplanArtifact method
-func NewGetFloorplanArtifactRequest(server string, id string, artifact GetFloorplanArtifactParamsArtifact) (*http.Request, error) {
+func NewGetFloorplanArtifactRequest(server string, id string, artifact GetFloorplanArtifactParamsArtifact, params *GetFloorplanArtifactParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -1482,6 +1482,21 @@ func NewGetFloorplanArtifactRequest(server string, id string, artifact GetFloorp
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
 	}
 
 	return req, nil
@@ -2773,7 +2788,7 @@ type ClientWithResponsesInterface interface {
 	// GetFloorplanArtifactWithResponse performs a GET /floorplans/{id}/artifacts/{artifact} (the `GetFloorplanArtifact` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	GetFloorplanArtifactWithResponse(ctx context.Context, id string, artifact GetFloorplanArtifactParamsArtifact, reqEditors ...RequestEditorFn) (*GetFloorplanArtifactResponse, error)
+	GetFloorplanArtifactWithResponse(ctx context.Context, id string, artifact GetFloorplanArtifactParamsArtifact, params *GetFloorplanArtifactParams, reqEditors ...RequestEditorFn) (*GetFloorplanArtifactResponse, error)
 
 	// DiscardFloorplanEditWithResponse performs a DELETE /floorplans/{id}/edit (the `DiscardFloorplanEdit` operationId) request.
 	//
@@ -4262,7 +4277,15 @@ func (r ApproveFloorplanResponse) ContentType() string {
 
 // GetFloorplanArtifactResponse200Headers the declared response headers of an HTTP 200 response for GetFloorplanArtifact
 type GetFloorplanArtifactResponse200Headers struct {
+	CacheControl       *string
 	ContentDisposition *string
+	ETag               *string
+}
+
+// GetFloorplanArtifactResponse304Headers the declared response headers of an HTTP 304 response for GetFloorplanArtifact
+type GetFloorplanArtifactResponse304Headers struct {
+	CacheControl *string
+	ETag         *string
 }
 
 // GetFloorplanArtifactResponse429Headers the declared response headers of an HTTP 429 response for GetFloorplanArtifact
@@ -4301,6 +4324,8 @@ type GetFloorplanArtifactResponse struct {
 	ApplicationproblemJSON503 *Problem
 	// Headers200 the parsed response headers for an HTTP 200 response
 	Headers200 *GetFloorplanArtifactResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetFloorplanArtifactResponse304Headers
 	// Headers429 the parsed response headers for an HTTP 429 response
 	Headers429 *GetFloorplanArtifactResponse429Headers
 }
@@ -7844,8 +7869,8 @@ func (c *ClientWithResponses) ApproveFloorplanWithResponse(ctx context.Context, 
 // GetFloorplanArtifactWithResponse performs a GET /floorplans/{id}/artifacts/{artifact} (the `GetFloorplanArtifact` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) GetFloorplanArtifactWithResponse(ctx context.Context, id string, artifact GetFloorplanArtifactParamsArtifact, reqEditors ...RequestEditorFn) (*GetFloorplanArtifactResponse, error) {
-	rsp, err := c.GetFloorplanArtifact(ctx, id, artifact, reqEditors...)
+func (c *ClientWithResponses) GetFloorplanArtifactWithResponse(ctx context.Context, id string, artifact GetFloorplanArtifactParamsArtifact, params *GetFloorplanArtifactParams, reqEditors ...RequestEditorFn) (*GetFloorplanArtifactResponse, error) {
+	rsp, err := c.GetFloorplanArtifact(ctx, id, artifact, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -9627,6 +9652,9 @@ func ParseGetFloorplanArtifactResponse(rsp *http.Response) (*GetFloorplanArtifac
 		}
 		response.JSON200 = &dest
 
+	case rsp.StatusCode == 304:
+		break // No content-type
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest Problem
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -9712,6 +9740,13 @@ func ParseGetFloorplanArtifactResponse(rsp *http.Response) (*GetFloorplanArtifac
 	switch {
 	case rsp.StatusCode == 200:
 		var headers GetFloorplanArtifactResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
 		if values := rsp.Header.Values("Content-Disposition"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Disposition", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
@@ -9719,7 +9754,31 @@ func ParseGetFloorplanArtifactResponse(rsp *http.Response) (*GetFloorplanArtifac
 			}
 			headers.ContentDisposition = &value
 		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
 		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetFloorplanArtifactResponse304Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
 	case rsp.StatusCode == 429:
 		var headers GetFloorplanArtifactResponse429Headers
 		if values := rsp.Header.Values("RateLimit"); len(values) > 0 {

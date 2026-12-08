@@ -1348,6 +1348,12 @@ type ApproveFloorplanParams struct {
 // ApproveFloorplanParamsXSpaceweave defines parameters for ApproveFloorplan.
 type ApproveFloorplanParamsXSpaceweave string
 
+// GetFloorplanArtifactParams defines parameters for GetFloorplanArtifact.
+type GetFloorplanArtifactParams struct {
+	// IfNoneMatch Entity tags the caller already holds. When one names the current artifact, the response is 304 with no body.
+	IfNoneMatch *string `json:"If-None-Match,omitempty"`
+}
+
 // GetFloorplanArtifactParamsArtifact defines parameters for GetFloorplanArtifact.
 type GetFloorplanArtifactParamsArtifact string
 

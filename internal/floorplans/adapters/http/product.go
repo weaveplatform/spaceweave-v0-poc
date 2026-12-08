@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/autotrace/profile"
@@ -32,6 +35,10 @@ var _ transport.StrictServerInterface = productServer{}
 // The existing Handler remains the local review-tool compatibility surface.
 func (s *Server) ProductHandler() http.Handler {
 	r := chi.NewRouter()
+	// Only JSON is compressed: images and other artifacts are already compressed,
+	// and problem responses are too small to gain. Middleware must be added before
+	// any route, and HandlerWithOptions registers them.
+	r.Use(middleware.Compress(5, "application/json"))
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		_ = productProblem(http.StatusNotFound, "Resource not found.").write(w)
 	})
@@ -84,6 +91,10 @@ type productResponse struct {
 	// headers are set as given, after the defaults: caching and the
 	// sandbox the branding routes serve logos in.
 	headers map[string]string
+	// revalidate tags the encoded body with an ETag and answers a matching
+	// ifNoneMatch with 304.
+	revalidate  bool
+	ifNoneMatch string
 }
 
 func productJSON(status int, body any) productResponse {
@@ -112,6 +123,17 @@ func productProblem(status int, detail string) productResponse {
 }
 
 func (p productResponse) write(w http.ResponseWriter) error {
+	if p.reader == nil {
+		return p.writeJSON(w)
+	}
+	p.setHeaders(w)
+	defer p.reader.Close() //nolint:errcheck // read-only artifact stream
+	w.WriteHeader(p.status)
+	_, err := io.Copy(w, p.reader)
+	return err //nolint:wrapcheck // generated strict handler reports stream failures
+}
+
+func (p productResponse) setHeaders(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", p.contentType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if p.disposition != "" {
@@ -120,19 +142,54 @@ func (p productResponse) write(w http.ResponseWriter) error {
 	for k, v := range p.headers {
 		w.Header().Set(k, v)
 	}
-	if p.reader != nil {
-		defer p.reader.Close() //nolint:errcheck // read-only artifact stream
-		w.WriteHeader(p.status)
-		_, err := io.Copy(w, p.reader)
-		return err //nolint:wrapcheck // generated strict handler reports stream failures
-	}
+}
+
+func (p productResponse) writeJSON(w http.ResponseWriter) error {
 	data, err := json.Marshal(p.body)
 	if err != nil {
 		return fmt.Errorf("encode v1 response: %w", err)
 	}
+	data = append(data, '\n')
+	if !p.revalidate {
+		p.setHeaders(w)
+		w.WriteHeader(p.status)
+		_, err = w.Write(data)
+		return err //nolint:wrapcheck // generated strict handler reports response failures
+	}
+	sum := sha256.Sum256(data)
+	// Weak, because the same tag is sent with and without compression and
+	// the two encodings are not byte-identical.
+	tag := `W/"` + hex.EncodeToString(sum[:])[:32] + `"`
+	if etagMatches(p.ifNoneMatch, tag) {
+		// No Content-Type: the compressor decides from it, and a 304 has no
+		// body to compress.
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("ETag", tag)
+		w.Header().Set("Cache-Control", "private, no-cache")
+		w.WriteHeader(http.StatusNotModified)
+		return nil
+	}
+	p.setHeaders(w)
+	w.Header().Set("ETag", tag)
+	w.Header().Set("Cache-Control", "private, no-cache")
 	w.WriteHeader(p.status)
-	_, err = w.Write(append(data, '\n'))
+	_, err = w.Write(data)
 	return err //nolint:wrapcheck // generated strict handler reports response failures
+}
+
+// etagMatches implements the weak comparison of If-None-Match: a leading W/ is
+// ignored on both sides, and an empty header never matches.
+func etagMatches(header, tag string) bool {
+	for member := range strings.SplitSeq(header, ",") {
+		member = strings.TrimSpace(member)
+		if member == "" {
+			continue
+		}
+		if member == "*" || strings.TrimPrefix(member, "W/") == strings.TrimPrefix(tag, "W/") {
+			return true
+		}
+	}
+	return false
 }
 
 func (p productServer) failure(err error) productResponse {

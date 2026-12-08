@@ -541,45 +541,60 @@ func TestAccOneOffTraceAndFailure(t *testing.T) {
 	}
 }
 
-// TestAccServeUploadAndReview is the page's path: upload an image over HTTP,
-// watch it become a draft, open it, and approve or send it back, all against
-// the real site folder.
-func TestAccServeUploadAndReview(t *testing.T) {
+// serveProcess is a running `serve` process whose address has been read from its log.
+type serveProcess struct {
+	srv     *exec.Cmd
+	exited  chan error
+	log     lockedBuffer
+	base    string
+	stopped bool
+}
+
+// startServe starts the real server on a free port, serving the page from the
+// repository, and stops it when the test ends unless the test stopped it.
+func startServe(t *testing.T, s *site) *serveProcess {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("stopping the server needs an interrupt signal")
 	}
-	model := &claude{}
-	s := newSite(t, model.script)
-	var log lockedBuffer
-	srv := s.command(
+	run := &serveProcess{exited: make(chan error, 1)}
+	run.srv = s.command(
 		"serve",
 		"--addr",
 		"127.0.0.1:0",
 		"--site",
 		filepath.Join(repoRoot, "web", "floorplan-iso"),
 	)
-	srv.Stdout, srv.Stderr = &log, &log
-	if err := srv.Start(); err != nil {
+	run.srv.Stdout, run.srv.Stderr = &run.log, &run.log
+	if err := run.srv.Start(); err != nil {
 		t.Fatal(err)
 	}
-	exited := make(chan error, 1)
-	go func() { exited <- srv.Wait() }()
-	stopped := false
-	defer func() {
-		if !stopped {
-			_ = srv.Process.Kill()
-			<-exited
+	go func() { run.exited <- run.srv.Wait() }()
+	t.Cleanup(func() {
+		if !run.stopped {
+			_ = run.srv.Process.Kill()
+			<-run.exited
 		}
-	}()
-	var base string
-	for deadline := time.Now().Add(15 * time.Second); base == ""; {
-		if _, rest, ok := strings.Cut(log.String(), "msg=serving url="); ok {
-			base = strings.TrimSuffix(strings.Fields(rest)[0], "/")
+	})
+	for deadline := time.Now().Add(15 * time.Second); run.base == ""; {
+		if _, rest, ok := strings.Cut(run.log.String(), "msg=serving url="); ok {
+			run.base = strings.TrimSuffix(strings.Fields(rest)[0], "/")
 		} else if time.Now().After(deadline) {
-			t.Fatalf("serve didn't start:\n%s", &log)
+			t.Fatalf("serve didn't start:\n%s", &run.log)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+	return run
+}
+
+// TestAccServeUploadAndReview is the page's path: upload an image over HTTP,
+// watch it become a draft, open it, and approve or send it back, all against
+// the real site folder.
+func TestAccServeUploadAndReview(t *testing.T) {
+	model := &claude{}
+	s := newSite(t, model.script)
+	run := startServe(t, s)
+	srv, exited, log, base := run.srv, run.exited, &run.log, run.base
 	token := claim(t, base)
 	get := func(path string) (int, string) {
 		t.Helper()
@@ -637,7 +652,7 @@ func TestAccServeUploadAndReview(t *testing.T) {
 	}
 	ps := s.waitFor("a draft", func(ps []catalog.Entry) bool {
 		return len(ps) == 1 && ps[0].Status == catalog.Draft
-	}, &log)
+	}, log)
 	id := ps[0].ID
 	if code, catalogJSON := get(
 		"/generated/catalog.json",
@@ -667,7 +682,7 @@ func TestAccServeUploadAndReview(t *testing.T) {
 	}
 	s.waitFor("the second attempt", func(ps []catalog.Entry) bool {
 		return ps[0].Status == catalog.Draft && ps[0].Attempts == 2
-	}, &log)
+	}, log)
 	if !strings.Contains(model.opening(1), "Put the door on the east wall") {
 		t.Fatal("the note from the page didn't reach the model")
 	}
@@ -693,7 +708,7 @@ func TestAccServeUploadAndReview(t *testing.T) {
 	}
 	ps = s.waitFor("the drawing's draft", func(ps []catalog.Entry) bool {
 		return len(ps) == 2 && ps[1].Status == catalog.Draft
-	}, &log)
+	}, log)
 	drawing := ps[1]
 	if drawing.Format != "dxf" || !drawing.Scale.Exact() || drawing.Source != "source.png" {
 		t.Fatalf("%+v", drawing)
@@ -727,11 +742,11 @@ func TestAccServeUploadAndReview(t *testing.T) {
 	if err := srv.Process.Signal(os.Interrupt); err != nil {
 		t.Fatal(err)
 	}
-	stopped = true
+	run.stopped = true
 	select {
 	case err := <-exited:
 		if err != nil {
-			t.Fatalf("serve exit: %v\n%s", err, &log)
+			t.Fatalf("serve exit: %v\n%s", err, log)
 		}
 	case <-time.After(15 * time.Second):
 		t.Fatal("serve didn't stop on interrupt")

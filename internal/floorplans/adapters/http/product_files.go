@@ -151,6 +151,16 @@ func (p productServer) DetachFloorplanFile(
 	return productJSON(http.StatusOK, attachReply{Plan: productEntry(e)}), nil
 }
 
+// revalidated marks p for an ETag and a 304 against the caller's If-None-Match.
+func revalidated(p productResponse, ifNoneMatch *string) productResponse {
+	p.revalidate = true
+	p.ifNoneMatch = ""
+	if ifNoneMatch != nil {
+		p.ifNoneMatch = *ifNoneMatch
+	}
+	return p
+}
+
 func (p productServer) GetFloorplanArtifact(
 	_ context.Context,
 	request transport.GetFloorplanArtifactRequestObject,
@@ -178,7 +188,7 @@ func (p productServer) GetFloorplanArtifact(
 					`"Processing failed. Retry or contact an administrator."`,
 				)
 			}
-			return productJSON(http.StatusOK, model), nil
+			return revalidated(productJSON(http.StatusOK, model), request.Params.IfNoneMatch), nil
 		}
 		var source map[string]json.RawMessage
 		if err := json.Unmarshal(model["SOURCE"], &source); err != nil || source == nil {
@@ -191,7 +201,7 @@ func (p productServer) GetFloorplanArtifact(
 			productPrefix + "/floorplans/" + url.PathEscape(request.Id) + "/artifacts/source",
 		)
 		model["SOURCE"], _ = json.Marshal(source)
-		return productJSON(http.StatusOK, model), nil
+		return revalidated(productJSON(http.StatusOK, model), request.Params.IfNoneMatch), nil
 	}
 	return productAsset(asset, request.Artifact == transport.Original), nil
 }

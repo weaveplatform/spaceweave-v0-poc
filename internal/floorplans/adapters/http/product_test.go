@@ -2,9 +2,11 @@ package server
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -628,4 +630,110 @@ func TestUnitProductRateLimitRunsFirst(t *testing.T) {
 	if w.Code != http.StatusTooManyRequests {
 		t.Fatalf("got %d", w.Code)
 	}
+}
+
+func artifactGet(f *fixture, id, kind string, header map[string]string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(http.MethodGet, "/api/v1/floorplans/"+id+"/artifacts/"+kind, nil)
+	for k, v := range header {
+		r.Header.Set(k, v)
+	}
+	return f.do(r)
+}
+
+func writePlanFiles(t *testing.T, f *fixture, id, model string) {
+	t.Helper()
+	dir := f.store.PlanDir(id)
+	if err := os.WriteFile(filepath.Join(dir, "plan.json"), []byte(model), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "report.json"), []byte(`{"layers":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUnitProductJSONIsCompressedOnRequest(t *testing.T) {
+	f := productFixture(t)
+	entry := productUpload(t, f, "office.png", 1)
+	writePlanFiles(t, f, entry.ID, `{"SOURCE":{"url":"x"},"WALLS":[1,2,3,4,5,6,7,8,9]}`)
+	plain := artifactGet(f, entry.ID, "model", nil)
+	if plain.Code != http.StatusOK || plain.Header().Get("Content-Encoding") != "" {
+		t.Fatalf("plain: %d %q", plain.Code, plain.Header().Get("Content-Encoding"))
+	}
+	packed := artifactGet(f, entry.ID, "model", map[string]string{"Accept-Encoding": "gzip"})
+	if packed.Header().Get("Content-Encoding") != "gzip" ||
+		!strings.Contains(packed.Header().Get("Vary"), "Accept-Encoding") {
+		t.Fatalf("compressed headers: %v", packed.Header())
+	}
+	zr, err := gzip.NewReader(packed.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, plain.Body.Bytes()) {
+		t.Fatalf("decompressed body differs:\n%s\n%s", got, plain.Body.Bytes())
+	}
+	source := artifactGet(f, entry.ID, "source", map[string]string{"Accept-Encoding": "gzip"})
+	if source.Code != http.StatusOK || source.Header().Get("Content-Encoding") != "" {
+		t.Fatalf("source: %d %q", source.Code, source.Header().Get("Content-Encoding"))
+	}
+}
+
+func TestUnitProductModelArtifactRevalidates(t *testing.T) {
+	f := productFixture(t)
+	entry := productUpload(t, f, "office.png", 1)
+	writePlanFiles(t, f, entry.ID, `{"SOURCE":{"url":"x"},"WIDTH":10}`)
+	first := artifactGet(f, entry.ID, "model", nil)
+	tag := first.Header().Get("ETag")
+
+	t.Run("tagged", func(t *testing.T) {
+		for _, kind := range []string{"model", "report"} {
+			w := artifactGet(f, entry.ID, kind, nil)
+			if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("ETag"), `W/"`) ||
+				w.Header().Get("Cache-Control") != "private, no-cache" {
+				t.Fatalf("%s: %d %v", kind, w.Code, w.Header())
+			}
+		}
+	})
+
+	t.Run("not_modified", func(t *testing.T) {
+		for _, match := range []string{tag, `"other", ` + tag, "*"} {
+			for _, encoding := range []string{"", "gzip"} {
+				w := artifactGet(f, entry.ID, "model", map[string]string{
+					"If-None-Match": match, "Accept-Encoding": encoding,
+				})
+				if w.Code != http.StatusNotModified || w.Body.Len() != 0 ||
+					w.Header().Get("ETag") != tag ||
+					w.Header().Get("Cache-Control") != "private, no-cache" ||
+					w.Header().Get("Content-Type") != "" ||
+					w.Header().Get("Content-Encoding") != "" {
+					t.Fatalf("%q/%q: %d %v %q", match, encoding, w.Code, w.Header(), w.Body.String())
+				}
+			}
+		}
+		w := artifactGet(f, entry.ID, "model", map[string]string{"If-None-Match": `"other", ,`})
+		if w.Code != http.StatusOK {
+			t.Fatalf("unrelated tag: %d", w.Code)
+		}
+	})
+
+	t.Run("changed", func(t *testing.T) {
+		writePlanFiles(t, f, entry.ID, `{"SOURCE":{"url":"x"},"WIDTH":11}`)
+		w := artifactGet(f, entry.ID, "model", map[string]string{"If-None-Match": tag})
+		if w.Code != http.StatusOK || w.Header().Get("ETag") == tag ||
+			!strings.Contains(w.Body.String(), `"WIDTH":11`) {
+			t.Fatalf("changed: %d %v %s", w.Code, w.Header(), w.Body.String())
+		}
+	})
+
+	t.Run("streamed_untagged", func(t *testing.T) {
+		for _, kind := range []string{"source", "original"} {
+			w := artifactGet(f, entry.ID, kind, map[string]string{"If-None-Match": "*"})
+			if w.Code != http.StatusOK || w.Header().Get("ETag") != "" {
+				t.Fatalf("%s: %d %v", kind, w.Code, w.Header())
+			}
+		}
+	})
 }
