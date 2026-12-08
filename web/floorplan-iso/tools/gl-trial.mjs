@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Checks, in a real Chrome, what only a graphics card can show of the WebGL
 // renderer: that the canvas is the stage's size, that the picture answers to
-// the page's state, that it survives a lost context, and that the outlines
-// keep their width and show over their own faces. Which calls a
-// change costs is proven without a browser, in test/gl-renderer.test.js;
+// the page's state, that it survives a lost context, that the outlines keep
+// their width and show over their own faces, that every skin's colours reach
+// the pixels, and that glazing is drawn and can be switched off. Which calls
+// a change costs is proven without a browser, in test/gl-renderer.test.js;
 // frame rates are the interaction trial's job.
 //
 // Attach to an isolated Chrome debugging port; open and close only our own tab.
@@ -32,6 +33,64 @@ const BASE = {
 const OUTLINE_SKIN = 'neon';
 const OUTLINE_VIEW = { theta: 0, phi: 90 };
 const OUTLINE_WALLS = 5;
+
+// The colour checks read single pixels at a scale where a wall's top is
+// over a hundred pixels across, so the pixel read is far from any outline.
+const SKINS = ['model', 'clay', 'blueprint', 'sketch', 'neon', 'pastel'];
+const COLOUR_ZOOM = 32;
+const COLOUR_SAMPLES = 5;
+// A shaded colour is rounded to a byte once by the page and once by the
+// graphics card, which can differ by a step; three allows for that and no more.
+const COLOUR_TOLERANCE = 3;
+
+// Page-side helpers of the colour checks, as source for evaluate.
+//
+// plain(kinds, least) is the walls of those kinds without a thickness of
+// their own, each with the middle of its longest stretch that no opening
+// overlaps, longest stretch first, stretches under `least` metres left out.
+// A solid wall is asked for a metre, so the point is well clear of any
+// opening and of either end; the large floor's glazed screens are panels
+// of 0.6 m, so glazing is asked for whatever it has. A wall's midpoint
+// will not do: every outer bay of the large floor has a window there and,
+// from above, the pane is the top-most thing on the wall's centre line.
+//
+// pixelAt(x, y, z) puts that plan point at the canvas's centre and reads the
+// pixel there.
+const SAMPLING = `
+  const debug = floorplan.scene.debug;
+  const box = document.querySelector('canvas.stage-gl').getBoundingClientRect();
+  const centre = [Math.floor(box.width / 2), Math.floor(box.height / 2)];
+  const plain = (kinds, least) => floorplan.plan.walls
+    .filter((wall) => kinds.includes(wall.kind) && wall.thickness === undefined)
+    .map((wall) => {
+      const length = Math.hypot(wall.to[0] - wall.from[0], wall.to[1] - wall.from[1]);
+      const along = [(wall.to[0] - wall.from[0]) / length, (wall.to[1] - wall.from[1]) / length];
+      // An opening's ends are absolute coordinates on the axis the wall
+      // mostly runs along, as the wall builder reads them; this is their
+      // distance from the wall's start.
+      const offset = (at) => (Math.abs(along[0]) > Math.abs(along[1]) ? (at - wall.from[0]) / along[0] : (at - wall.from[1]) / along[1]);
+      const openings = (wall.openings ?? []).map((o) => [offset(o.a), offset(o.b)].sort((p, q) => p - q)).sort((p, q) => p[0] - q[0]);
+      let best = [0, 0];
+      let from = 0;
+      for (const [start, end] of [...openings, [length, length]]) {
+        if (start - from > best[1] - best[0]) best = [from, start];
+        from = Math.max(from, end);
+      }
+      const t = (best[0] + best[1]) / 2 / length;
+      return {
+        free: best[1] - best[0],
+        point: [wall.from[0] + (wall.to[0] - wall.from[0]) * t, wall.from[1] + (wall.to[1] - wall.from[1]) * t],
+      };
+    })
+    .filter((wall) => wall.free >= least)
+    .sort((a, b) => b.free - a.free);
+  const pixelAt = (x, y, z) => {
+    debug.setZoom({ k: ${COLOUR_ZOOM}, x: 0, y: 0 });
+    const at = debug.clientPoint(x, y, z);
+    debug.setZoom({ k: ${COLOUR_ZOOM}, x: centre[0] - (at[0] - box.left), y: centre[1] - (at[1] - box.top) });
+    return debug.pixel(box.left + centre[0] + 0.5, box.top + centre[1] + 0.5);
+  };
+`;
 
 // Runs of consecutive values above half the largest, as their lengths.
 function runsOf(alphas) {
@@ -281,6 +340,72 @@ try {
       } finally { await refit(); }
       notes['outline-depth'] = read;
       return read.filter(({ line, face, faceAlpha }) => faceAlpha === 255 && line < face).length >= OUTLINE_WALLS - 1;
+    }],
+    // On every skin a wall's top is the skin's wall cap colour and a room's
+    // floor is the colour the skin gives that room. The expected colours are
+    // worked out in the page from the stylesheet and the palette the picture
+    // was drawn with, by the functions the SVG renderer uses.
+    ['skin-colours', async () => {
+      const read = [];
+      let complete = true;
+      for (const skin of SKINS) {
+        await open(1, skin);
+        await set({ ...BASE, ...OUTLINE_VIEW, furniture: false, labels: false, glass: true });
+        try {
+          const got = await evaluate(`(async () => {
+            ${SAMPLING}
+            const { spaceFill, isZone } = await import(new URL('js/spaces.js', location.href));
+            const { centroid } = await import(new URL('js/geometry.js', location.href));
+            const bytes = (css) => { const { r, g, b } = d3.color(css).rgb(); return [Math.round(r), Math.round(g), Math.round(b), 255]; };
+            const cap = bytes(getComputedStyle(document.querySelector('.stage-wrap')).getPropertyValue('--wall-cap').trim());
+            const walls = plain(['exterior', 'interior'], 1).slice(0, ${COLOUR_SAMPLES})
+              .map((wall) => ({ got: pixelAt(...wall.point, floorplan.state.wallHeight), want: cap }));
+            const rooms = floorplan.plan.rooms.filter((room) => !isZone(room) && room.floor !== 'tile').slice(0, ${COLOUR_SAMPLES})
+              .map((room) => ({
+                got: pixelAt(...(room.label ?? centroid(room.polygon)), 0),
+                want: bytes(spaceFill(room, debug.palette, (a, b, t) => d3.interpolateRgb(a, b)(t))),
+              }));
+            return { ratio: devicePixelRatio, skin: document.querySelector('.stage-wrap').dataset.skin, walls, rooms };
+          })()`);
+          if (got.ratio !== 1) throw new Error(`the device pixel ratio is ${got.ratio}, not 1`);
+          if (got.skin !== skin) throw new Error(`the page shows the ${got.skin} skin, not ${skin}`);
+          const off = (samples) => samples.map(({ got: pixel, want }) => Math.max(...want.map((channel, i) => Math.abs(channel - pixel[i]))));
+          const walls = off(got.walls);
+          const rooms = off(got.rooms);
+          complete &&= walls.length === COLOUR_SAMPLES && rooms.length === COLOUR_SAMPLES;
+          read.push({ skin, wallCap: got.walls[0].want, walls, rooms, distinctRooms: new Set(got.rooms.map(({ want }) => want.join())).size });
+        } finally { await refit(); }
+      }
+      notes['skin-colours'] = read;
+      return complete && read.length === SKINS.length
+        && read.every(({ walls, rooms }) => [...walls, ...rooms].every((worst) => worst <= COLOUR_TOLERANCE));
+    }],
+    // The glazing toggle changes the pixel over a glass wall and leaves the
+    // pixel over a solid wall as it was.
+    ['glazing', async () => {
+      await open(1);
+      const view = { ...BASE, ...OUTLINE_VIEW, furniture: false, labels: false };
+      const read = (glass) => set({ ...view, glass }).then(() => evaluate(`(() => {
+        ${SAMPLING}
+        const z = floorplan.state.wallHeight;
+        const panes = plain(['glass'], 0);
+        return {
+          ratio: devicePixelRatio, glassWalls: floorplan.plan.walls.filter((wall) => wall.kind === 'glass').length,
+          glass: pixelAt(...panes[0].point, z), solid: pixelAt(...plain(['exterior', 'interior'], 1)[0].point, z),
+        };
+      })()`));
+      let on, off;
+      try {
+        on = await read(true);
+        off = await read(false);
+      } finally {
+        await set({ ...view, glass: true });
+        await refit();
+      }
+      if (on.ratio !== 1) throw new Error(`the device pixel ratio is ${on.ratio}, not 1`);
+      const same = (a, b) => a.every((channel, i) => channel === b[i]);
+      notes.glazing = { glassWalls: on.glassWalls, glassOn: on.glass, glassOff: off.glass, solidOn: on.solid, solidOff: off.solid };
+      return on.glassWalls >= 20 && !same(on.glass, off.glass) && same(on.solid, off.solid) && on.solid[3] === 255;
     }],
   ];
 

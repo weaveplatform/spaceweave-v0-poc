@@ -22,10 +22,14 @@ export const PLAN = {
     { id: 'mid', kind: 'interior', from: [6, 0], to: [6, 4], openings: [{ a: 1, b: 2, kind: 'door', swing: 'E', hinge: 'a' }] },
     { id: 'screen', kind: 'glass', from: [6, 4], to: [9, 4] },
   ],
+  // A room of each floor finish and a zone, so the ground has every kind of
+  // floor: mixed, tiled with its grid, and tinted with a dashed outline.
   rooms: [
-    { id: 'office', name: 'Office', polygon: [[0, 0], [6, 0], [6, 8], [0, 8]] },
-    { id: 'hall', name: 'Hall', polygon: [[6, 0], [12, 0], [12, 8], [6, 8]] },
+    { id: 'office', name: 'Office', zone: 'work', floor: 'wood', polygon: [[0, 0], [6, 0], [6, 8], [0, 8]] },
+    { id: 'hall', name: 'Hall', zone: 'service', floor: 'tile', polygon: [[6, 0], [12, 0], [12, 4], [6, 4]] },
+    { id: 'commons', name: 'Commons', kind: 'zone', zone: 'social', floor: 'wood', polygon: [[6, 4], [12, 4], [12, 8], [6, 8]] },
   ],
+  floorPatches: [{ id: 'mat', floor: 'tile', polygon: [[5, 7], [7, 7], [7, 8], [5, 8]] }],
   furniture: [
     { id: 'f-1', type: 'desk', x: 2, y: 2, w: 1.6, d: 0.8 },
     { id: 'f-2', type: 'desk', x: 2, y: 5, w: 1.6, d: 0.8, rot: 90 },
@@ -58,8 +62,22 @@ export const STATE = {
   activeRoom: null, furniture: true, doors: true, glass: true, build: 1, moving: false,
 };
 
-// The part of a skin the renderer reads, with the default skin's outline.
-export const PALETTE = { edge: '#1d2329', edgeWidth: 0.6, edgeOpacity: 0.28 };
+// A whole skin as the scene reads it, in the notation the stand-in parser
+// below takes. No two materials share a colour, so a test can tell from a
+// colour which material was looked up.
+export const PALETTE = {
+  shadeMin: 0.1, shadeMax: 0.65, hatch: false, shape: { corner: 0, facets: 1 },
+  wall: '#e9edf0', wallCap: '#2e3338', glass: '#8fc6e8', door: '#b98a5e',
+  wood: '#c99b6d', metal: '#8a949e', fabric: '#3d6f8f', fabricB: '#b5564e',
+  cabinet: '#d8dde2', counter: '#bfc6cc', steel: '#a9b3bb', appliance: '#f4f6f8',
+  board: '#fafbfc', ceramic: '#ffffff', pot: '#7a5a45', plant: '#3f8f5a', plantLight: '#69b381',
+  plinth: '#dfe4e8',
+  edge: '#1d2329', edgeWidth: 0.6, edgeOpacity: 0.28,
+  floorEdge: '#2a3138', tileLine: '#50606e47',
+  glassOpacity: 0.38, shadowOpacity: 0, zoneTint: 0.65,
+  zone: { meet: '#cfe3f1', work: '#e3ecd9', social: '#f6e3c8', service: '#e6e1ee' },
+  floor: { wood: '#e8d3b4', tile: '#eef1f3' },
+};
 
 // Stands in for the page's colour parser, which Node does not have: reads
 // #rrggbb and #rrggbbaa and answers as that parser does, with an object
@@ -70,6 +88,14 @@ export function parseColour(css) {
   const channel = (i) => parseInt(hex[1].slice(i, i + 2), 16);
   const colour = { r: channel(0), g: channel(2), b: channel(4), opacity: hex[2] ? parseInt(hex[2], 16) / 255 : 1 };
   return { rgb: () => colour };
+}
+
+// Stands in for the page's blend of two colours: straight in red, green and
+// blue, written back in the notation parseColour reads.
+export function mixColour(a, b, t) {
+  const [from, to] = [a, b].map((css) => parseColour(css).rgb());
+  const channel = (name) => Math.round(from[name] + (to[name] - from[name]) * t).toString(16).padStart(2, '0');
+  return `#${channel('r')}${channel('g')}${channel('b')}`;
 }
 
 // One frame as the scene builds it, from blocks that stay the same arrays

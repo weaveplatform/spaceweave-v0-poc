@@ -3,6 +3,7 @@
 // the first picture.
 
 import { ENDS, KIND } from './buffers.js';
+import { COLOUR_ROW } from './colours.js';
 
 // The state texture holds one byte per reference number, this many to a row.
 // A row per thousand references keeps it within every card's texture width.
@@ -63,42 +64,92 @@ bool blockSpan(vec2 span, float delay, uint kind, uint ref, out vec2 drawn) {
 // the vertices of a block share its heights, so a face goes whole or not at
 // all. The side test is projectPrism's, so the sides that show are the ones
 // the SVG renderer shows.
+//
+// The colour is looked up and shaded here, once a vertex, and handed on
+// flat: every vertex of a face has the face's colour and normal, so nothing
+// about it varies across the face. The shading is shadeFactor in colours.js,
+// with uTurn (the cosine and sine of the view angle) turning the plan normal
+// to the screen and uShade the skin's range.
+//
+// The ground's vertices take their heights as written. uScreenOffset moves
+// the whole draw across the screen, in screen metres, which is how the
+// shadow's copies are spread; uMetre is one screen metre in clip space.
 export const FACE_VERTEX = `#version 300 es
 ${declarations(FACE_ATTRIBUTES)}
 uniform mat4 uMatrix;
 uniform vec2 uToViewer;
-flat out vec2 vNormal;
+uniform vec2 uMetre;
+uniform vec2 uScreenOffset;
+uniform vec2 uTurn;
+uniform vec2 uShade;
+uniform highp sampler2D uColours;
+flat out vec4 vColour;
+flat out vec2 vOrigin;
+flat out float vTile;
+out vec2 vPlan;
 ${SPAN_GLSL}
 void main() {
   vec2 drawn;
-  bool visible = blockSpan(aSpan, aDelay, aKind, aRef, drawn);
+  bool visible;
+  bool tile = (aKind & ${KIND.TILE}u) != 0u;
+  if ((aKind & ${KIND.GROUND}u) != 0u) {
+    drawn = tile ? vec2(0.0) : aSpan;
+    visible = true;
+  } else {
+    visible = blockSpan(aSpan, aDelay, aKind, aRef, drawn);
+  }
   bool side = aNormal != vec2(0.0);
   if (side && dot(aNormal, uToViewer) <= 1e-6) visible = false;
-  vNormal = aNormal;
+  vec4 tint = texelFetch(uColours, ivec2(int(aColour % ${COLOUR_ROW}u), int(aColour / ${COLOUR_ROW}u)), 0);
+  if (side) {
+    float nx = aNormal.x * uTurn.x - aNormal.y * uTurn.y;
+    float k = floor((uShade.x + (uShade.y - uShade.x) * (1.0 - (nx + 1.0) / 2.0)) * 50.0 + 0.5) / 50.0;
+    tint.rgb *= pow(0.7, k);
+  }
+  vColour = tint;
+  vOrigin = aSpan;
+  vTile = tile ? 1.0 : 0.0;
+  vPlan = aPos;
   if (!visible) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
   gl_Position = uMatrix * vec4(aPos, aTop == 1u ? drawn.y : drawn.x, 1.0);
+  gl_Position.xy += uScreenOffset * uMetre;
 }
 `;
 
-// Neutral greys until the skins' colours arrive: tops one grey, sides lit
-// from the viewer's right as the SVG renderer lights them. uTurn is the
-// cosine and sine of the view angle, which turn the plan normal to the
-// screen. The colour is premultiplied, as the canvas is composited.
+// The tile grid is worked out per pixel instead of drawn as lines: a tiled
+// fragment is tinted with uTileLine where its plan position is within half
+// a line's width of a multiple of 0.3 m from the floor's grid origin. The
+// distance is turned to device pixels with the position's screen
+// derivatives, so the line is uTileWidth device pixels wide at every zoom
+// and angle. Its strength at a pixel is how much of that pixel the line
+// covers, which is what the SVG's thin stroke comes out as. The colour goes
+// out premultiplied, as the canvas is composited.
 export const FACE_FRAGMENT = `#version 300 es
-precision mediump float;
-uniform vec2 uTurn;
-flat in vec2 vNormal;
+// Not mediump: the plan position is metres with millimetres that matter.
+precision highp float;
+uniform vec4 uTileLine;
+uniform float uTileWidth;
+flat in vec4 vColour;
+flat in vec2 vOrigin;
+flat in float vTile;
+in vec2 vPlan;
 out vec4 colour;
 void main() {
-  float grey = 0.82;
-  if (vNormal != vec2(0.0)) {
-    float nx = vNormal.x * uTurn.x - vNormal.y * uTurn.y;
-    grey = 0.55 + 0.3 * (0.5 + 0.5 * nx);
+  vec4 tint = vColour;
+  if (vTile > 0.5) {
+    vec2 tiles = (vPlan - vOrigin) / 0.3;
+    // The length of each coordinate's screen gradient, not fwidth: that sum
+    // is up to 1.4 times too long on a slanted line and would fatten it.
+    vec2 across = dFdx(tiles);
+    vec2 down = dFdy(tiles);
+    vec2 away = abs(fract(tiles + 0.5) - 0.5) / max(sqrt(across * across + down * down), 1e-6);
+    float cover = clamp(uTileWidth / 2.0 + 0.5 - min(away.x, away.y), 0.0, min(uTileWidth, 1.0));
+    tint.rgb = mix(tint.rgb, uTileLine.rgb, uTileLine.a * cover);
   }
-  colour = vec4(vec3(grey), 1.0);
+  colour = vec4(tint.rgb * tint.a, tint.a);
 }
 `;
 
@@ -133,23 +184,40 @@ export const EDGE_ATTRIBUTES = Object.freeze([
 // fragment shader has room to fade the line out. There is no depth bias
 // here: the faces are pushed back instead, and two biases would disagree at
 // steep angles.
+//
+// The ground's records take their heights as written, and uScreenOffset and
+// uMetre are the face shader's. vDash is how far along the edge a fragment
+// is, in CSS pixels from end A, for the dashed outline: CSS pixels, so the
+// dashes are as long on a dense display as the SVG's.
 export const EDGE_VERTEX = `#version 300 es
 ${declarations(EDGE_ATTRIBUTES)}
 uniform mat4 uMatrix;
 uniform vec2 uToViewer;
+uniform vec2 uMetre;
+uniform vec2 uScreenOffset;
 uniform vec2 uViewport;
 uniform float uEdgeWidth;
+uniform float uPixelRatio;
 out vec2 vAt;
+out float vDash;
 flat out float vLength;
 ${SPAN_GLSL}
 void main() {
   vec2 drawn;
-  bool visible = blockSpan(aSpan, aDelay, aKind, aRef, drawn);
+  bool visible;
+  if ((aKind & ${KIND.GROUND}u) != 0u) {
+    drawn = aSpan;
+    visible = true;
+  } else {
+    visible = blockSpan(aSpan, aDelay, aKind, aRef, drawn);
+  }
   if ((aEnds & ${ENDS.ALWAYS}u) == 0u && dot(aNormalA, uToViewer) <= 1e-6 && dot(aNormalB, uToViewer) <= 1e-6) {
     visible = false;
   }
   vec4 a = uMatrix * vec4(aA, (aEnds & ${ENDS.A_TOP}u) != 0u ? drawn.y : drawn.x, 1.0);
   vec4 b = uMatrix * vec4(aB, (aEnds & ${ENDS.B_TOP}u) != 0u ? drawn.y : drawn.x, 1.0);
+  a.xy += uScreenOffset * uMetre;
+  b.xy += uScreenOffset * uMetre;
   // The projection has no perspective, so clip space is the screen already.
   vec2 pa = a.xy * 0.5 * uViewport;
   vec2 pb = b.xy * 0.5 * uViewport;
@@ -158,6 +226,7 @@ void main() {
   // no direction to build along.
   if (len < 1e-3) visible = false;
   vAt = vec2(0.0);
+  vDash = 0.0;
   vLength = 0.0;
   if (!visible) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -171,6 +240,7 @@ void main() {
   float past = atB ? reach : -reach;
   vec2 p = (atB ? pb : pa) + along * past + across * side;
   vAt = vec2((atB ? len : 0.0) + past, side);
+  vDash = vAt.x / uPixelRatio;
   vLength = len;
   gl_Position = vec4(p / (0.5 * uViewport), atB ? b.z : a.z, 1.0);
 }
@@ -182,6 +252,10 @@ void main() {
 // is to the edge's segment, not to its endless line, so the pixel the quad
 // runs past each end fades as the sides do instead of sticking out of a
 // corner. The colour is premultiplied, as the canvas is composited.
+//
+// With uDash set the line is five CSS pixels on and four off, counted from
+// end A: the zones' 5 4 dash. The pixel the quad runs before end A counts as
+// off, so a dashed edge starts square, as a stroke's dash does.
 export const EDGE_FRAGMENT = `#version 300 es
 // Not mediump: vAt.x runs the edge's whole length in pixels, and where
 // mediump is 16 bits a long wall's far end would lose the fractions the
@@ -189,7 +263,9 @@ export const EDGE_FRAGMENT = `#version 300 es
 precision highp float;
 uniform vec4 uEdgeColour;
 uniform float uEdgeWidth;
+uniform float uDash;
 in vec2 vAt;
+in float vDash;
 flat in float vLength;
 out vec4 colour;
 void main() {
@@ -197,6 +273,7 @@ void main() {
   float distanceFromCentreLine = length(vec2(beyond, vAt.y));
   float alpha = uEdgeColour.a * min(uEdgeWidth, 1.0)
     * clamp(max(uEdgeWidth, 1.0) / 2.0 + 0.5 - distanceFromCentreLine, 0.0, 1.0);
+  if (uDash > 0.5 && mod(vDash, 9.0) >= 5.0) alpha = 0.0;
   colour = vec4(uEdgeColour.rgb * alpha, alpha);
 }
 `;

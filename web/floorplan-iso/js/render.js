@@ -95,6 +95,8 @@ function readPalette(el) {
     board: v('board'), ceramic: v('ceramic'), pot: v('pot'), plant: v('plant'), plantLight: v('plant-light'),
     plinth: v('plinth'),
     edge: v('edge'), edgeWidth: num('edge-width', 0.6), edgeOpacity: num('edge-opacity', 0.28),
+    floorEdge: v('floor-edge'), tileLine: v('tile-line'),
+    glassOpacity: num('glass-opacity', 0.38), shadowOpacity: num('shadow-opacity', 0), zoneTint: num('zone-tint', 0.65),
     zone: { meet: v('zone-meet'), work: v('zone-work'), social: v('zone-social'), service: v('zone-service') },
     floor: { wood: v('floor-wood'), tile: v('floor-tile') },
   };

@@ -10,11 +10,14 @@ import { HATCHED } from '../frame.js';
 export const COLOURS = Object.freeze([
   'wall', 'wallCap', 'glass', 'door', 'wood', 'metal', 'fabric', 'fabricB', 'cabinet', 'counter',
   'steel', 'appliance', 'board', 'ceramic', 'pot', 'plant', 'plantLight', 'plinth', 'plinthVoid', 'floorTile',
+  'shadow',
 ]);
 const COLOUR_INDEX = new Map(COLOURS.map((name, i) => [name, i]));
 
-// Bit flags. Bits 8 and above are reserved for the ground mesh.
-export const KIND = Object.freeze({ WALL: 1, LEAF: 2, HATCH: 4 });
+// Bit flags. GROUND marks the slab, floors and shadow, whose heights are
+// taken as written (no wall height, cut or growth); TILE a floor that carries
+// the tile grid, and whose aSpan holds the grid's origin instead of heights.
+export const KIND = Object.freeze({ WALL: 1, LEAF: 2, HATCH: 4, GROUND: 8, TILE: 16 });
 
 export const VERTEX_BYTES = 32;
 export const EDGE_BYTES = 44;
@@ -35,11 +38,11 @@ const colourOf = (mat) => {
   return i;
 };
 
-const int16 = (v) => Math.round(v * 32767);
+export const int16 = (v) => Math.round(v * 32767);
 
 // Outward plan normal of side i, exactly as projectPrism computes it, so the
 // shader's visibility test agrees with the SVG renderer's.
-function sideNormal(poly, i) {
+export function sideNormal(poly, i) {
   const [x0, y0] = poly[i];
   const [x1, y1] = poly[(i + 1) % poly.length];
   const len = Math.hypot(x1 - x0, y1 - y0) || 1;

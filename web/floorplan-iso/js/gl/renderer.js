@@ -4,13 +4,23 @@
 // a small texture; the doors and furniture toggles choose which ranges are
 // drawn. Depth comes from the depth buffer, so nothing is sorted. Outlines
 // are a second program over one record per edge, drawn after the faces.
+// Colours are a small texture a vertex looks its own up in, so a skin or a
+// theme change rewrites that texture and no geometry.
+//
+// A frame is painted in this order: the ground (shadow, slab, floors), which
+// lies under every block and so needs no depth test; the opaque blocks; their
+// outlines; and last the glazing, blended over all of it without writing
+// depth.
 //
 // createGlRenderer needs a WebGL2 context and no DOM, so Node tests drive it
 // with a recording stand-in. mountGlRenderer is the part that touches the
 // page.
 
+import { PX_PER_M } from '../frame.js';
+import { floorFootprint } from '../geometry.js';
 import { EDGE_BYTES, EDGE_LAYOUT, VERTEX_BYTES, VERTEX_LAYOUT, blockMesh, createRefs, edgeRecords } from './buffers.js';
-import { toRgba } from './colours.js';
+import { COLOUR_ROW, colourTable, toRgba } from './colours.js';
+import { SHADOW_OFFSETS, groundMesh } from './ground.js';
 import { canvasSize, clipMatrix, depthRangeOf } from './matrix.js';
 import {
   EDGE_ATTRIBUTES, EDGE_FRAGMENT, EDGE_VERTEX, FACE_ATTRIBUTES, FACE_FRAGMENT, FACE_VERTEX, STATE, STATE_WIDTH,
@@ -25,9 +35,19 @@ const BLOCK_PASSES = ['walls', 'leaves', 'furniture'];
 const EDGE_PASSES = [['wall-edges', 'walls'], ['leaf-edges', 'leaves'], ['furniture-edges', 'furniture']];
 
 // What every program that places blocks is given each frame.
-const PLACING = ['uMatrix', 'uToViewer', 'uWallHeight', 'uCutHeight', 'uBuild', 'uState'];
-const FACE_UNIFORMS = [...PLACING, 'uTurn'];
-const EDGE_UNIFORMS = [...PLACING, 'uViewport', 'uEdgeWidth', 'uEdgeColour'];
+const PLACING = ['uMatrix', 'uToViewer', 'uMetre', 'uScreenOffset', 'uWallHeight', 'uCutHeight', 'uBuild', 'uState'];
+const FACE_UNIFORMS = [...PLACING, 'uTurn', 'uShade', 'uColours', 'uTileLine', 'uTileWidth'];
+const EDGE_UNIFORMS = [...PLACING, 'uViewport', 'uPixelRatio', 'uEdgeWidth', 'uEdgeColour', 'uDash'];
+
+// The outlines whose strength and width are the same on every skin. The
+// numbers are the stylesheet's, for .base path, .floors path, .floors
+// path.zone, .solids path.glass and .tiles .grid, and must be changed with
+// them; widths are CSS pixels.
+const SLAB_EDGE = { opacity: 0.2, width: 0.6 };
+const ROOM_EDGE = { opacity: 0.18, width: 0.6 };
+const ZONE_EDGE = { opacity: 0.55, width: 1.2, dash: true };
+const GLASS_EDGE_OPACITY = 0.9;
+const TILE_LINE_WIDTH = 0.6;
 
 const isOpaque = (block) => block.mat !== 'glass';
 
@@ -47,9 +67,13 @@ function itemGroups(blocks) {
 }
 
 // hooks is how picking will report to the scene; nothing is picked yet, so
-// it is accepted and not used. parseColour reads a skin's CSS colour; left
-// out, it is the page's own parser, which Node does not have.
-export function createGlRenderer({ gl, plan, refs, hooks, requestFrame, parseColour }) {
+// it is accepted and not used. parseColour reads a skin's CSS colour and
+// mixColour blends two; left out, they are the page's own, which Node does
+// not have. footprint and rooms are the scene's; left out, they are worked
+// out from the plan as the scene does.
+export function createGlRenderer({
+  gl, plan, refs, hooks, requestFrame, parseColour, mixColour, footprint = floorFootprint(plan), rooms = plan.rooms,
+}) {
   const depthRange = depthRangeOf(plan);
   // Kept from before any loss: a lost context gives out no extensions, and
   // this one is how a test restores it.
@@ -61,7 +85,16 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame, parseCol
   // ---- what the renderer keeps
   // Everything on the graphics card can vanish with the context, so each
   // upload comes from an array held here and nothing is ever read back.
-  const meshes = Object.fromEntries(BLOCK_PASSES.map((name) => [name, { mesh: null, blocks: 0, stale: true }]));
+  const meshes = Object.fromEntries(BLOCK_PASSES.map((name) => [name, { mesh: null, blocks: 0, glassBlocks: 0, stale: true }]));
+  // The ground never changes while the floor is the same, so it is built
+  // here and sent with the first frame.
+  const groundBytes = groundMesh({ footprint, rooms, patches: plan.floorPatches ?? [] }, refs);
+  const ground = { mesh: groundBytes, edges: groundBytes.edges, stale: true };
+  const slots = [ground, ...Object.values(meshes)];
+  // The colour table as bytes, and the skin's other numbers, kept because a
+  // restored context has forgotten its textures and uniforms.
+  let colours = null;
+  let skin = null;
   let stateBytes = new Uint8Array(STATE_WIDTH);
   // 'all' sends the whole texture again (new, grown or restored); a number is
   // how many rows from the top hold a changed byte; null is up to date.
@@ -83,8 +116,6 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame, parseCol
   // selections and the hover tint are drawn by later passes, and holding
   // them now means the renderer already answers to the whole interface.
   const held = { palette: null, editSelection: null, deskSelection: null, roomSelection: null, hoverRoom: null };
-  // Kept as numbers because a restored context has forgotten its uniforms.
-  let edgeColour = [0, 0, 0, 0];
 
   const debug = {
     counters: { draws: 0, geometryUploads: 0, geometryBytes: 0, stateUploads: 0, edges: 0 },
@@ -93,6 +124,9 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame, parseCol
     // trial reads the lines alone, with none hidden behind a face that is
     // not drawn.
     only: null,
+    // The palette last given, so a trial works out the colour a pixel should
+    // have from the very numbers the picture was drawn with.
+    palette: null,
     coverage,
     pixel,
     clientPoint,
@@ -107,6 +141,7 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame, parseCol
   let faces = null;
   let edges = null;
   let stateTexture = null;
+  let coloursTexture = null;
 
   function compile(type, source) {
     const shader = gl.createShader(type);
@@ -134,24 +169,69 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame, parseCol
     return { program, uniforms: Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(program, name)])) };
   }
 
-  function sendEdgeColour() {
-    gl.useProgram(edges.program);
-    gl.uniform4f(edges.uniforms.uEdgeColour, ...edgeColour);
+  // The skin's numbers that hold for every pass of the block program. The
+  // outline program's colour and width differ from pass to pass and are sent
+  // as each is drawn.
+  function sendSkin() {
+    gl.useProgram(faces.program);
+    gl.uniform2f(faces.uniforms.uShade, ...skin.shade);
+    gl.uniform4f(faces.uniforms.uTileLine, ...skin.tileLine);
   }
 
   function createPrograms() {
     faces = createProgram('block', FACE_VERTEX, FACE_FRAGMENT, FACE_UNIFORMS);
     edges = createProgram('outline', EDGE_VERTEX, EDGE_FRAGMENT, EDGE_UNIFORMS);
-    sendEdgeColour();
+    if (skin) sendSkin();
   }
 
-  // Points the bound vertex array's attributes into the bound buffer.
-  function point(attributes, stride, layout) {
+  // The first table makes the texture; a later one is the same size (the
+  // rooms do not change under a renderer) and is written over it.
+  function uploadColours() {
+    const first = !coloursTexture;
+    // Unit 1 is the colours' own; unit 0 is left to the state texture.
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, coloursTexture ??= gl.createTexture());
+    const rows = colours.length / (COLOUR_ROW * 4);
+    if (first) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, COLOUR_ROW, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, colours);
+      // Without these the texture asks for mipmaps it has not got and reads
+      // as black.
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    } else {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, COLOUR_ROW, rows, gl.RGBA, gl.UNSIGNED_BYTE, colours);
+    }
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  // Points the bound vertex array's attributes into the bound buffer, from
+  // record `first` on.
+  function point(attributes, stride, layout, first = 0) {
     attributes.forEach(([name, , count, type, reading], location) => {
+      const offset = first * stride + layout[name];
       gl.enableVertexAttribArray(location);
-      if (reading === 'integer') gl.vertexAttribIPointer(location, count, gl[type], stride, layout[name]);
-      else gl.vertexAttribPointer(location, count, gl[type], reading === 'normalised', stride, layout[name]);
+      if (reading === 'integer') gl.vertexAttribIPointer(location, count, gl[type], stride, offset);
+      else gl.vertexAttribPointer(location, count, gl[type], reading === 'normalised', stride, offset);
     });
+  }
+
+  // Outline records are drawn as instances, and an instanced draw always
+  // starts at the first record its vertex array points at. A part of the
+  // records that is drawn by itself (glazing, room outlines, zone outlines)
+  // therefore has a vertex array of its own, pointing into the same buffer
+  // from the part's first record.
+  function edgeParts(slot) {
+    const { glass, rooms: roomEdges, zones } = slot.edges;
+    return glass ? { glass: glass.start } : { rooms: roomEdges.start, zones: zones.start };
+  }
+
+  function edgeArray(array, first) {
+    gl.bindVertexArray(array);
+    point(EDGE_ATTRIBUTES, EDGE_BYTES, EDGE_LAYOUT, first);
+    // One record per edge, not per corner of its quad.
+    EDGE_ATTRIBUTES.forEach((_, location) => gl.vertexAttribDivisor(location, 1));
   }
 
   function upload(slot) {
@@ -172,12 +252,14 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame, parseCol
     // same blocks, they are stale exactly when it is.
     slot.edgeVao ??= gl.createVertexArray();
     slot.edgeBuffer ??= gl.createBuffer();
-    gl.bindVertexArray(slot.edgeVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, slot.edgeBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, slot.edges.records, gl.STATIC_DRAW);
-    point(EDGE_ATTRIBUTES, EDGE_BYTES, EDGE_LAYOUT);
-    // One record per edge, not per corner of its quad.
-    EDGE_ATTRIBUTES.forEach((_, location) => gl.vertexAttribDivisor(location, 1));
+    edgeArray(slot.edgeVao, 0);
+    // Pointed again at every upload: a rebuilt mesh moves where a part starts.
+    slot.partVaos ??= {};
+    for (const [part, first] of Object.entries(edgeParts(slot))) {
+      edgeArray(slot.partVaos[part] ??= gl.createVertexArray(), first);
+    }
     gl.bindVertexArray(null);
     slot.stale = false;
     debug.counters.geometryUploads += 1;
@@ -206,8 +288,9 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame, parseCol
     const slot = meshes[name];
     slot.mesh = blockMesh(groups, refs);
     slot.edges = edgeRecords(groups, refs);
-    // Glazing is not drawn yet, so it is not counted as drawn either.
+    const total = groups.reduce((n, group) => n + group.blocks.length, 0);
     slot.blocks = groups.reduce((n, group) => n + group.blocks.filter(isOpaque).length, 0);
+    slot.glassBlocks = total - slot.blocks;
     slot.stale = true;
   }
 
@@ -243,6 +326,9 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame, parseCol
   }
 
   function sync(frame) {
+    // The scene gives the skin before the first frame; a frame without one
+    // would be drawn in no colours at all.
+    if (!held.palette) throw new Error('no palette');
     if (frame.walls !== wallsSource) {
       wallsSource = frame.walls;
       setMesh('walls', [{ key: null, blocks: frame.walls.solids }]);
@@ -264,6 +350,7 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame, parseCol
     inputs = {
       view, wallHeight: state.wallHeight, cutHeight: frame.cutHeight, build: state.build,
       enabled: { walls: true, leaves: Boolean(state.doors), furniture: Boolean(state.furniture) },
+      glass: Boolean(state.glass),
     };
   }
 
@@ -271,37 +358,112 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame, parseCol
   function paint() {
     const drawn = { prisms: 0, faces: 0 };
     if (lost || !inputs) return drawn;
-    for (const slot of Object.values(meshes)) if (slot.stale) upload(slot);
+    for (const slot of slots) if (slot.stale) upload(slot);
     if (stateStale !== null) uploadState();
 
     gl.clearColor(0, 0, 0, 0);
     gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, coloursTexture);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, stateTexture);
 
     const { view } = inputs;
     const matrix = clipMatrix(view, transform, size, depthRange);
-    // A program keeps its own uniforms, so each one that places blocks is
-    // given the frame's numbers again.
-    const use = ({ program, uniforms }) => {
-      gl.useProgram(program);
+    // A program keeps its own uniforms, so each one is given the frame's
+    // numbers the first time the frame uses it; the passes switch between
+    // the two programs many times and need them only once.
+    let current = null;
+    const placed = new Set();
+    const use = (record) => {
+      const { program, uniforms } = record;
+      if (current !== record) gl.useProgram(program);
+      current = record;
+      if (placed.has(record)) return uniforms;
+      placed.add(record);
       gl.uniformMatrix4fv(uniforms.uMatrix, false, matrix);
       gl.uniform2f(uniforms.uToViewer, view.toViewer[0], view.toViewer[1]);
+      // One screen metre in clip space, read off the matrix's own scale so
+      // an offset in screen metres zooms with the picture.
+      gl.uniform2f(uniforms.uMetre, (2 * transform.k * PX_PER_M) / size[0], (-2 * transform.k * PX_PER_M) / size[1]);
+      gl.uniform2f(uniforms.uScreenOffset, 0, 0);
       gl.uniform1f(uniforms.uWallHeight, inputs.wallHeight);
       gl.uniform1f(uniforms.uCutHeight, inputs.cutHeight);
       gl.uniform1f(uniforms.uBuild, inputs.build);
       gl.uniform1i(uniforms.uState, 0);
+      if (record === faces) {
+        const turn = (view.theta * Math.PI) / 180;
+        gl.uniform2f(uniforms.uTurn, Math.cos(turn), Math.sin(turn));
+        gl.uniform1i(uniforms.uColours, 1);
+        gl.uniform1f(uniforms.uTileWidth, TILE_LINE_WIDTH * ratio);
+      } else {
+        gl.uniform2f(uniforms.uViewport, gl.canvas.width, gl.canvas.height);
+        gl.uniform1f(uniforms.uPixelRatio, ratio);
+      }
       return uniforms;
+    };
+
+    // One entry in debug.passes is one draw call.
+    const triangles = (slot, { start, count }, name) => {
+      if (!count) return false;
+      use(faces);
+      gl.bindVertexArray(slot.vao);
+      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, start * Uint32Array.BYTES_PER_ELEMENT);
+      debug.passes.push(name);
+      drawn.faces += count / 3;
+      return true;
+    };
+    const lines = (array, count, name, { colour, width, dash = false }) => {
+      if (!count) return false;
+      const uniforms = use(edges);
+      gl.uniform4f(uniforms.uEdgeColour, ...colour);
+      // In device pixels, so the line is as wide on a dense display as the
+      // SVG's stroke; the zoom is in the matrix and never in the width.
+      gl.uniform1f(uniforms.uEdgeWidth, width * ratio);
+      gl.uniform1f(uniforms.uDash, dash ? 1 : 0);
+      gl.bindVertexArray(array);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+      debug.passes.push(name);
+      return true;
     };
 
     debug.passes.length = 0;
     debug.counters.edges = 0;
+    // A trial that asks for the blocks or the outlines alone gets neither
+    // the ground nor the glazing.
+    const whole = debug.only === null;
+
+    if (whole) {
+      // Every block stands on the ground and the view is never from below,
+      // so nothing here can be in front of a block: it is painted first, in
+      // the SVG renderer's order, and each part simply covers the last.
+      gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      const { mesh } = ground;
+      if (held.palette.shadowOpacity > 0) {
+        const uniforms = use(faces);
+        for (const [x, y] of SHADOW_OFFSETS) {
+          gl.uniform2f(uniforms.uScreenOffset, x, y);
+          triangles(ground, mesh.shadow, 'shadow');
+        }
+        gl.uniform2f(uniforms.uScreenOffset, 0, 0);
+      }
+      // The void floors, the slab's sides and its top follow one another in
+      // the index list.
+      triangles(ground, { start: mesh.voids.start, count: mesh.voids.count + mesh.sides.count + mesh.top.count }, 'ground');
+      lines(ground.edgeVao, ground.edges.slab.count, 'ground-edges', skin.edges.slab);
+      triangles(ground, mesh.rooms, 'ground');
+      lines(ground.partVaos.rooms, ground.edges.rooms.count, 'ground-edges', skin.edges.rooms);
+      lines(ground.partVaos.zones, ground.edges.zones.count, 'ground-edges', skin.edges.zones);
+      triangles(ground, mesh.patches, 'ground');
+      gl.disable(gl.BLEND);
+    }
+
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
     if (debug.only !== 'edges') {
-      const turn = (view.theta * Math.PI) / 180;
-      gl.uniform2f(use(faces).uTurn, Math.cos(turn), Math.sin(turn));
       // A face and its own outline are at one depth, and which of the two
       // won would vary from pixel to pixel. Pushing every face back by the
       // smallest step the depth buffer can tell apart puts each just behind
@@ -310,24 +472,13 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame, parseCol
       gl.polygonOffset(1, 1);
       for (const name of BLOCK_PASSES) {
         const slot = meshes[name];
-        const { start, count } = slot.mesh.opaque;
-        if (!inputs.enabled[name] || !count) continue;
-        gl.bindVertexArray(slot.vao);
-        gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, start * Uint32Array.BYTES_PER_ELEMENT);
-        debug.passes.push(name);
-        drawn.prisms += slot.blocks;
-        drawn.faces += count / 3;
+        if (inputs.enabled[name] && triangles(slot, slot.mesh.opaque, name)) drawn.prisms += slot.blocks;
       }
       gl.disable(gl.POLYGON_OFFSET_FILL);
     }
-    // A skin without outlines, or a renderer not yet given a skin, draws
-    // none; this rule is for the block outlines only.
-    if (debug.only !== 'blocks' && held.palette?.edgeOpacity > 0) {
-      const uniforms = use(edges);
-      gl.uniform2f(uniforms.uViewport, gl.canvas.width, gl.canvas.height);
-      // In device pixels, so the line is as wide on a dense display as the
-      // SVG's stroke; the zoom is in the matrix and never in the width.
-      gl.uniform1f(uniforms.uEdgeWidth, held.palette.edgeWidth * ratio);
+    // A skin without outlines draws none; this rule is for the block
+    // outlines only.
+    if (debug.only !== 'blocks' && held.palette.edgeOpacity > 0) {
       // The lines are tested against the faces' depth and leave none of
       // their own: a line's faded border would otherwise hide what is drawn
       // behind it later.
@@ -337,17 +488,36 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame, parseCol
       if (debug.only === 'edges') gl.disable(gl.DEPTH_TEST);
       for (const [name, of] of EDGE_PASSES) {
         const slot = meshes[of];
-        // The opaque blocks' records come first; glazing's wait for the
-        // pass that draws glazing.
+        // The opaque blocks' records come first; glazing's are drawn with
+        // the glazing.
         const count = slot.edges.glass.start;
-        if (!inputs.enabled[of] || !count) continue;
-        gl.bindVertexArray(slot.edgeVao);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-        debug.passes.push(name);
-        debug.counters.edges += count;
+        if (inputs.enabled[of] && lines(slot.edgeVao, count, name, skin.edges.blocks)) debug.counters.edges += count;
       }
       gl.disable(gl.BLEND);
       // Clearing the depth buffer needs depth writes on.
+      gl.depthMask(true);
+    }
+    if (whole && inputs.glass) {
+      // Glazing is the one thing drawn out of depth order: after everything
+      // opaque, so what is behind a pane is already there to show through
+      // it, and without writing depth, so one pane does not hide another.
+      // Panes blend in buffer order, unsorted.
+      gl.depthMask(false);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      // Pushed back as the opaque faces are, so a pane that meets a sill or
+      // a frame at one depth does not cover the outline drawn there.
+      gl.enable(gl.POLYGON_OFFSET_FILL);
+      for (const name of BLOCK_PASSES) {
+        const slot = meshes[name];
+        if (inputs.enabled[name] && triangles(slot, slot.mesh.glass, 'glass')) drawn.prisms += slot.glassBlocks;
+      }
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+      for (const name of BLOCK_PASSES) {
+        const slot = meshes[name];
+        if (inputs.enabled[name]) lines(slot.partVaos.glass, slot.edges.glass.count, 'glass-edges', skin.edges.glass);
+      }
+      gl.disable(gl.BLEND);
       gl.depthMask(true);
     }
     gl.bindVertexArray(null);
@@ -374,11 +544,35 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame, parseCol
     redraw();
   }
 
-  // A skin change is numbers only: the records carry no colour or width.
+  // A skin change is numbers only: the vertices carry an index into the
+  // colour table and the records carry no colour or width at all.
   function setPalette(palette) {
+    const rgb = (css) => toRgba(css, parseColour).slice(0, 3);
+    const options = { ...(parseColour && { parse: parseColour }), ...(mixColour && { mix: mixColour }) };
+    // Worked out before anything is kept, so a palette that lacks a colour
+    // throws and leaves the last good skin in place.
+    const table = colourTable(palette, rooms, options);
+    const floorEdge = rgb(palette.floorEdge);
+    const next = {
+      shade: [palette.shadeMin, palette.shadeMax],
+      tileLine: toRgba(palette.tileLine, parseColour),
+      edges: {
+        blocks: { colour: [...rgb(palette.edge), palette.edgeOpacity], width: palette.edgeWidth },
+        slab: { ...SLAB_EDGE, colour: [...rgb(palette.edge), SLAB_EDGE.opacity] },
+        rooms: { ...ROOM_EDGE, colour: [...floorEdge, ROOM_EDGE.opacity] },
+        zones: { ...ZONE_EDGE, colour: [...floorEdge, ZONE_EDGE.opacity] },
+        glass: { colour: [...rgb(palette.glass), GLASS_EDGE_OPACITY], width: palette.edgeWidth },
+      },
+    };
     held.palette = palette;
-    edgeColour = [...toRgba(palette.edge, parseColour).slice(0, 3), palette.edgeOpacity];
-    if (!lost) sendEdgeColour();
+    debug.palette = palette;
+    colours = table;
+    skin = next;
+    // A lost context is given all of this when it is restored.
+    if (!lost) {
+      uploadColours();
+      sendSkin();
+    }
     redraw();
   }
 
@@ -405,11 +599,13 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame, parseCol
     lost = false;
     stateTexture = null;
     stateStale = 'all';
-    for (const slot of Object.values(meshes)) {
-      slot.vao = slot.vertexBuffer = slot.indexBuffer = slot.edgeVao = slot.edgeBuffer = null;
+    coloursTexture = null;
+    for (const slot of slots) {
+      slot.vao = slot.vertexBuffer = slot.indexBuffer = slot.edgeVao = slot.edgeBuffer = slot.partVaos = null;
       slot.stale = true;
     }
     createPrograms();
+    if (colours) uploadColours();
     gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
     paint();
   }
@@ -448,14 +644,16 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame, parseCol
   }
 
   function destroy() {
-    for (const slot of Object.values(meshes)) {
+    for (const slot of slots) {
       gl.deleteVertexArray(slot.vao ?? null);
       gl.deleteBuffer(slot.vertexBuffer ?? null);
       gl.deleteBuffer(slot.indexBuffer ?? null);
       gl.deleteVertexArray(slot.edgeVao ?? null);
+      for (const array of Object.values(slot.partVaos ?? {})) gl.deleteVertexArray(array);
       gl.deleteBuffer(slot.edgeBuffer ?? null);
     }
     gl.deleteTexture(stateTexture);
+    gl.deleteTexture(coloursTexture);
     gl.deleteProgram(faces.program);
     gl.deleteProgram(edges.program);
     // Nothing may draw after this; a redraw already asked for finds no frame.
@@ -483,7 +681,7 @@ export function createGlRenderer({ gl, plan, refs, hooks, requestFrame, parseCol
 // under the stage, keeps it the stage's size, and hands the context to
 // createGlRenderer. root is the scene's viewport group, which still holds
 // the overlay, outlines and labels and so still follows the zoom.
-export function mountGlRenderer({ svg, root, plan, hooks }) {
+export function mountGlRenderer({ svg, root, plan, footprint, rooms, hooks }) {
   const svgEl = svg.node();
   const view = svgEl.ownerDocument.defaultView;
   const canvas = svgEl.ownerDocument.createElement('canvas');
@@ -499,7 +697,7 @@ export function mountGlRenderer({ svg, root, plan, hooks }) {
   };
   // Made before the canvas joins the page: if the shaders do not build, this
   // throws and the page is as it was.
-  const core = createGlRenderer({ gl, plan, refs: createRefs(plan), hooks, requestFrame });
+  const core = createGlRenderer({ gl, plan, refs: createRefs(plan), hooks, requestFrame, footprint, rooms });
   svgEl.before(canvas);
 
   // The stage's box in CSS pixels, fractions and all: the matrix must use
