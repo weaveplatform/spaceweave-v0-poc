@@ -156,6 +156,42 @@ try {
       return during.layer && during.attribute === before.attribute
         && !after.layer && !after.styled && parts(after.attribute)[2] > parts(before.attribute)[2];
     }],
+    ['stroke-follows-zoom', async () => {
+      // No desk may be hovered or selected: those rules set their own widths.
+      await page.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await page.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+      await mouse('mouseMoved', { x: 5, y: 5 });
+      await twoFrames();
+      // Every width is read as screen pixels: the computed width times k.
+      const measure = () => evaluate(`(() => {
+        const k = d3.zoomTransform(document.querySelector('#stage')).k;
+        const edge = parseFloat(getComputedStyle(document.querySelector('.stage-wrap')).getPropertyValue('--edge-width'));
+        const width = (node) => parseFloat(getComputedStyle(node).strokeWidth) * k;
+        const solid = [...document.querySelectorAll('.solids path')]
+          .find((p) => !p.hasAttribute('data-desk-id') && !p.classList.contains('hatch') && !p.classList.contains('glass'));
+        const base = document.querySelector('.base path');
+        const floor = [...document.querySelectorAll('.floors path')].find((p) => !p.classList.contains('zone'));
+        const zone = document.querySelector('.floors path.zone');
+        return {
+          k, edge,
+          solid: solid && width(solid), base: base && width(base), floor: floor && width(floor),
+          zone: zone && {
+            width: width(zone),
+            dashes: getComputedStyle(zone).strokeDasharray.split(/[ ,]+/).map((d) => parseFloat(d) * k),
+          },
+        };
+      })()`);
+      const right = (m) => m.solid !== null && m.base !== null && m.floor !== null
+        && near(m.solid, m.edge) && near(m.base, 0.6) && near(m.floor, 0.6)
+        && (m.zone === null || (near(m.zone.width, 1.2) && m.zone.dashes.length === 2
+          && near(m.zone.dashes[0], 5) && near(m.zone.dashes[1], 4)));
+      const first = await measure();
+      if (first.zone === null) notes['stroke-follows-zoom'] = 'the plan has no zone, so zone widths and dashes were not checked';
+      await mouse('mouseWheel', c, { deltaX: 0, deltaY: -240 });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const second = await measure();
+      return right(first) && right(second) && !near(first.k, second.k);
+    }],
   ];
 
   const results = {};
