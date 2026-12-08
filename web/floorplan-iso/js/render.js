@@ -16,6 +16,7 @@ import { selectionDelta } from './selection.js';
 import { isZone, spaceTip } from './spaces.js';
 import { fmt, pathOf } from './svg/path.js';
 import { createSvgRenderer } from './svg/renderer.js';
+import { mountGlRenderer } from './gl/renderer.js';
 
 // Names that lived here before the renderer was split out; tests and tools
 // import them from this module.
@@ -71,7 +72,7 @@ export const RENDERER_API = Object.freeze([
 
 // One factory per name in IMPLEMENTED (renderer-choice.js). Each takes
 // { svg, root, plan, footprint, rooms, hooks } and returns a renderer.
-const RENDERERS = { svg: createSvgRenderer };
+const RENDERERS = { svg: createSvgRenderer, webgl: mountGlRenderer };
 
 // Skins are CSS custom properties on the stage (see styles.css and skins.js),
 // so the scene reads its colours and knobs from there on every skin change

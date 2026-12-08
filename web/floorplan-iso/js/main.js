@@ -481,7 +481,11 @@ async function loadPlan(id) {
       Object.assign(renderStats, { prisms, faces, ms });
       renderStats.renders += 1;
       renderStats.totalMs += ms;
-      stats.textContent = `${prisms} prisms · ${faces} faces · ${ms.toFixed(1)} ms/frame`;
+      // The WebGL renderer counts what it sends, which is blocks and
+      // triangles. The ending is the same for both: the animation trial
+      // reads the number before it.
+      const counted = scene.renderer === 'webgl' ? `${prisms} blocks · ${faces} triangles` : `${prisms} prisms · ${faces} faces`;
+      stats.textContent = `${counted} · ${ms.toFixed(1)} ms/frame`;
     },
   });
   stageWrap.dataset.renderer = scene.renderer;

@@ -2,7 +2,7 @@
 // can call it.
 
 // The names createScene has a renderer for.
-export const IMPLEMENTED = Object.freeze(['svg']);
+export const IMPLEMENTED = Object.freeze(['svg', 'webgl']);
 
 // The renderer for this page load. Only the URL can ask for another one, and
 // nothing is stored: an experimental renderer must not stick to a browser.
