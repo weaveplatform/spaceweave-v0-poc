@@ -51,7 +51,18 @@ one-line description.
 SRN prefix, such as a site's, for everything under it), `since` and `until`.
 Each item is the event with a sentence saying what happened, the actor's
 and subject's names, and `outcome: "refused"` on a refusal. Pages are
-`limit` long (50 by default, at most 200); pass `next` back as `cursor`.
+`limit` long (50 by default, at most 200); pass `next` back as `cursor`. In
+Go, `client.Events(ctx, params)` walks every page for you, newest first, as
+an iterator of `(operator.EventItem, error)`:
+
+```go
+for item, err := range client.Events(ctx, &operator.ListEventsParams{Subject: &site}) {
+	if err != nil {
+		return err // a *sdk.Problem for a refusal, ErrPagination for a repeated cursor
+	}
+	fmt.Println(item.Summary)
+}
+```
 
 The admin page's **Audit log** shows the same, with the filters, a badge on
 refusals, and each event's full envelope on opening it.
@@ -93,7 +104,8 @@ record their events too; they are sent to subscribers once the server runs.
 
 An event subscription sends events to a URL. **Event subscriptions** on the
 admin page, the operator API under `/operator/v1/event-subscriptions`
-(`events:*` actions) and the Go SDK (`pkg/sdk`) all manage them.
+(`events:*` actions) and the Go SDK (`pkg/sdk`, through the generated
+operator client) all manage them.
 
 - **URL**: `https://`, or `http://` to this machine for a receiver running
   beside the server. Redirects are not followed.
@@ -124,6 +136,11 @@ twice, or a later event first. Use `webhook-id` to ignore repeats and
 Each subscription keeps a log of its latest deliveries and every attempt: when,
 the answer's status, how long it took, and the error. **Redeliver** sends a
 delivery again now, with a new three-day window.
+
+**Redeliver** and **Send test event** are expensive operations: each calls
+out to the subscriber, so each caller may make only a few a minute (30 by
+default, `serve.rateLimits.expensive`); beyond that the server answers 429
+with `Retry-After`.
 
 A subscription whose every delivery has failed for three days is turned off,
 with `disabledReason: "failing"`, and that is itself an event,

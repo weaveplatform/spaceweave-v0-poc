@@ -58,9 +58,13 @@ adds several active people at once. Each addition and removal is recorded
 in the audit log (`spaceweave.identity.group.member_added.v1`,
 `spaceweave.identity.group.member_removed.v1`), and taking the last active
 administrator out of Administrator is refused. The API is
-`GET` and `POST /operator/v1/groups/{groupId}/members` (`{"userIds": [...]}`)
-and `DELETE /operator/v1/groups/{groupId}/members/{userId}`. Each person has
-a page too, with their **Groups**, **Permissions** and **Access advisor**.
+`GET` and `POST /operator/v1/groups` (`listGroups`, `createGroup`),
+`PUT` and `DELETE /operator/v1/groups/{groupId}?basedOn=<version>`
+(`updateGroup`, `deleteGroup`; a built-in group answers 409), and for
+members `GET` and `POST /operator/v1/groups/{groupId}/members`
+(`{"userIds": [...]}`) and `DELETE /operator/v1/groups/{groupId}/members/{userId}`.
+Each person has a page too, with their **Groups**, **Permissions** and
+**Access advisor**.
 
 Sign-in is required by default. Turning on **anonymous viewing** in the access
 settings lets anyone see approved floor plans, and nothing else.
