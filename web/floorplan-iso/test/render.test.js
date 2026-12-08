@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { SETTLE_MS, createGesture, createTipPlacer, isZone, layerTransform, selectedFill, spaceClass, spaceFill, spaceTip } from '../js/render.js';
+import { SETTLE_MS, createGesture, createTipPlacer, isZone, layerTransform, selectedFill, selectionDelta, spaceClass, spaceFill, spaceTip } from '../js/render.js';
 
 const palette = {
   zone: { meet: '#a', work: '#b', social: '#c', service: '#d' },
@@ -210,4 +210,9 @@ test('the tooltip is measured once and written once a frame', () => {
   placer.hide();
   assert.deepEqual(calls, [['cancel', 7], ['write', null, undefined]]);
   assert.equal(pending, null);
+});
+
+test('a selection change names only the items added and removed', () => {
+  assert.deepEqual(selectionDelta(new Set(['a', 'b']), new Set(['b', 'c'])), { added: ['c'], removed: ['a'] });
+  assert.deepEqual(selectionDelta(new Set(['a', 'b']), new Set(['b', 'a'])), { added: [], removed: [] });
 });
