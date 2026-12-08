@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { isZone, spaceClass, spaceFill, spaceTip } from '../js/render.js';
+import { SETTLE_MS, createGesture, isZone, layerTransform, spaceClass, spaceFill, spaceTip } from '../js/render.js';
 
 const palette = {
   zone: { meet: '#a', work: '#b', social: '#c', service: '#d' },
@@ -63,4 +63,121 @@ test('the overlay tool draws a zone apart from a room', async () => {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('the gesture layer maps the drawn transform onto the current one', () => {
+  assert.equal(layerTransform({ x: 10, y: 20, k: 2 }, { x: 10, y: 20, k: 2 }), 'translate(0px, 0px) scale(1)');
+  assert.equal(layerTransform({ x: 10, y: 20, k: 2 }, { x: 40, y: 35, k: 2 }), 'translate(30px, 15px) scale(1)');
+  assert.equal(layerTransform({ x: 0, y: 0, k: 1 }, { x: -100, y: -50, k: 2 }), 'translate(-100px, -50px) scale(2)');
+  // A zoom about a point other than the origin: the drawn origin (10, 20)
+  // has to land on the current one (-30, -40) once scaled by 4 / 2.
+  assert.equal(layerTransform({ x: 10, y: 20, k: 2 }, { x: -30, y: -40, k: 4 }), 'translate(-50px, -80px) scale(2)');
+});
+
+test('a gesture starts on movement, settles once, and only a wheel zoom waits to settle', () => {
+  // Fake timers: armed holds the pending callbacks by handle.
+  const phases = [], armed = new Map(), delays = [];
+  let handle = 0;
+  const gesture = createGesture({
+    settleMs: SETTLE_MS,
+    onPhase: (phase) => phases.push(phase),
+    setTimer: (fn, ms) => { armed.set(++handle, fn); delays.push(ms); return handle; },
+    clearTimer: (h) => { armed.delete(h); },
+  });
+  const fire = () => { const [[h, fn]] = armed; armed.delete(h); fn(); };
+  const took = () => phases.splice(0);
+
+  // The wait has to end before d3-zoom's own 150 ms wheel idle.
+  assert.ok(SETTLE_MS > 0 && SETTLE_MS < 150);
+
+  // idle: a release (a press and release with no movement) is not a gesture.
+  assert.equal(gesture.active, false);
+  gesture.release(false);
+  gesture.release(true);
+  gesture.flush();
+  assert.deepEqual(took(), []);
+  assert.equal(armed.size, 0);
+  assert.equal(gesture.active, false);
+
+  // idle -> moving, and further movement changes nothing.
+  gesture.move();
+  assert.deepEqual(took(), ['start']);
+  assert.equal(gesture.active, true);
+  gesture.move();
+  assert.deepEqual(took(), []);
+
+  // moving -> idle: a drag or a tween settles as it ends, with no timer.
+  gesture.release(false);
+  assert.deepEqual(took(), ['release', 'settle']);
+  assert.equal(gesture.active, false);
+  assert.equal(armed.size, 0);
+
+  // moving -> released: a wheel zoom waits settleMs.
+  gesture.move();
+  gesture.release(true);
+  assert.deepEqual(took(), ['start', 'release']);
+  assert.equal(gesture.active, true);
+  assert.equal(armed.size, 1);
+  assert.deepEqual(delays, [SETTLE_MS]);
+
+  // released: another release is ignored and the same timer stays armed.
+  const waiting = [...armed.keys()];
+  gesture.release(false);
+  gesture.release(true);
+  assert.deepEqual(took(), []);
+  assert.deepEqual([...armed.keys()], waiting);
+  assert.deepEqual(delays, [SETTLE_MS]);
+  assert.equal(gesture.active, true);
+
+  // released -> moving: movement resumes and the wait is cancelled.
+  gesture.move();
+  assert.deepEqual(took(), ['resume']);
+  assert.equal(armed.size, 0);
+  assert.equal(gesture.active, true);
+
+  // released -> idle when the timer fires.
+  gesture.release(true);
+  assert.deepEqual(took(), ['release']);
+  fire();
+  assert.deepEqual(took(), ['settle']);
+  assert.equal(gesture.active, false);
+  assert.equal(armed.size, 0);
+
+  // flush while moving releases and settles at once.
+  gesture.move();
+  gesture.flush();
+  assert.deepEqual(took(), ['start', 'release', 'settle']);
+  assert.equal(gesture.active, false);
+  assert.equal(armed.size, 0);
+
+  // flush while released cancels the wait and settles, without a second release.
+  gesture.move();
+  gesture.release(true);
+  assert.equal(armed.size, 1);
+  gesture.flush();
+  assert.deepEqual(took(), ['start', 'release', 'settle']);
+  assert.equal(gesture.active, false);
+  assert.equal(armed.size, 0);
+
+  // Every start has exactly one settle, whatever the path between them.
+  const all = [];
+  const counted = createGesture({
+    settleMs: SETTLE_MS,
+    onPhase: (phase) => all.push(phase),
+    setTimer: (fn) => { armed.set(++handle, fn); return handle; },
+    clearTimer: (h) => { armed.delete(h); },
+  });
+  counted.move(); counted.release(false);
+  counted.move(); counted.release(true); counted.release(true); counted.move(); counted.release(true); fire();
+  counted.move(); counted.release(true); counted.flush();
+  counted.move(); counted.flush(); counted.flush();
+  assert.equal(all.filter((p) => p === 'start').length, 4);
+  assert.equal(all.filter((p) => p === 'settle').length, 4);
+  let open = false;
+  for (const phase of all) {
+    if (phase === 'start') { assert.equal(open, false); open = true; }
+    if (phase === 'settle') { assert.equal(open, true); open = false; }
+  }
+  assert.equal(open, false);
+  assert.equal(armed.size, 0);
 });
