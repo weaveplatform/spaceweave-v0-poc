@@ -55,6 +55,15 @@ try {
     // Through a blank page, so the floor is loaded again even when the
     // address is the one already open.
     await page.call('Page.navigate', { url: 'about:blank' });
+    // Asked for before the blank page has taken over, the next navigation
+    // is never answered and the trial waits for ever; an answer from the
+    // blank page itself says it has.
+    let blank = false;
+    for (let i = 0; i < 100 && !blank; i++) {
+      blank = (await evaluate('location.href').catch(() => null)) === 'about:blank';
+      if (!blank) await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    if (!blank) throw new Error('the tab did not leave the page it was on');
     const url = new URL(site);
     url.searchParams.set('plan', PLAN);
     url.searchParams.set('skin', 'model');
