@@ -63,3 +63,8 @@ test('smoother skins add facets and corners without changing the blocky default'
   assert.equal(furniturePrisms(chair)[1].poly.length, 4);
   assert.ok(furniturePrisms(chair, { corner: 0.05, facets: 1 })[1].poly.length > 4);
 });
+
+test('the layout editor uses no filter for selection or its toolbar', () => {
+  assert.ok(!css.includes('backdrop-filter'));
+  assert.ok(!css.includes('item-selected'));
+});

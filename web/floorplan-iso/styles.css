@@ -577,8 +577,7 @@ body.drag-refused .drop-overlay { border-color: var(--danger); color: var(--dang
 
 /* ---- layout editor */
 .edit-bar { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 5; display: grid; gap: 6px; padding: 8px 10px;
-  background: color-mix(in srgb, var(--bg-stage) 88%, transparent); border: 1px solid var(--line); border-radius: 8px;
-  backdrop-filter: blur(6px); font-size: 13px; }
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
 .edit-bar[hidden] { display: none; }
 .edit-row, .edit-confirm, .edit-palette { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .edit-spacer { flex: 1; }
@@ -594,7 +593,6 @@ body.placing, body.placing * { cursor: copy !important; }
 #stage.editing { cursor: default; }
 #stage.editing [data-item-id] { cursor: move; }
 #stage.editing.panning { cursor: grab; }
-#stage .item-selected { filter: brightness(1.15) saturate(1.2); }
 .edit-overlay path.footprint { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
 .edit-overlay path.lasso { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--accent); stroke-width: 1.5;
   stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; pointer-events: none; }
