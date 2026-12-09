@@ -336,6 +336,10 @@ func serveCmd(app App, f *flags) *cobra.Command {
 					d.log.Warn("telemetry flush failed", "err", err)
 				}
 			}()
+			// A separate source keeps metric collection from starting the live stream's sampler.
+			if err := telemetry.RegisterRuntime(tel.MeterProvider(), resources.NewSource(os.DirFS("/")).Read, time.Now); err != nil {
+				return fmt.Errorf("runtime metrics: %w", err)
+			}
 			s := d.c.Serve
 			if _, err := os.Stat(filepath.Join(s.Site, "index.html")); err != nil {
 				return fmt.Errorf(
