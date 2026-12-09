@@ -48,12 +48,16 @@ export function wallBlocks(H) {
 // The blocks a scene hands a renderer that asks for walls built once: tagged
 // with a delay, and furniture with its item's id and key.
 const delayed = (blocks, delay) => blocks.map((block) => ({ ...block, c: centroid(block.poly), delay }));
+// One item's blocks as the scene tags them, so a test can build the same item
+// again at another place.
+export const itemBlocks = (item) => delayed(furniturePrisms(item), 0.5)
+  .map((block) => ({ ...block, kind: 'furniture', itemId: item.id, itemKey: item.id }));
+
 export function sceneBlocks() {
   const { solids, leaves } = wallPrisms(PLAN.walls, WALL_BUILD_HEIGHT, OPTS);
   return {
     walls: { solids: delayed(solids.concat(balustradePrisms(PLAN.VOIDS, WALL_BUILD_HEIGHT)), 0.1), leaves: delayed(leaves, 0.4) },
-    furniture: PLAN.furniture.flatMap((item) => delayed(furniturePrisms(item), 0.5)
-      .map((block) => ({ ...block, kind: 'furniture', itemId: item.id, itemKey: item.id }))),
+    furniture: PLAN.furniture.flatMap(itemBlocks),
   };
 }
 
@@ -98,12 +102,24 @@ export function mixColour(a, b, t) {
   return `#${channel('r')}${channel('g')}${channel('b')}`;
 }
 
+// A flat block array as the scene's Map from item key to that item's blocks,
+// in item order. Blocks without a key are the one entry under undefined.
+export function byItem(blocks) {
+  const map = new Map();
+  for (const block of blocks) {
+    if (!map.has(block.itemKey)) map.set(block.itemKey, []);
+    map.get(block.itemKey).push(block);
+  }
+  return map;
+}
+
 // One frame as the scene builds it, from blocks that stay the same arrays
-// between frames unless a test replaces them.
+// between frames unless a test replaces them. blocks.furnitureByItem is
+// given when a test wants an item's blocks to stay the same array.
 export function frameOf(blocks, state = STATE, cutWalls = null) {
   const view = makeView({ theta: state.theta, phi: state.phi, cx: PLAN.WIDTH / 2, cy: PLAN.DEPTH / 2 });
   return {
     state, view, sameView: false, palette: {}, walls: blocks.walls, furniture: blocks.furniture,
-    cutWalls, cutHeight: cutSettings(state, false).cutHeight,
+    furnitureByItem: blocks.furnitureByItem ?? byItem(blocks.furniture), cutWalls, cutHeight: cutSettings(state, false).cutHeight,
   };
 }

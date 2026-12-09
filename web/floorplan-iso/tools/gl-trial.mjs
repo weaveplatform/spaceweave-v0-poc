@@ -6,8 +6,9 @@
 // the pixels, that glazing is drawn and can be switched off, that the SVG
 // holds the overlay and nothing of the floor, that the overlay lies where
 // the canvas puts the floor, that selections and highlights reach the
-// pixels, that a pick finds what the SVG renderer's hit test finds, and that
-// the pointer and the keyboard select as they do there. Which calls a change
+// pixels, that a pick finds what the SVG renderer's hit test finds, that
+// the pointer and the keyboard select as they do there, and that moving an
+// item uploads that item's bytes and nothing else. Which calls a change
 // costs is proven without a browser, in
 // test/gl-renderer.test.js; frame rates are the interaction trial's job.
 //
@@ -1016,6 +1017,42 @@ try {
         && read.dialog.selection?.type === 'desk' && read.dialog.selection.id === second
         && read.escape.selection === null && read.escape.pressed === 'false'
         && room.focused && read.room.selection?.type === 'room' && String(read.room.selection.id) === room.id && read.room.pressed === 'true';
+    }],
+    // A move through the scene, as the editor makes one, reaches the card as
+    // that item's own bytes: its vertices and its outline records, one write
+    // each, and nothing else.
+    ['drag-uploads', async () => {
+      await open(1);
+      await set({ ...BASE });
+      const read = await evaluate(`(async () => {
+        const { debug } = floorplan.scene;
+        const items = floorplan.plan.furniture;
+        const index = items.findIndex((item) => item.type === 'desk');
+        const key = items[index].id ?? index;
+        const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+        // One move through the scene, then the numbers the move cost.
+        const move = async (next) => {
+          const before = { ...debug.counters };
+          floorplan.scene.setFurniture(next, new Set([key]));
+          floorplan.invalidate();
+          await frame();
+          const after = { ...debug.counters };
+          return {
+            uploads: after.geometryUploads - before.geometryUploads, bytes: after.geometryBytes - before.geometryBytes,
+            draws: after.draws - before.draws, states: after.stateUploads - before.stateUploads,
+          };
+        };
+        const bytes = debug.itemBytes(key);
+        const out = { found: index >= 0, bytes };
+        out.moved = await move(items.map((item, i) => (i === index ? { ...item, x: item.x + 0.5 } : item)));
+        out.back = await move(items);
+        out.unknown = debug.itemBytes('no such item');
+        return out;
+      })()`);
+      notes['drag-uploads'] = read;
+      const cost = read.bytes && read.bytes.vertex + read.bytes.edge;
+      return read.found && Boolean(read.bytes) && read.bytes.vertex > 0 && read.bytes.edge > 0 && read.unknown === null
+        && [read.moved, read.back].every((one) => one.uploads === 2 && one.bytes === cost && one.draws >= 1 && one.states === 0);
     }],
   ];
 

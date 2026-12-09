@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGlRenderer } from '../js/gl/renderer.js';
 import { toRgba } from '../js/gl/colours.js';
-import { EDGE_BYTES, EDGE_LAYOUT, ENDS, VERTEX_BYTES, VERTEX_LAYOUT, createRefs } from '../js/gl/buffers.js';
+import {
+  EDGE_BYTES, EDGE_LAYOUT, ENDS, VERTEX_BYTES, VERTEX_LAYOUT, blockMesh, createRefs, edgeRecords,
+} from '../js/gl/buffers.js';
 import { COLOUR_ROW, colourTable } from '../js/gl/colours.js';
 import { SHADOW_OFFSETS, groundMesh } from '../js/gl/ground.js';
 import { SELECTED_BRIGHTNESS, SELECTED_SATURATION } from '../js/frame.js';
@@ -15,7 +17,7 @@ import { EDGE_ATTRIBUTES, EDGE_VERTEX, FACE_ATTRIBUTES, FACE_VERTEX, STATE, STAT
 import { WALL_BUILD_HEIGHT } from '../js/gl/span.js';
 import { RENDERER_API } from '../js/render.js';
 import { createFakeGl } from './fake-gl.mjs';
-import { PALETTE, PLAN, STATE as PAGE, frameOf, mixColour, parseColour, sceneBlocks } from './gl-fixture.mjs';
+import { PALETTE, PLAN, STATE as PAGE, byItem, frameOf, itemBlocks, mixColour, parseColour, sceneBlocks } from './gl-fixture.mjs';
 
 const UPLOADS = ['bufferData', 'bufferSubData', 'texImage2D', 'texSubImage2D'];
 const BLOCK_PASSES = ['walls', 'leaves', 'furniture'];
@@ -93,7 +95,7 @@ test('the WebGL renderer has every renderer member', () => {
   assert.equal(renderer.wallBuildHeight, WALL_BUILD_HEIGHT);
   assert.deepEqual(renderer.pick(10, 10), { itemId: null, deskId: null, roomId: null });
   assert.deepEqual(Object.keys(renderer.debug).sort(),
-    ['clientPoint', 'counters', 'coverage', 'loseContext', 'only', 'palette', 'passes', 'pixel', 'restoreContext', 'setZoom']);
+    ['clientPoint', 'counters', 'coverage', 'itemBytes', 'loseContext', 'only', 'palette', 'passes', 'pixel', 'restoreContext', 'setZoom']);
   assert.equal(renderer.debug.only, null);
   assert.equal(renderer.setPalette(PALETTE), undefined);
   for (const set of ['setEditSelection', 'setDeskSelection', 'setRoomSelection', 'setHoverRoom']) {
@@ -285,20 +287,220 @@ test('a furniture change rebuilds the furniture mesh and nothing else', () => {
   const { gl, renderer, blocks, named } = setup();
   renderer.draw(frameOf(blocks));
   const from = gl.calls.length;
+  // An item named as changed is rewritten where it lies: two small
+  // uploads, one for its vertices and one for its outline records.
   renderer.furnitureChanged(new Set(['f-1']));
   renderer.draw(frameOf(blocks));
-  assert.equal(named(from, 'bufferData').length, 3);
-  assert.equal(renderer.debug.counters.geometryUploads, 5);
+  assert.equal(named(from, 'bufferData').length, 0);
+  assert.equal(named(from, 'bufferSubData').length, 2);
+  assert.equal(renderer.debug.counters.geometryUploads, 6);
 
-  // A new array is a change as well, and a floor that has grown past a row
-  // of reference numbers is given a taller texture.
+  // Every item may have changed: the whole furniture mesh goes up again.
+  renderer.furnitureChanged(undefined);
+  renderer.draw(frameOf(blocks));
+  assert.equal(named(from, 'bufferData').length, 3);
+  assert.equal(renderer.debug.counters.geometryUploads, 7);
+
+  // A floor that has grown past a row of reference numbers is given a
+  // taller texture.
   const many = Array.from({ length: STATE_WIDTH }, (_, i) => ({ ...blocks.furniture[0], itemId: `extra-${i}`, itemKey: `extra-${i}` }));
   const before = gl.calls.length;
+  renderer.furnitureChanged(undefined);
   renderer.draw(frameOf({ walls: blocks.walls, furniture: many }));
   assert.equal(named(before, 'bufferData').length, 3);
   assert.deepEqual(named(before, 'texImage2D').map((call) => call.args[4]), [2]);
   assert.equal(renderer.debug.counters.edges,
     opaqueRecords(blocks.walls.solids) + opaqueRecords(blocks.walls.leaves) + opaqueRecords(many));
+});
+
+// ---- editor moves: only the moved items' bytes go up
+
+// The furniture of a floor with some items' blocks replaced (or, with null,
+// removed), as the scene's Map has them after a change: the others keep the
+// very same arrays.
+function furnitureWith(blocks, replaced) {
+  const map = new Map(blocks.furnitureByItem ?? byItem(blocks.furniture));
+  for (const [key, list] of Object.entries(replaced)) {
+    if (list === null) map.delete(key); else map.set(key, list);
+  }
+  return { walls: blocks.walls, furniture: [...map.values()].flat(), furnitureByItem: map };
+}
+const moved = (id, dx) => {
+  const item = PLAN.furniture.find((candidate) => candidate.id === id);
+  return itemBlocks({ ...item, x: item.x + dx });
+};
+const groupsOf = (floor) => [...floor.furnitureByItem].map(([key, list]) => ({ key, blocks: list }));
+const bytesOf = (buffer) => [...new Uint8Array(buffer)];
+// The furniture slot's three buffers as last sent whole: the last three
+// bufferData calls of a full upload, which are its vertices, indices and
+// outline records.
+const furnitureBuffers = (named, from = 0) => {
+  const [vertices, indices, records] = named(from, 'bufferData').slice(-3).map((call) => call.args[1]);
+  return { vertices, indices, records };
+};
+
+test('a moved item rewrites only its own bytes', () => {
+  const { gl, refs, renderer, blocks, named } = setup();
+  renderer.draw(frameOf(blocks));
+  const from = gl.calls.length;
+  const before = { ...renderer.debug.counters };
+
+  const next = furnitureWith(blocks, { 'f-2': moved('f-2', 0.5) });
+  renderer.furnitureChanged(new Set(['f-2']));
+  renderer.draw(frameOf(next));
+
+  // Where the item lies in a full build of the same floor.
+  const full = blockMesh(groupsOf(next), refs);
+  const fullEdges = edgeRecords(groupsOf(next), refs);
+  const { vertexStart, vertexCount } = full.ranges.get('f-2');
+  const edge = fullEdges.ranges.get('f-2');
+  assert.ok(vertexStart > 0 && vertexCount > 0 && edge.start > 0, 'the item is neither first nor empty');
+  const bytes = { vertex: vertexCount * VERTEX_BYTES, edge: edge.count * EDGE_BYTES };
+  assert.deepEqual(renderer.debug.itemBytes('f-2'), bytes);
+  assert.equal(renderer.debug.itemBytes('nothing'), null);
+
+  assert.deepEqual(named(from, 'bufferData'), []);
+  const writes = named(from, 'bufferSubData');
+  assert.deepEqual(writes.map((call) => [call.args[1], call.args[2].byteLength]), [
+    [vertexStart * VERTEX_BYTES, bytes.vertex],
+    [edge.start * EDGE_BYTES, bytes.edge],
+  ]);
+  // The bytes are the moved item's, as a full build would have them.
+  assert.deepEqual(bytesOf(writes[0].args[2]), bytesOf(full.vertices).slice(vertexStart * VERTEX_BYTES, (vertexStart + vertexCount) * VERTEX_BYTES));
+  assert.deepEqual(bytesOf(writes[1].args[2]), bytesOf(fullEdges.records).slice(edge.start * EDGE_BYTES, (edge.start + edge.count) * EDGE_BYTES));
+  // Each goes into the buffer it belongs to; the index buffer is left alone.
+  assert.ok(!named(from, 'bindBuffer').some((call) => call.args[0] === gl.ELEMENT_ARRAY_BUFFER));
+  assert.deepEqual(renderer.debug.counters, {
+    ...before, draws: before.draws + 1, geometryUploads: before.geometryUploads + 2,
+    geometryBytes: before.geometryBytes + bytes.vertex + bytes.edge,
+  });
+  assert.deepEqual(named(from, 'texImage2D', 'texSubImage2D'), []);
+
+  // Nothing is left to send: the next frame uploads nothing.
+  const after = gl.calls.length;
+  renderer.draw(frameOf(next));
+  assert.deepEqual(named(after, ...UPLOADS), []);
+
+  // Several items in one frame are two writes each, and a key named twice
+  // before the frame is written once.
+  const again = gl.calls.length;
+  const both = furnitureWith(next, { 'f-1': moved('f-1', 0.5), 'f-3': moved('f-3', -0.5) });
+  renderer.furnitureChanged(new Set(['f-1']));
+  renderer.furnitureChanged(new Set(['f-1', 'f-3']));
+  renderer.draw(frameOf(both));
+  assert.equal(named(again, 'bufferSubData').length, 4);
+  assert.deepEqual(named(again, 'bufferData'), []);
+});
+
+test('added, removed and reshaped items rebuild once', () => {
+  const reshaped = itemBlocks({ id: 'f-3', type: 'desk', x: 9, y: 2, w: 1.6, d: 0.8 });
+  const added = itemBlocks({ id: 'f-9', type: 'desk', x: 4, y: 4, w: 1.6, d: 0.8 });
+  assert.notEqual(reshaped.length, sceneBlocks().furniture.filter((block) => block.itemId === 'f-3').length);
+  const cases = {
+    'a key missing from the items': { named: ['f-2'], change: { 'f-2': null } },
+    'a key with no range': { named: ['f-9'], change: { 'f-9': added } },
+    'an item whose block count changed': { named: ['f-3'], change: { 'f-3': reshaped } },
+    'every item': { named: undefined, change: { 'f-1': moved('f-1', 0.5) } },
+    'a changed item among others that only moved': { named: ['f-1', 'f-3'], change: { 'f-1': moved('f-1', 0.5), 'f-3': reshaped } },
+  };
+  for (const [what, { named: keys, change }] of Object.entries(cases)) {
+    const { gl, refs, renderer, blocks, named } = setup();
+    renderer.draw(frameOf(blocks));
+    const from = gl.calls.length;
+    const uploads = renderer.debug.counters.geometryUploads;
+    const floor = furnitureWith(blocks, change);
+    renderer.furnitureChanged(keys && new Set(keys));
+    renderer.draw(frameOf(floor));
+    assert.equal(named(from, 'bufferData').length, 3, `${what}: a vertex, an index and an outline buffer`);
+    assert.deepEqual(named(from, 'bufferSubData'), [], what);
+    assert.equal(renderer.debug.counters.geometryUploads, uploads + 1, what);
+    // The buffers are the new floor's, whole.
+    const sent = furnitureBuffers(named, from);
+    assert.deepEqual(bytesOf(sent.vertices), bytesOf(blockMesh(groupsOf(floor), refs).vertices), what);
+    assert.deepEqual(bytesOf(sent.records), bytesOf(edgeRecords(groupsOf(floor), refs).records), what);
+    // Once: the same floor again sends nothing.
+    const after = gl.calls.length;
+    renderer.draw(frameOf(floor));
+    assert.deepEqual(named(after, ...UPLOADS), [], what);
+  }
+});
+
+test('references and selection survive a move and a rebuild', () => {
+  const desks = new Map([['desk-0', 'f-1'], ['desk-1', 'f-2']]);
+  const { gl, refs, renderer, blocks, named, drawsOf } = setup({ itemOfDesk: (id) => desks.get(id) ?? null });
+  renderer.draw(frameOf(blocks));
+  renderer.setEditSelection(['f-1', 'f-3']);
+  renderer.setDeskSelection('desk-1');
+  renderer.draw(frameOf(blocks));
+  const numbers = () => ['f-1', 'f-2', 'f-3'].map((key) => refs.item(key));
+  const before = numbers();
+  assert.equal(new Set(before).size, 3);
+  // The state texture's bytes for the three items. Whenever this is read the
+  // texture has been sent whole after its last change (checked below), so
+  // the array it was sent from is what the card holds.
+  const state = () => {
+    const bytes = named(0, 'texImage2D').filter((call) => call.args[2] === gl.R8UI).at(-1).args[8];
+    return numbers().map((ref) => bytes[ref]);
+  };
+  const MARKED = [STATE.SELECTED, STATE.DESK_SELECTED, STATE.SELECTED];
+  assert.deepEqual(state(), MARKED);
+
+  // A move: the item's vertices still carry its number, and the state
+  // texture is not sent again.
+  let from = gl.calls.length;
+  const next = furnitureWith(blocks, { 'f-1': moved('f-1', 0.5) });
+  renderer.furnitureChanged(new Set(['f-1']));
+  renderer.draw(frameOf(next));
+  const [vertices] = named(from, 'bufferSubData');
+  assert.equal(new DataView(vertices.args[2].buffer, vertices.args[2].byteOffset).getUint32(VERTEX_LAYOUT.aRef, true), before[0]);
+  assert.deepEqual(named(from, 'texImage2D', 'texSubImage2D'), []);
+  assert.deepEqual(numbers(), before);
+  assert.deepEqual(state(), MARKED);
+
+  // A rebuild that adds a row's worth of items, so the state texture grows
+  // and is sent whole: the numbers and every bit are as they were, and the
+  // selected desk's accent outline is still drawn.
+  from = gl.calls.length;
+  const extra = Object.fromEntries(Array.from({ length: STATE_WIDTH }, (_, i) => [`extra-${i}`,
+    itemBlocks({ id: `extra-${i}`, type: 'block', x: 3, y: 3, w: 1, d: 1, h: 1, mat: 'cabinet' })]));
+  const grown = furnitureWith(next, extra);
+  renderer.furnitureChanged(new Set(Object.keys(extra)));
+  renderer.draw(frameOf(grown));
+  assert.equal(named(from, 'bufferData').length, 3);
+  assert.deepEqual(named(from, 'texImage2D').map((call) => call.args[4]), [2]);
+  assert.deepEqual(numbers(), before);
+  assert.deepEqual(state(), MARKED);
+  assert.ok(drawsOf(from).some((draw) => draw.pass === 'accent-edges'));
+});
+
+test('a restored context uploads the moved bytes', () => {
+  const { gl, refs, renderer, blocks, named } = setup();
+  renderer.draw(frameOf(blocks));
+  const first = furnitureBuffers(named);
+
+  const once = furnitureWith(blocks, { 'f-2': moved('f-2', 0.5) });
+  renderer.furnitureChanged(new Set(['f-2']));
+  renderer.draw(frameOf(once));
+  // A move made while the context is gone is kept as well.
+  renderer.contextLost();
+  const twice = furnitureWith(once, { 'f-1': moved('f-1', -0.5) });
+  renderer.furnitureChanged(new Set(['f-1']));
+  renderer.draw(frameOf(twice));
+
+  const from = gl.calls.length;
+  renderer.contextRestored();
+  const sent = furnitureBuffers(named, from);
+  assert.deepEqual(bytesOf(sent.vertices), bytesOf(blockMesh(groupsOf(twice), refs).vertices));
+  assert.deepEqual(bytesOf(sent.records), bytesOf(edgeRecords(groupsOf(twice), refs).records));
+  assert.notDeepEqual(bytesOf(sent.vertices), bytesOf(blockMesh(groupsOf(furnitureWith(blocks, {})), refs).vertices));
+  // The very arrays that were written into, not copies, and no partial
+  // upload of a move the card has forgotten.
+  assert.equal(sent.vertices, first.vertices);
+  assert.equal(sent.records, first.records);
+  assert.deepEqual(named(from, 'bufferSubData'), []);
+  const after = gl.calls.length;
+  renderer.draw(frameOf(twice));
+  assert.deepEqual(named(after, ...UPLOADS), []);
 });
 
 test('items without an id are told apart by their keys', () => {
@@ -795,6 +997,8 @@ test('glazing follows opaque faces and edges and obeys its toggle', () => {
   // item of furniture goes with the furniture.
   const cabinet = blocks.furniture.filter((block) => block.itemId === 'f-3').map((block) => ({ ...block, mat: 'glass' }));
   const glazed = { walls: blocks.walls, furniture: [...blocks.furniture.filter((block) => block.itemId !== 'f-3'), ...cabinet] };
+  // The cabinet changed from opaque to glazing, which no in-place write can do.
+  renderer.furnitureChanged(new Set(['f-3']));
   renderer.draw(frameOf(glazed));
   assert.deepEqual(renderer.debug.passes.slice(-4), ['glass', 'glass', 'glass-edges', 'glass-edges']);
   renderer.draw(frameOf(glazed, { ...PAGE, furniture: false }));
@@ -802,6 +1006,7 @@ test('glazing follows opaque faces and edges and obeys its toggle', () => {
   // A skin without block outlines still outlines its glazing.
   renderer.setPalette({ ...PALETTE, edgeOpacity: 0 });
   from = gl.calls.length;
+  renderer.furnitureChanged(new Set(['f-3']));
   renderer.draw(frameOf(blocks));
   assert.deepEqual(renderer.debug.passes.slice(-2), ['glass', 'glass-edges']);
   assert.equal(drawsOf(from).at(-1).mask, false);

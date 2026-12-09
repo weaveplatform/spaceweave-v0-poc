@@ -10,6 +10,8 @@
 // the cut walls are in, so a selection of any size is one small upload.
 // What is under the pointer is read from one pixel, drawn again in
 // reference numbers (picking.js), so nothing is tested shape by shape.
+// A drag of furniture rewrites the moved items' bytes where they lie in the
+// buffers; only an item added, removed or reshaped rebuilds them all.
 //
 // A frame is painted in this order: the ground (shadow, slab, floors, the
 // highlighted room's tint), which lies under every block and so needs no
@@ -23,7 +25,9 @@
 
 import { PX_PER_M, SELECTED_BRIGHTNESS, SELECTED_SATURATION } from '../frame.js';
 import { floorFootprint } from '../geometry.js';
-import { EDGE_BYTES, EDGE_LAYOUT, VERTEX_BYTES, VERTEX_LAYOUT, blockMesh, createRefs, edgeRecords } from './buffers.js';
+import {
+  EDGE_BYTES, EDGE_LAYOUT, VERTEX_BYTES, VERTEX_LAYOUT, blockMesh, createRefs, edgeRecords, writeItem, writeItemEdges,
+} from './buffers.js';
 import { COLOUR_ROW, colourTable, toRgba } from './colours.js';
 import { SHADOW_OFFSETS, groundMesh } from './ground.js';
 import { canvasSize, clipMatrix, depthRangeOf } from './matrix.js';
@@ -65,22 +69,14 @@ const ROOM_TINT = { opacity: 0.22, height: 0.01 };
 
 const isOpaque = (block) => block.mat !== 'glass';
 
-// Furniture arrives as one flat array in item order; an item's blocks are
-// the consecutive ones that carry its key. The key and not the id: an item
-// read from a plan may have no id, and items grouped by a missing id would
-// all share one reference number and could not be told apart.
-function itemGroups(blocks) {
-  const groups = [];
-  let group = null;
-  for (const block of blocks) {
-    if (!group || group.key !== block.itemKey) {
-      group = { key: block.itemKey, blocks: [] };
-      groups.push(group);
-    }
-    group.blocks.push(block);
-  }
-  return groups;
-}
+// Furniture arrives as a Map from item key to that item's blocks, in item
+// order. The key and not the id: an item read from a plan may have no id, and
+// items grouped by a missing id would all share one reference number and
+// could not be told apart.
+const itemGroups = (byItem) => [...byItem].map(([key, blocks]) => ({ key, blocks }));
+
+// Pending furniture change that means "every item may have changed".
+const ALL = 'all';
 
 // hooks is the scene's and is not called from here: pick only answers what
 // is at a point, and the pointer listeners (pointer.js) decide what that
@@ -126,8 +122,11 @@ export function createGlRenderer({
   let selectedRefs = new Set();
   const deskRefs = { [STATE.DESK_HOVER]: 0, [STATE.DESK_SELECTED]: 0 };
   let wallsSource = null;
-  let furnitureSource = null;
-  let furnitureStale = true;
+  // What the scene has said changed in the furniture since the last frame: ALL
+  // (the first frame, an undo, a skin that reshapes blocks) or the keys of
+  // the items it names. A new array of blocks is not itself a change, because
+  // a drag makes one every frame and only the dragged items differ.
+  let furniturePending = ALL;
 
   let inputs = null;
   let transform = { k: 1, x: 0, y: 0 };
@@ -153,6 +152,7 @@ export function createGlRenderer({
     palette: null,
     coverage,
     pixel,
+    itemBytes,
     clientPoint,
     // Moves the canvas and not the page's overlay, so a trial can read the
     // picture at a stated scale; the page's fit puts both back together.
@@ -268,6 +268,8 @@ export function createGlRenderer({
 
   function upload(slot) {
     const { mesh } = slot;
+    // The whole mesh is going up, moved items' bytes included.
+    slot.patches?.clear();
     slot.vao ??= gl.createVertexArray();
     slot.vertexBuffer ??= gl.createBuffer();
     slot.indexBuffer ??= gl.createBuffer();
@@ -296,6 +298,31 @@ export function createGlRenderer({
     slot.stale = false;
     debug.counters.geometryUploads += 1;
     debug.counters.geometryBytes += mesh.vertices.byteLength + mesh.indices.byteLength + slot.edges.records.byteLength;
+  }
+
+  // An item's moved bytes go up where they lie in the buffers already made:
+  // its vertices and its outline records, one call each. The index buffer
+  // stays, because moving or turning an item leaves its topology alone.
+  function patch(slot) {
+    const { mesh } = slot;
+    for (const { vertex, edge } of slot.patches.values()) {
+      const vertexAt = vertex.vertexStart * VERTEX_BYTES;
+      const vertexBytes = new Uint8Array(mesh.vertices, vertexAt, vertex.vertexCount * VERTEX_BYTES);
+      gl.bindBuffer(gl.ARRAY_BUFFER, slot.vertexBuffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, vertexAt, vertexBytes);
+      const edgeBytes = new Uint8Array(slot.edges.records, edge.start * EDGE_BYTES, edge.count * EDGE_BYTES);
+      gl.bindBuffer(gl.ARRAY_BUFFER, slot.edgeBuffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER, edge.start * EDGE_BYTES, edgeBytes);
+      debug.counters.geometryUploads += 2;
+      debug.counters.geometryBytes += vertexBytes.byteLength + edgeBytes.byteLength;
+    }
+    slot.patches.clear();
+  }
+
+  // Brings a slot's buffers up to date with its kept arrays.
+  function flush(slot) {
+    if (slot.stale) upload(slot);
+    else if (slot.patches?.size) patch(slot);
   }
 
   function uploadState() {
@@ -410,6 +437,28 @@ export function createGlRenderer({
     redraw();
   }
 
+  // Rewrites the named items' bytes in the kept arrays and queues them for
+  // upload. It says false, with the caller to rebuild every item, when an
+  // item was removed or added or changed shape: those are single events and
+  // an in-place write cannot make room for them.
+  function moveItems(byItem) {
+    const slot = meshes.furniture;
+    const written = new Map();
+    for (const key of furniturePending) {
+      const blocks = byItem.get(key);
+      if (!blocks) return false;
+      const vertex = writeItem(slot.mesh, key, blocks, refs);
+      const edge = vertex && writeItemEdges(slot.edges, key, blocks, refs);
+      if (!edge) return false;
+      written.set(key, { vertex, edge });
+    }
+    // Only now: a failed item above leaves the slot to be rebuilt, which
+    // discards whatever was queued for it.
+    slot.patches ??= new Map();
+    for (const [key, ranges] of written) slot.patches.set(key, ranges);
+    return true;
+  }
+
   function sync(frame) {
     // The scene gives the skin before the first frame; a frame without one
     // would be drawn in no colours at all.
@@ -419,11 +468,10 @@ export function createGlRenderer({
       setMesh('walls', [{ key: null, blocks: frame.walls.solids }]);
       setMesh('leaves', [{ key: null, blocks: frame.walls.leaves }]);
     }
-    if (furnitureStale || frame.furniture !== furnitureSource) {
-      furnitureSource = frame.furniture;
-      furnitureStale = false;
-      setMesh('furniture', itemGroups(frame.furniture));
+    if (furniturePending !== null && !(furniturePending !== ALL && moveItems(frame.furnitureByItem))) {
+      setMesh('furniture', itemGroups(frame.furnitureByItem));
     }
+    furniturePending = null;
     fitState();
     if (frame.cutWalls !== lastCut) {
       lastCut = frame.cutWalls;
@@ -443,7 +491,7 @@ export function createGlRenderer({
   function paint() {
     const drawn = { prisms: 0, faces: 0 };
     if (lost || !inputs) return drawn;
-    for (const slot of slots) if (slot.stale) upload(slot);
+    for (const slot of slots) flush(slot);
     if (stateStale !== null) uploadState();
 
     gl.clearColor(0, 0, 0, 0);
@@ -717,6 +765,7 @@ export function createGlRenderer({
     for (const slot of slots) {
       slot.vao = slot.vertexBuffer = slot.indexBuffer = slot.edgeVao = slot.edgeBuffer = slot.partVaos = null;
       slot.stale = true;
+      slot.patches?.clear();
     }
     createPrograms();
     if (colours) uploadColours();
@@ -747,7 +796,7 @@ export function createGlRenderer({
     if (px < 0 || py < 0 || px >= width || py >= height) return { ...NOTHING };
     // A pick can come before the frame that follows a change (a click
     // straight after a toggle); it must read the floor as it now is.
-    for (const slot of slots) if (slot.stale) upload(slot);
+    for (const slot of slots) flush(slot);
     if (stateStale !== null) uploadState();
 
     const { view } = inputs;
@@ -784,6 +833,15 @@ export function createGlRenderer({
   }
 
   // ---- test hooks
+  // The bytes an item's blocks and outline records take in the furniture
+  // buffers, or null for a key with no place there.
+  function itemBytes(key) {
+    const { mesh, edges: records } = meshes.furniture;
+    const vertex = mesh?.ranges.get(key);
+    const edge = records?.ranges.get(key);
+    return vertex && edge ? { vertex: vertex.vertexCount * VERTEX_BYTES, edge: edge.count * EDGE_BYTES } : null;
+  }
+
   // The drawing buffer is cleared once the browser has shown it, so each of
   // these draws before it reads.
   function coverage() {
@@ -840,7 +898,16 @@ export function createGlRenderer({
   return {
     wallBuildHeight: WALL_BUILD_HEIGHT,
     draw, setZoom, resize, setPalette,
-    furnitureChanged() { furnitureStale = true; },
+    // changed is a Set of item keys, or undefined when any may have changed.
+    furnitureChanged(changed) {
+      if (furniturePending === ALL) return;
+      if (changed === undefined || changed === null) {
+        furniturePending = ALL;
+        return;
+      }
+      furniturePending ??= new Set();
+      for (const key of changed) furniturePending.add(key);
+    },
     setEditSelection,
     setDeskSelection(id) { setDesk(STATE.DESK_SELECTED, id); },
     setDeskHover(id) { setDesk(STATE.DESK_HOVER, id); },

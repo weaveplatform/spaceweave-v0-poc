@@ -45,10 +45,14 @@ export const SCENE_API = Object.freeze([
 //                         that height
 //   draw(frame)           draws one frame and returns { prisms, faces }. frame
 //                         is { state, view, sameView, palette, walls,
-//                         furniture, cutWalls, cutHeight }; walls is
-//                         { solids, leaves }, furniture the flat block array,
-//                         cutWalls a Set of wall ids or null. The first frame
-//                         has sameView false
+//                         furniture, furnitureByItem, cutWalls, cutHeight };
+//                         walls is { solids, leaves }, furniture the flat
+//                         block array, furnitureByItem the same blocks as a
+//                         Map from item key to that item's blocks in item
+//                         order (a renderer that rewrites one item at a time
+//                         reads it, and must not change it), cutWalls a Set
+//                         of wall ids or null. The first frame has sameView
+//                         false
 //   setZoom(transform)    follows the d3 zoom transform. It is called on every
 //                         zoom event and once more when a gesture settles, and
 //                         it owns the viewport group's transform and --zoom-k:
@@ -544,7 +548,9 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     if (mode === 'room') cutWalls = roomCutaways(activeRoom.polygon, view, state.wallHeight);
     else if (mode === 'exterior') cutWalls = exteriorCutaways(walls.solids, view);
 
-    const drawn = renderer.draw({ state, view, sameView, palette, walls, furniture, cutWalls, cutHeight });
+    const drawn = renderer.draw({
+      state, view, sameView, palette, walls, furniture, furnitureByItem: prismsOf, cutWalls, cutHeight,
+    });
 
     // Labels
     if (!sameView || lastLabels !== state.labels) {
