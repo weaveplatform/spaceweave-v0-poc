@@ -23,6 +23,7 @@ import (
 	"github.com/weaveplatform/spaceweave/internal/floorplans/processing/convert"
 	"github.com/weaveplatform/spaceweave/internal/kernel"
 	transport "github.com/weaveplatform/spaceweave/internal/platform/gen/api"
+	"github.com/weaveplatform/spaceweave/internal/platform/telemetry"
 )
 
 const productPrefix = "/api/v1"
@@ -38,6 +39,7 @@ func (s *Server) ProductHandler() http.Handler {
 	// Only JSON is compressed: images and other artifacts are already compressed,
 	// and problem responses are too small to gain. Middleware must be added before
 	// any route, and HandlerWithOptions registers them.
+	r.Use(telemetry.Route)
 	r.Use(middleware.Compress(5, "application/json"))
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		_ = productProblem(http.StatusNotFound, "Resource not found.").write(w)
