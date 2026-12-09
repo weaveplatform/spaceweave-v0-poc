@@ -1,0 +1,15 @@
+# Compose and the test harness use the same Collector. With no batch processor,
+# the debug exporter prints each metric and span as it arrives.
+receivers:
+  otlp:
+    protocols:
+      http:
+        # Outside the container, the default localhost listener is unreachable.
+        endpoint: 0.0.0.0:4318
+exporters:
+  debug:
+    verbosity: detailed
+service:
+  pipelines:
+    metrics: {receivers: [otlp], exporters: [debug]}
+    traces: {receivers: [otlp], exporters: [debug]}

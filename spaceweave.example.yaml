@@ -38,6 +38,12 @@ serve:
       requests: 30
       per: 1m
 
+# Metrics and traces pushed over OTLP/HTTP to an OpenTelemetry Collector.
+# Empty exports nothing and dials nothing, unless OTEL_EXPORTER_OTLP_ENDPOINT
+# (or its _METRICS_ or _TRACES_ form) is set. Only `serve` exports.
+telemetry:
+  endpoint: ""                                  # SPACEWEAVE_TELEMETRY_ENDPOINT, --telemetry-endpoint; e.g. http://localhost:4318
+
 # A run stops at whichever limit it hits first. A valid trace by then is
 # still published as a draft, marked as stopped early.
 limits:

@@ -551,6 +551,13 @@ needs nothing installed but serves a single server. To use PostgreSQL, run
 or point `SPACEWEAVE_DATABASE_URL` at your own server. `serve` brings the
 tables up to date when it starts; `spaceweave migrate up` does it beforehand,
 and `spaceweave migrate status` shows where a database stands.
+
+`SPACEWEAVE_TELEMETRY_ENDPOINT=http://otel-collector:4318 docker compose --profile telemetry up --build -d`
+runs an OpenTelemetry Collector and configures the server to push metrics and traces to it.
+Use `docker compose logs -f otel-collector` to see what arrives. Outside Compose,
+set `telemetry.endpoint`, `serve --telemetry-endpoint` or a standard
+`OTEL_EXPORTER_OTLP_*` endpoint variable. The configured base URL is logged.
+For authorization, use the standard OTLP headers. With no endpoint set, nothing is exported.
 Use `docker compose logs -f` to view logs and `docker compose down` to stop;
 stopping preserves the volumes. The image includes Node 22 for plan validation.
 The viewer loads D3 from jsDelivr, so the browser

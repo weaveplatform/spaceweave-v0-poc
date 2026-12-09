@@ -167,7 +167,7 @@ func TestUnitValidate(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if len(Env) != 14+22 { // 22 blob variables, checked in TestUnitBlobEnvironment
+	if len(Env) != 15+22 { // 22 blob variables, checked in TestUnitBlobEnvironment
 		t.Fatal("Env documents every variable applyEnv reads")
 	}
 }
@@ -252,5 +252,42 @@ func TestUnitRateLimits(t *testing.T) {
 	}
 	if _, err := Load(p, true, env(nil)); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("unknown key: %v", err)
+	}
+}
+
+func TestUnitTelemetrySetting(t *testing.T) {
+	const key = "SPACEWEAVE_TELEMETRY_ENDPOINT"
+	const fromFile = "http://file:4318"
+	const fromEnv = "http://env:4318"
+	p := write(t, "telemetry: {endpoint: "+fromFile+"}")
+	for _, tc := range []struct {
+		name string
+		vars map[string]string
+		want string
+	}{
+		{"file", nil, fromFile},
+		{"environment", map[string]string{key: fromEnv}, fromEnv},
+		{"empty_environment", map[string]string{key: ""}, fromFile},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := Load(p, true, env(tc.vars))
+			if err != nil || c.Telemetry.Endpoint != tc.want {
+				t.Fatalf("endpoint %q, want %q, err %v", c.Telemetry.Endpoint, tc.want, err)
+			}
+		})
+	}
+	for _, endpoint := range []string{"localhost:4318", "ftp://x:4318", "http://", "http://:4318", "http://x:4318/?a=1", "http://x:4318/v1/metrics", "http://x/#frag", "http://x?", "https://x/%2F"} {
+		if _, err := Load(p, true, env(map[string]string{key: endpoint})); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%q: got %v, want ErrInvalid", endpoint, err)
+		}
+	}
+	if _, err := Load(write(t, "telemetry: {endpont: x}"), true, env(nil)); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "field endpont not found") {
+		t.Fatalf("unknown telemetry key: %v", err)
+	}
+	for _, endpoint := range []string{"https://user@collector.invalid", "https://user:example-password@collector.invalid"} {
+		if _, err := Load(p, true, env(map[string]string{key: endpoint})); !errors.Is(err, ErrInvalid) ||
+			!strings.Contains(err.Error(), "user information") || strings.Contains(err.Error(), endpoint) {
+			t.Fatalf("expected a validation error that omits the URL, got %v", err)
+		}
 	}
 }
