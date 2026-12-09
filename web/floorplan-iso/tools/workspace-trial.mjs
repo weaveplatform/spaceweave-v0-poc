@@ -38,6 +38,20 @@ try {
     }
     throw Error(`Timed out: ${expression}`);
   };
+  // Page.reload answers before the new document has replaced the old one,
+  // and the old one still says its floor is built. A wait that began at once
+  // was answered by the page being left, and the step after it met a document
+  // with nothing in it yet. The mark dies with the document it is set on.
+  const reload = async () => {
+    await evaluate('globalThis.leaving=true');
+    await page.call('Page.reload');
+    for (let i = 0; i < 200; i++) {
+      // A question put while the documents change over may get no answer.
+      if (await evaluate('!globalThis.leaving&&document.readyState==="complete"').catch(() => false)) return;
+      await new Promise(r => setTimeout(r, 75));
+    }
+    throw Error('Timed out: the page did not reload');
+  };
   const clickAt = async ({ x, y }) => {
     await page.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
     await page.call('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
@@ -190,7 +204,7 @@ try {
   await evaluate('floorplan.refreshCatalog()');
   await waitFor('floorplan.state.build===1&&!floorplan.state.moving&&!document.querySelector("#layers").hidden');
 
-  tracer = 'claude'; await page.call('Page.reload');
+  tracer = 'claude'; await reload();
   await waitFor('Boolean(globalThis.floorplan)&&floorplan.state.build===1&&!floorplan.state.moving&&!document.querySelector("#send-back").hidden');
   await click('#tab-review'); await click('#send-back');
   await evaluate('document.querySelector("#reject-note").value="Trial correction note"');
@@ -208,7 +222,7 @@ try {
 
   tracer = 'auto';
   await page.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-  await page.call('Page.reload');
+  await reload();
   await waitFor('Boolean(globalThis.floorplan)&&floorplan.state.build===1&&!floorplan.state.moving');
   assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'), 'mobile layout must not overflow horizontally');
   await snapshot('mobile');
