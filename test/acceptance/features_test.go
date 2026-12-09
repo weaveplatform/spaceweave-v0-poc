@@ -1,10 +1,12 @@
 package acceptance
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -46,6 +48,16 @@ type featureWorld struct {
 	revoked string
 	// stopped is the output of a server that refused to start.
 	refused string
+	// streams are the readings streams the scenario holds open, oldest
+	// first.
+	streams []*heldStream
+}
+
+// heldStream is an open readings stream.
+type heldStream struct {
+	body   *bufio.Reader
+	close  func()
+	cancel context.CancelFunc
 }
 
 func TestAccFeatures(t *testing.T) {
@@ -64,6 +76,11 @@ func TestAccFeatures(t *testing.T) {
 			})
 			sc.After(
 				func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+					// An open stream would hold the server's shutdown up
+					// until the stream ends, so close them first.
+					for _, s := range world.streams {
+						s.close()
+					}
 					if world.server != nil {
 						world.server.stop()
 					}
@@ -199,6 +216,22 @@ func TestAccFeatures(t *testing.T) {
 			sc.Step(`^the floorplan is still a draft with a saved edit$`, func() error { return world.savedEdit() })
 			sc.Step(`^the remote CLI publishes the saved edit$`, func() error { return world.publishSaved() })
 			sc.Step(`^the model has the tree and the traced model does not$`, func() error { return world.publishedTree() })
+			sc.Step(
+				`^an? "([^"]+)" client opens the runtime resources stream$`,
+				func(ctx context.Context, role string) error { return world.openStream(ctx, role, false) },
+			)
+			sc.Step(
+				`^an? "([^"]+)" client holds two runtime resources streams open$`,
+				func(ctx context.Context, role string) error {
+					for range 2 {
+						if err := world.openStream(ctx, role, true); err != nil {
+							return err
+						}
+					}
+					return nil
+				},
+			)
+			sc.Step(`^the stream sends a reading with memory for data$`, func() error { return world.streamedReading() })
 			brandingSteps(sc, func() *featureWorld { return world })
 			workplaceSteps(sc, func() *featureWorld { return world })
 		},
@@ -293,6 +326,112 @@ func (w *featureWorld) request(credential, method, path, body string, guarded bo
 	w.body, err = io.ReadAll(res.Body)
 	if err != nil {
 		return fmt.Errorf("read response: %w", err)
+	}
+	return nil
+}
+
+// streamEventWait bounds the wait for a stream's next event; readings come
+// every second.
+const streamEventWait = 5 * time.Second
+
+// openResourceStream opens the readings stream with token. Cancelling ctx,
+// or the returned cancel, closes it.
+func openResourceStream(ctx context.Context, base, token string) (*heldStream, *http.Response, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/operator/v1/runtime/resources", nil)
+	if err != nil {
+		cancel()
+		return nil, nil, fmt.Errorf("create request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	timer := time.AfterFunc(streamEventWait, cancel)
+	defer timer.Stop()
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		cancel()
+		return nil, nil, fmt.Errorf("open stream: %w", err)
+	}
+	return &heldStream{
+		body:   bufio.NewReader(res.Body),
+		cancel: cancel,
+		close: func() {
+			cancel()
+			_ = res.Body.Close()
+		},
+	}, res, nil
+}
+
+// event reads the next event, without the blank line that ends it. It is
+// io.EOF when the server has ended the stream between events.
+func (s *heldStream) event() (string, error) {
+	timer := time.AfterFunc(streamEventWait, s.cancel)
+	defer timer.Stop()
+	var lines []string
+	for {
+		line, err := s.body.ReadString('\n')
+		if errors.Is(err, io.EOF) && len(lines) == 0 && line == "" {
+			return "", io.EOF
+		}
+		if err != nil {
+			return "", fmt.Errorf("read event after %q: %w", lines, err)
+		}
+		if line = strings.TrimSuffix(line, "\n"); line == "" {
+			return strings.Join(lines, "\n"), nil
+		}
+		lines = append(lines, line)
+	}
+}
+
+// openStream opens the readings stream as role. A 200 is held open in
+// w.streams once its retry has arrived; any other answer is recorded as
+// request records it, for the problem steps, unless held requires a 200.
+func (w *featureWorld) openStream(ctx context.Context, role string, held bool) error {
+	s, res, err := openResourceStream(ctx, w.server.base, w.token(role))
+	if err != nil {
+		return err
+	}
+	w.status, w.header = res.StatusCode, res.Header.Clone()
+	if res.StatusCode != http.StatusOK {
+		defer s.close()
+		if w.body, err = io.ReadAll(res.Body); err != nil {
+			return fmt.Errorf("read response: %w", err)
+		}
+		if held {
+			return fmt.Errorf("HTTP %d: %s", res.StatusCode, w.body)
+		}
+		return nil
+	}
+	w.streams = append(w.streams, s)
+	ev, err := s.event()
+	if err != nil {
+		return err
+	}
+	if ev != "retry: 3000" {
+		return fmt.Errorf("first event %q", ev)
+	}
+	return nil
+}
+
+// streamedReading checks the next event of the newest stream is a reading
+// of a server that holds live data.
+func (w *featureWorld) streamedReading() error {
+	if len(w.streams) == 0 {
+		return errors.New("no stream is open")
+	}
+	ev, err := w.streams[len(w.streams)-1].event()
+	if err != nil {
+		return err
+	}
+	_, data, ok := strings.Cut(ev, "\ndata: ")
+	if !strings.HasPrefix(ev, "event: reading\nid: ") || !ok {
+		return fmt.Errorf("not a reading: %q", ev)
+	}
+	var r struct{ Memory struct{ ForData int64 } }
+	if err := json.Unmarshal([]byte(data), &r); err != nil {
+		return fmt.Errorf("decode reading: %w", err)
+	}
+	if r.Memory.ForData <= 0 {
+		return fmt.Errorf("no memory for data: %s", data)
 	}
 	return nil
 }

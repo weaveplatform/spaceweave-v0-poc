@@ -41,6 +41,7 @@ func TestUnitRouteActions(t *testing.T) {
 		{"GET", "/generated/catalog.json", page(actsOn(kernel.ListFloorPlans, allPlans))},
 		{"GET", "/", page(acts(kernel.ListFloorPlans))},
 		{"GET", "/operator/v1/runtime", actsOn(kernel.GetRuntimeDiagnostics, kernel.RuntimeSRN)},
+		{"GET", "/operator/v1/runtime/resources", actsOn(kernel.GetRuntimeDiagnostics, kernel.RuntimeSRN)},
 		{"PUT", "/operator/v1/branding", actsOn(kernel.UpdateBranding, kernel.BrandSRN)},
 		{"GET", "/operator/v1/places", acts(kernel.ListSites)},
 		{"PUT", "/operator/v1/organisation", actsOn(kernel.UpdateOrganisation, kernel.OrganisationSRN)},

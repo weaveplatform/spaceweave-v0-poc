@@ -35,6 +35,7 @@ import (
 	idhttp "github.com/weaveplatform/spaceweave/internal/identity/adapters/http"
 	"github.com/weaveplatform/spaceweave/internal/platform/buildinfo"
 	operator "github.com/weaveplatform/spaceweave/internal/platform/gen/operator"
+	"github.com/weaveplatform/spaceweave/internal/platform/resources"
 	"github.com/weaveplatform/spaceweave/internal/platform/sqldb"
 )
 
@@ -405,6 +406,11 @@ func serveCmd(app App, f *flags) *cobra.Command {
 				Access:    people,
 				Events:    ev.Module,
 				RateLimit: limit,
+				Resources: resources.NewSampler(
+					resources.NewSource(os.DirFS("/")).Read,
+					resources.Interval,
+					time.Now,
+				),
 			}
 			hs := &http.Server{
 				Handler: application.Router(
@@ -424,6 +430,10 @@ func serveCmd(app App, f *flags) *cobra.Command {
 			}
 			d.log.Info("serving", "url", "http://"+ln.Addr().String()+"/", "site", s.Site)
 			return d.module.Run(cmd.Context(), func(ctx context.Context) error {
+				// Set before serving starts, so no request reads it while it
+				// is written. Streams must end when ctx does, before
+				// hs.Shutdown, or the shutdown would wait out its 5 s on them.
+				operator.Done = ctx.Done()
 				go application.Housekeep(ctx, people, d.c, time.Hour, d.log)
 				go ev.Run(ctx)
 				served := make(chan error, 1)
