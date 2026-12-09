@@ -12,6 +12,9 @@
 // reference numbers (picking.js), so nothing is tested shape by shape.
 // A drag of furniture rewrites the moved items' bytes where they lie in the
 // buffers; only an item added, removed or reshaped rebuilds them all.
+// The sketch skin's hatching is worked out per pixel by the block shader, so
+// it is two uniforms and stays on while the picture moves; the wobble and
+// the glow are the stylesheet's, applied to the finished canvas at rest.
 //
 // A frame is painted in this order: the ground (shadow, slab, floors, the
 // highlighted room's tint), which lies under every block and so needs no
@@ -30,7 +33,7 @@ import {
 } from './buffers.js';
 import { COLOUR_ROW, colourTable, toRgba } from './colours.js';
 import { SHADOW_OFFSETS, groundMesh } from './ground.js';
-import { canvasSize, clipMatrix, depthRangeOf } from './matrix.js';
+import { canvasSize, clipMatrix, depthRangeOf, pictureMatrix } from './matrix.js';
 import { createPicker, decodeRef, multiply, pickMatrix } from './picking.js';
 import {
   EDGE_ATTRIBUTES, EDGE_FRAGMENT, EDGE_VERTEX, FACE_ATTRIBUTES, FACE_FRAGMENT, FACE_VERTEX, PICK_FRAGMENT, PICK_VERTEX,
@@ -47,7 +50,10 @@ const EDGE_PASSES = [['wall-edges', 'walls'], ['leaf-edges', 'leaves'], ['furnit
 
 // What every program that places blocks is given each frame.
 const PLACING = ['uMatrix', 'uToViewer', 'uMetre', 'uScreenOffset', 'uWallHeight', 'uCutHeight', 'uBuild', 'uState'];
-const FACE_UNIFORMS = [...PLACING, 'uTurn', 'uShade', 'uColours', 'uTileLine', 'uTileWidth', 'uAccent', 'uRoomTint', 'uSelected'];
+const FACE_UNIFORMS = [
+  ...PLACING, 'uTurn', 'uShade', 'uColours', 'uTileLine', 'uTileWidth', 'uAccent', 'uRoomTint', 'uSelected',
+  'uPicture', 'uHatch', 'uHatchColour', 'uHatchPixel', 'uHatchOnly',
+];
 const EDGE_UNIFORMS = [...PLACING, 'uViewport', 'uPixelRatio', 'uEdgeWidth', 'uEdgeColour', 'uDash', 'uAccent', 'uAccentOnly'];
 // The pick program places blocks and nothing else: no screen offset, because
 // neither the shadow nor the tint is picked.
@@ -143,9 +149,10 @@ export function createGlRenderer({
   const debug = {
     counters: { draws: 0, geometryUploads: 0, geometryBytes: 0, stateUploads: 0, edges: 0 },
     passes: [],
-    // null, 'blocks' or 'edges'. 'edges' also drops the depth test, so a
-    // trial reads the lines alone, with none hidden behind a face that is
-    // not drawn.
+    // null, 'blocks', 'edges' or 'hatch'. 'edges' also drops the depth test,
+    // so a trial reads the lines alone, with none hidden behind a face that
+    // is not drawn. 'hatch' draws the blocks with the hatching in place of
+    // their colours, so a trial sees which faces carry it.
     only: null,
     // The palette last given, so a trial works out the colour a pixel should
     // have from the very numbers the picture was drawn with.
@@ -202,6 +209,8 @@ export function createGlRenderer({
     gl.useProgram(faces.program);
     gl.uniform2f(faces.uniforms.uShade, ...skin.shade);
     gl.uniform4f(faces.uniforms.uTileLine, ...skin.tileLine);
+    gl.uniform1f(faces.uniforms.uHatch, skin.hatch ? 1 : 0);
+    gl.uniform3f(faces.uniforms.uHatchColour, ...skin.hatchColour);
   }
 
   function createPrograms() {
@@ -532,6 +541,11 @@ export function createGlRenderer({
         gl.uniform2f(uniforms.uTurn, Math.cos(turn), Math.sin(turn));
         gl.uniform1i(uniforms.uColours, 1);
         gl.uniform1f(uniforms.uTileWidth, TILE_LINE_WIDTH * ratio);
+        gl.uniformMatrix4x2fv(uniforms.uPicture, false, pictureMatrix(view));
+        // One device pixel in the picture's units, which is what the
+        // hatching's anti-aliasing is measured against.
+        gl.uniform1f(uniforms.uHatchPixel, 1 / (transform.k * ratio));
+        gl.uniform1f(uniforms.uHatchOnly, debug.only === 'hatch' ? 1 : 0);
       } else {
         gl.uniform2f(uniforms.uViewport, gl.canvas.width, gl.canvas.height);
         gl.uniform1f(uniforms.uPixelRatio, ratio);
@@ -628,7 +642,7 @@ export function createGlRenderer({
     // A skin without outlines draws none; this rule is for the block
     // outlines only. A highlighted desk has its accent outline on every
     // skin, as its stroke on the SVG has.
-    const outlined = debug.only !== 'blocks' && held.palette.edgeOpacity > 0;
+    const outlined = (whole || debug.only === 'edges') && held.palette.edgeOpacity > 0;
     const accented = whole && inputs.enabled.furniture
       && Boolean(deskRefs[STATE.DESK_HOVER] || deskRefs[STATE.DESK_SELECTED]);
     if (outlined || accented) {
@@ -715,6 +729,10 @@ export function createGlRenderer({
       accent,
       shade: [palette.shadeMin, palette.shadeMax],
       tileLine: toRgba(palette.tileLine, parseColour),
+      // The pencil is the outline's colour at the hatching's own strength;
+      // the outline's opacity is not the pencil's.
+      hatch: Boolean(palette.hatch),
+      hatchColour: rgb(palette.edge),
       edges: {
         blocks: { colour: [...rgb(palette.edge), palette.edgeOpacity], width: palette.edgeWidth },
         slab: { ...SLAB_EDGE, colour: [...rgb(palette.edge), SLAB_EDGE.opacity] },

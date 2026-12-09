@@ -4,6 +4,7 @@
 // the frame, so animations only need to tween numbers in the state.
 
 import { deskTargets, createDeskHighlight } from '../desks.js';
+import { EFFECT_FILTERS } from '../effects.js';
 import { projectPrism, createItemOrderer, projectFootprint } from '../geometry.js';
 import { HATCHED, PLINTH, SELECTED_BRIGHTNESS, SELECTED_SATURATION, blockSpan, growth } from '../frame.js';
 import { selectionDelta } from '../selection.js';
@@ -11,6 +12,21 @@ import { isZone, spaceClass, spaceFill } from '../spaces.js';
 import { fmt, pathOf } from './path.js';
 
 const TILE = 0.3;
+
+// Everything the SVG renderer's <defs> holds: the two effect filters, the
+// ground shadow's blur, and the two pencil hatchings a hatched side face is
+// filled with a second time. The patterns' colour comes from the skin's own
+// custom property.
+export const SVG_DEFS = `${EFFECT_FILTERS}
+    <filter id="soft-shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+    <pattern id="hatch-light" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(55)">
+      <line x1="0" y1="0" x2="0" y2="6" style="stroke: var(--edge); stroke-opacity: .35; stroke-width: .7"/>
+    </pattern>
+    <pattern id="hatch-dark" width="3.5" height="3.5" patternUnits="userSpaceOnUse" patternTransform="rotate(55)">
+      <line x1="0" y1="0" x2="0" y2="3.5" style="stroke: var(--edge); stroke-opacity: .55; stroke-width: .8"/>
+    </pattern>`;
 
 // A selected face is shown by its colour, not a CSS filter: a filter per path is
 // re-run on every redraw and made zoom with everything selected 5x slower. The
@@ -75,24 +91,7 @@ export function createSvgRenderer({ svg, root, plan, footprint, rooms, hooks }) 
 
   // Filters and patterns that skins switch on through CSS (--solids-filter) or
   // the hatch flag. Their colours come from the same custom properties.
-  const defs = svg.append('defs').html(`
-    <filter id="sketch" x="-5%" y="-5%" width="110%" height="110%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7" result="noise"/>
-      <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.6" xChannelSelector="R" yChannelSelector="G"/>
-    </filter>
-    <filter id="glow" x="-10%" y="-10%" width="120%" height="120%">
-      <feGaussianBlur in="SourceGraphic" stdDeviation="2.2" result="blur"/>
-      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-    <filter id="soft-shadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="14"/>
-    </filter>
-    <pattern id="hatch-light" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(55)">
-      <line x1="0" y1="0" x2="0" y2="6" style="stroke: var(--edge); stroke-opacity: .35; stroke-width: .7"/>
-    </pattern>
-    <pattern id="hatch-dark" width="3.5" height="3.5" patternUnits="userSpaceOnUse" patternTransform="rotate(55)">
-      <line x1="0" y1="0" x2="0" y2="3.5" style="stroke: var(--edge); stroke-opacity: .55; stroke-width: .8"/>
-    </pattern>`);
+  const defs = svg.append('defs').html(SVG_DEFS);
 
   const gShadow = root.append('g').attr('class', 'shadow');
   const gBase = root.append('g').attr('class', 'base');

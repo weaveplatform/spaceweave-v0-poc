@@ -213,6 +213,11 @@ select, input[type="text"] { font: inherit; color: var(--ink); background: var(-
 .stage-gl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .stage-wrap[data-renderer="webgl"] #stage { position: relative; }
 .stage-wrap:has(#stage[hidden]) .stage-gl { display: none; }
+/* A skin's whole-picture effect (Sketch's wobble, Neon's glow) on the WebGL
+   picture: the canvas is filtered as one finished image, and only while it is
+   still, because the filter is run again each time the canvas changes. The
+   filters themselves are in the stage's <defs>. */
+.stage-wrap[data-renderer="webgl"]:not(.moving) .stage-gl { filter: var(--solids-filter); }
 /* The canvas has no element under the pointer to carry a cursor, so the
    stage says what the pointer is over (data-over) and takes the cursor a
    floor or a desk path has in the SVG picture. */

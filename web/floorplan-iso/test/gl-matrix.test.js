@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canvasSize, clipMatrix, depthRangeOf } from '../js/gl/matrix.js';
+import { canvasSize, clipMatrix, depthRangeOf, pictureMatrix } from '../js/gl/matrix.js';
 import { PX_PER_M } from '../js/frame.js';
 import { PRESETS, makeView } from '../js/projection.js';
 import { WALL_BUILD_HEIGHT } from '../js/gl/span.js';
@@ -41,6 +41,22 @@ test('clip coordinates are the SVG\'s pixels', () => {
   const m = clipMatrix(makeView(PRESETS.iso), { k: 1, x: 0, y: 0 }, SIZE, 30);
   assert.ok(m instanceof Float32Array && m.length === 16);
   assert.deepEqual([m[3], m[7], m[11], m[15]], [0, 0, 0, 1], 'w stays 1');
+});
+
+test('picture coordinates are the SVG\'s user units, whatever the zoom', () => {
+  for (const angles of VIEWS) {
+    const view = makeView({ ...angles, cx: PLAN.WIDTH / 2, cy: PLAN.DEPTH / 2 });
+    const m = pictureMatrix(view);
+    assert.ok(m instanceof Float32Array && m.length === 8, 'four columns of two');
+    for (const [x, y] of corners) {
+      for (const z of [0, 3]) {
+        const [sx, sy] = view.project(x, y, z);
+        // What the graphics card does with a matrix of four columns and two rows.
+        const got = [0, 1].map((r) => m[r] * x + m[2 + r] * y + m[4 + r] * z + m[6 + r]);
+        assert.ok(Math.abs(got[0] - PX_PER_M * sx) < 1e-3 && Math.abs(got[1] - PX_PER_M * sy) < 1e-3);
+      }
+    }
+  }
 });
 
 test('depth stays in range and nearer is smaller', () => {

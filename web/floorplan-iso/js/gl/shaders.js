@@ -22,6 +22,22 @@ export const STATE = Object.freeze({ CUT: 1, SELECTED: 2, DESK_HOVER: 4, DESK_SE
 const DESK_MIX = Object.freeze({ hover: '0.35', selected: '0.55' });
 const DESK_OUTLINE = Object.freeze({ hover: '1.5', selected: '2.0' });
 
+// The sketch skin's pencil hatching, in the picture's own units (CSS pixels
+// before the zoom). The numbers are the SVG renderer's two patterns and must
+// be changed with them: lines turned by `angle` degrees, one every `spacing`
+// units, at `opacity`. `width` is what a pattern paints of its line, which
+// is half the stroke: the line lies on the tile's edge and the half outside
+// the tile is cut off. A side face whose normal points to the screen's left
+// takes the dark set, as there.
+export const HATCH = Object.freeze({
+  angle: 55,
+  light: Object.freeze({ spacing: 6, width: 0.35, opacity: 0.35 }),
+  dark: Object.freeze({ spacing: 3.5, width: 0.4, opacity: 0.55 }),
+});
+const float = (value) => (Number.isInteger(value) ? `${value}.0` : String(value));
+const HATCH_AXIS = [Math.cos, Math.sin].map((of) => of((HATCH.angle * Math.PI) / 180).toFixed(9)).join(', ');
+const hatchOf = (name) => `(dark ? ${float(HATCH.dark[name])} : ${float(HATCH.light[name])})`;
+
 // The block vertex attributes in location order: name, GLSL type, component
 // count, component type as a WebGL constant name, and how the bytes are read
 // ('float', 'normalised' or 'integer'). The declarations below and the
@@ -92,6 +108,12 @@ bool blockSpan(vec2 span, float delay, uint kind, uint ref, out vec2 drawn) {
 // vertex is the accent colour at that opacity, whatever its own colour, and
 // carries no tile grid. A block's state byte goes on to the fragment shader,
 // which recolours a marked item; the ground has none to recolour.
+//
+// A hatched side face says so in vHatch (1 light, 2 dark, 0 none) when the
+// skin hatches, and every vertex carries its place in the picture's own
+// units in vPicture: uPicture is the view's projection without the zoom, so
+// the hatching is fixed to the floor and grows with the zoom as the SVG
+// renderer's patterns do.
 export const FACE_VERTEX = `#version 300 es
 ${declarations(FACE_ATTRIBUTES)}
 uniform mat4 uMatrix;
@@ -103,11 +125,15 @@ uniform vec2 uShade;
 uniform highp sampler2D uColours;
 uniform vec3 uAccent;
 uniform float uRoomTint;
+uniform mat4x2 uPicture;
+uniform float uHatch;
 flat out vec4 vColour;
 flat out vec2 vOrigin;
 flat out float vTile;
 flat out uint vState;
+flat out float vHatch;
 out vec2 vPlan;
+out vec2 vPicture;
 ${SPAN_GLSL}
 void main() {
   vec2 drawn;
@@ -123,11 +149,14 @@ void main() {
   }
   bool side = aNormal != vec2(0.0);
   if (side && dot(aNormal, uToViewer) <= 1e-6) visible = false;
+  vHatch = 0.0;
+  vPicture = vec2(0.0);
   vec4 tint = texelFetch(uColours, ivec2(int(aColour % ${COLOUR_ROW}u), int(aColour / ${COLOUR_ROW}u)), 0);
   if (side) {
     float nx = aNormal.x * uTurn.x - aNormal.y * uTurn.y;
     float k = floor((uShade.x + (uShade.y - uShade.x) * (1.0 - (nx + 1.0) / 2.0)) * 50.0 + 0.5) / 50.0;
     tint.rgb *= pow(0.7, k);
+    if (uHatch > 0.5 && (aKind & ${KIND.HATCH}u) != 0u) vHatch = nx < 0.0 ? 2.0 : 1.0;
   }
   bool roomTint = uRoomTint > 0.0;
   vColour = roomTint ? vec4(uAccent, uRoomTint) : tint;
@@ -140,6 +169,7 @@ void main() {
   }
   gl_Position = uMatrix * vec4(aPos, aTop == 1u ? drawn.y : drawn.x, 1.0);
   gl_Position.xy += uScreenOffset * uMetre;
+  vPicture = uPicture * vec4(aPos, aTop == 1u ? drawn.y : drawn.x, 1.0);
 }
 `;
 
@@ -160,6 +190,20 @@ void main() {
 // with the two numbers in uSelected. The saturation matrix's rows are the
 // grey of the colour plus its distance from that grey, times the
 // saturation, which is the form written here.
+//
+// The hatching is worked out per pixel too, where the SVG renderer lays a
+// second, patterned path over the face: it costs no geometry, so it stays
+// on while the picture moves. u is the fragment's distance across the lines.
+// Its strength is the share of the pixel's width (uHatchPixel, one device
+// pixel in the picture's units) that lies on a line, which is exact at any
+// zoom: far out, where a pixel spans several lines, it comes to their
+// average and does not flicker. The pixel's span is first brought to within
+// one spacing of zero, so the sum is of small numbers and a pixel that
+// touches no line gets exactly nothing. It goes on after any recolouring, as
+// the patterned path lies over the fill. With uHatchOnly the picture is
+// replaced by where the hatching falls, opaque white on nothing, for a
+// trial to read; faces without any still write depth and so still hide what
+// is behind them.
 export const FACE_FRAGMENT = `#version 300 es
 // Not mediump: the plan position is metres with millimetres that matter.
 precision highp float;
@@ -167,12 +211,22 @@ uniform vec4 uTileLine;
 uniform float uTileWidth;
 uniform vec3 uAccent;
 uniform vec2 uSelected;
+uniform vec3 uHatchColour;
+uniform float uHatchPixel;
+uniform float uHatchOnly;
 flat in vec4 vColour;
 flat in vec2 vOrigin;
 flat in float vTile;
 flat in uint vState;
+flat in float vHatch;
 in vec2 vPlan;
+in vec2 vPicture;
 out vec4 colour;
+// How much of the stretch from 0 to t lies on a line.
+float inked(float t, float spacing, float width) {
+  float lines = floor(t / spacing);
+  return lines * width + min(t - lines * spacing, width);
+}
 void main() {
   vec4 tint = vColour;
   if (vTile > 0.5) {
@@ -193,6 +247,20 @@ void main() {
     vec3 lit = min(tint.rgb * uSelected.x, 1.0);
     float grey = dot(lit, vec3(0.213, 0.715, 0.072));
     tint.rgb = clamp(grey + (lit - grey) * uSelected.y, 0.0, 1.0);
+  }
+  float hatch = 0.0;
+  if (vHatch > 0.5) {
+    bool dark = vHatch > 1.5;
+    float spacing = ${hatchOf('spacing')};
+    float width = ${hatchOf('width')};
+    float start = dot(vPicture, vec2(${HATCH_AXIS})) - uHatchPixel / 2.0;
+    start -= floor(start / spacing) * spacing;
+    hatch = (inked(start + uHatchPixel, spacing, width) - inked(start, spacing, width)) / uHatchPixel;
+    tint.rgb = mix(tint.rgb, uHatchColour, hatch * ${hatchOf('opacity')});
+  }
+  if (uHatchOnly > 0.5) {
+    colour = vec4(hatch > 0.0 ? 1.0 : 0.0);
+    return;
   }
   colour = vec4(tint.rgb * tint.a, tint.a);
 }

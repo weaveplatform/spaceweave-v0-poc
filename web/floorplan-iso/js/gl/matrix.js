@@ -31,6 +31,23 @@ export function clipMatrix(view, transform, [width, height], depthRange) {
   return m;
 }
 
+// pictureMatrix maps (x, y, z, 1) in plan metres to the picture's own units:
+// the SVG's user units, which are CSS pixels before the zoom transform. It is
+// the first two rows of clipMatrix without the zoom and the canvas size, as
+// four columns of two, for anything fixed to the floor that the zoom must
+// scale with the picture and not slide across it.
+export function pictureMatrix(view) {
+  const origin = view.project(0, 0, 0);
+  const m = new Float32Array(8);
+  [view.project(1, 0, 0), view.project(0, 1, 0), view.project(0, 0, 1)].forEach((p, c) => {
+    m[c * 2] = PX_PER_M * (p[0] - origin[0]);
+    m[c * 2 + 1] = PX_PER_M * (p[1] - origin[1]);
+  });
+  m[6] = PX_PER_M * origin[0];
+  m[7] = PX_PER_M * origin[1];
+  return m;
+}
+
 // The depth that maps to clip z of -1 and 1. A point's depth is at most half
 // the plan's diagonal plus its height; the 20 m covers height and a slab
 // wider than the plan box. It is a guess that gl-matrix.test.js holds to

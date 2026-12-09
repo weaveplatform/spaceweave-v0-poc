@@ -7,9 +7,12 @@
 // holds the overlay and nothing of the floor, that the overlay lies where
 // the canvas puts the floor, that selections and highlights reach the
 // pixels, that a pick finds what the SVG renderer's hit test finds, that
-// the pointer and the keyboard select as they do there, and that moving an
-// item uploads that item's bytes and nothing else. Which calls a change
-// costs is proven without a browser, in
+// the pointer and the keyboard select as they do there, that moving an
+// item uploads that item's bytes and nothing else, that a skin's
+// whole-picture effect is on the canvas at rest and off while the picture
+// moves, that the hatching falls on side faces of the hatched skin alone,
+// and that hovering over a filtered canvas drops no frame. Which calls a
+// change costs is proven without a browser, in
 // test/gl-renderer.test.js; frame rates are the interaction trial's job.
 //
 // Attach to an isolated Chrome debugging port; open and close only our own tab.
@@ -81,6 +84,16 @@ const PARITY_STATES = [
 ];
 const PARITY_ROOM_LIMIT = 150;
 const PARITY_SHARE = 0.98;
+
+// The skins with a whole-picture effect and the filter the stylesheet gives
+// the canvas for each, as the browser reports it; every other skin has none.
+const EFFECTS = { sketch: 'url("#sketch")', neon: 'url("#glow")' };
+// The hover check's path: the interaction trial's hover, at its speed, along
+// each of its rows for this long, and the longest frame it may cost.
+const HOVER_ROWS = [0.35, 0.5, 0.65];
+const HOVER_SPEED = 600;
+const HOVER_MS = 2000;
+const HOVER_LONGEST_MS = 100;
 
 // Page-side source: the grid's points in client coordinates, row by row.
 const GRID_POINTS = `
@@ -556,17 +569,19 @@ try {
       return on.glassWalls >= 20 && !same(on.glass, off.glass) && same(on.solid, off.solid) && on.solid[3] === 255;
     }],
     // The SVG is the overlay and the unpainted focus targets alone: no layer
-    // of the floor is left in it for the canvas to be drawn twice over.
+    // of the floor is left in it for the canvas to be drawn twice over. Its
+    // defs hold the two effect filters and paint nothing.
     ['overlay-only', async () => {
       await open(1);
       const read = await evaluate(`({
         floor: document.querySelectorAll('#stage .solids, #stage .floors, #stage .base, #stage .tiles, #stage .shadow, #stage .hover-fill').length,
         children: [...document.querySelectorAll('#stage > *')].map((node) => node.tagName + '.' + node.getAttribute('class')),
+        defs: [...document.querySelectorAll('#stage > defs > *')].map((node) => node.id).join(),
         layers: [...document.querySelectorAll('#stage > g.viewport > *')].map((node) => node.getAttribute('class')),
         labels: document.querySelectorAll('#stage .labels text').length,
       })`);
       notes['overlay-only'] = read;
-      return read.floor === 0 && read.children.join() === 'g.viewport'
+      return read.floor === 0 && read.children.join() === 'defs.null,g.viewport' && read.defs === 'sketch,glow'
         && read.layers.join() === 'overlay,edit-overlay,labels,targets' && read.labels > 0;
     }],
     // The highlighted room's outline, drawn by the browser from the SVG, lies
@@ -1053,6 +1068,216 @@ try {
       const cost = read.bytes && read.bytes.vertex + read.bytes.edge;
       return read.found && Boolean(read.bytes) && read.bytes.vertex > 0 && read.bytes.edge > 0 && read.unknown === null
         && [read.moved, read.back].every((one) => one.uploads === 2 && one.bytes === cost && one.draws >= 1 && one.states === 0);
+    }],
+    // A skin's whole-picture effect is the canvas's CSS filter while the
+    // picture is still and is gone for as long as it moves, whatever moves
+    // it: a view tween, the build, a wheel zoom, a drag pan, a slider and a
+    // drag in the layout editor. Each reading also says whether the page
+    // called the picture moving, so "no filter" on a skin that never has
+    // one still proves the movement was seen.
+    ['effects-at-rest', async () => {
+      const look = `({
+        filter: getComputedStyle(document.querySelector('.stage-gl')).filter,
+        moving: document.querySelector('.stage-wrap').classList.contains('moving'),
+      })`;
+      const centre = () => evaluate(`(() => {
+        const box = document.querySelector('#stage').getBoundingClientRect();
+        return [Math.round(box.left + box.width / 2), Math.round(box.top + box.height / 2)];
+      })()`);
+      const read = [];
+      for (const skin of SKINS) {
+        await open(1, skin);
+        await set({ ...BASE });
+        await refit();
+        await settled();
+        const one = {
+          skin,
+          filters: await evaluate("['#stage #sketch', '#stage #glow'].map((selector) => document.querySelector(selector)?.tagName ?? null)"),
+          rest: [await evaluate(look)], during: {},
+        };
+        // Every movement is followed by a wait for the picture to be still
+        // and another reading at rest: the effect must come back each time.
+        const moved = async (name, during) => {
+          one.during[name] = during;
+          await settled();
+          one.rest.push(await evaluate(look));
+        };
+
+        await moved('view', await evaluate(`(() => { floorplan.animateView({ theta: 45 }); return ${look}; })()`));
+        await moved('build', await evaluate(`(() => { floorplan.build(); return ${look}; })()`));
+
+        // Read in the page, in the frame after the wheel event, so a stalled
+        // machine cannot let the zoom settle before the reading is taken.
+        await evaluate(`(() => {
+          globalThis.__duringWheel = new Promise((resolve) => {
+            document.addEventListener('wheel', () => requestAnimationFrame(() => resolve(${look})), { once: true, capture: true });
+          });
+        })()`);
+        await wheel(-120);
+        await moved('wheel', await evaluate('globalThis.__duringWheel'));
+
+        const from = await centre();
+        const to = [from[0] + 30, from[1] + 15];
+        await mouse('mouseMoved', from);
+        await mouse('mousePressed', from, { button: 'left', buttons: 1, clickCount: 1 });
+        await mouse('mouseMoved', to, { button: 'left', buttons: 1 });
+        await frames();
+        const panning = await evaluate(look);
+        await mouse('mouseReleased', to, { button: 'left', clickCount: 1 });
+        await moved('pan', panning);
+
+        await moved('slider', await evaluate(`(() => {
+          document.querySelector('#wall-height').dispatchEvent(new Event('input', { bubbles: true }));
+          return ${look};
+        })()`));
+
+        // The layout editor: a press on the first desk and a move with the
+        // button held. The filter is read before the release. The floor is
+        // fitted at the first view again beforehand: the turn, the zoom and
+        // the pan above may have left that desk under the editor's toolbar,
+        // where a press would never reach the stage.
+        await set({ ...BASE });
+        await refit();
+        await evaluate('floorplan.editLayout()');
+        await settled();
+        const desk = await evaluate(`(() => {
+          const item = floorplan.plan.furniture.find((entry) => entry.type === 'desk');
+          const point = floorplan.clientPoint(item.x, item.y, item.h ?? 0.75);
+          return {
+            editing: floorplan.editing, point, picked: floorplan.scene.pick(...point).itemId === item.id,
+            reachable: document.elementFromPoint(...point) === document.querySelector('#stage'),
+          };
+        })()`);
+        await mouse('mouseMoved', desk.point);
+        await mouse('mousePressed', desk.point, { button: 'left', buttons: 1, clickCount: 1 });
+        await mouse('mouseMoved', [desk.point[0] + 30, desk.point[1]], { button: 'left', buttons: 1 });
+        await frames();
+        const dragging = await evaluate(`({ ...${look}, selected: floorplan.editSelection.length })`);
+        await mouse('mouseReleased', [desk.point[0] + 30, desk.point[1]], { button: 'left', clickCount: 1 });
+        one.editor = { editing: desk.editing, picked: desk.picked, reachable: desk.reachable, selected: dragging.selected };
+        one.during.editor = { filter: dragging.filter, moving: dragging.moving };
+        // Closing the editor loads the floor again, after the catalogue has
+        // been read once more; the reading at rest is of that new picture.
+        one.closed = await evaluate(`(async () => {
+          const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+          document.querySelector('#edit-discard').click();
+          const began = performance.now();
+          while (floorplan.state.build >= 1) {
+            if (performance.now() - began > 10000) throw new Error('the floor did not reload within 10 s of discarding the layout edit');
+            await frame();
+          }
+          while (floorplan.state.build < 1 || floorplan.state.moving) {
+            if (performance.now() - began > 30000) throw new Error('the floor was not built again within 30 s');
+            await frame();
+          }
+          return !floorplan.editing;
+        })()`);
+        await settled();
+        one.rest.push(await evaluate(look));
+        one.filtersAfter = await evaluate("['#stage #sketch', '#stage #glow'].map((selector) => document.querySelector(selector)?.tagName ?? null)");
+        await mouse('mouseMoved', [2, 2]);
+        read.push(one);
+      }
+      notes['effects-at-rest'] = read.map(({ skin, rest, during, editor }) => ({ skin, rest, during, editor }));
+      const KINDS = ['view', 'build', 'wheel', 'pan', 'slider', 'editor'];
+      return read.length === SKINS.length && read.every((one) => {
+        const want = EFFECTS[one.skin] ?? 'none';
+        return one.filters.join() === 'filter,filter' && one.filtersAfter.join() === 'filter,filter'
+          && one.rest.length === KINDS.length + 1 && one.rest.every((at) => at.filter === want && at.moving === false)
+          && Object.keys(one.during).join() === KINDS.join()
+          && KINDS.every((kind) => one.during[kind].filter === 'none' && one.during[kind].moving === true)
+          && one.editor.editing === true && one.editor.picked === true && one.editor.reachable === true
+          && one.editor.selected === 1 && one.closed === true;
+      });
+    }],
+    // Where the hatching falls, read with the picture replaced by it: on the
+    // hatched skin some of what the blocks cover and not all of it; from
+    // directly above, where only tops show, nothing; and on a skin that
+    // does not hatch, nothing. The blocks' own coverage is read beside each,
+    // so a nothing is never the nothing of an empty picture.
+    ['hatch', async () => {
+      const covered = (values) => set({ ...BASE, ...values }).then(() => evaluate(`(() => {
+        const debug = floorplan.scene.debug;
+        try {
+          debug.only = 'hatch';
+          const hatch = debug.coverage();
+          debug.only = 'blocks';
+          return { hatch, blocks: debug.coverage(), ratio: devicePixelRatio, skinHatches: debug.palette.hatch };
+        } finally { debug.only = null; }
+      })()`));
+      await open(1, 'sketch');
+      const read = { sketch: await covered(PRESETS.iso), above: await covered(PRESETS.plan) };
+      read.onlyAfter = await evaluate('floorplan.scene.debug.only');
+      await open(1, 'model');
+      read.model = await covered(PRESETS.iso);
+      read.onlyAfter ??= await evaluate('floorplan.scene.debug.only');
+      notes.hatch = read;
+      const { sketch, above, model } = read;
+      return read.onlyAfter === null && sketch.skinHatches === true && model.skinHatches === false
+        && sketch.hatch > 0 && sketch.hatch < sketch.blocks
+        && above.hatch === 0 && above.blocks > 0
+        && model.hatch === 0 && model.blocks > 0;
+    }],
+    // A hover changes the canvas (the room under the pointer is tinted), and
+    // a filtered canvas is filtered again each time it changes. The pointer
+    // is real input, moved as the interaction trial's hover moves it, on a
+    // dense display, where the canvas has four times the pixels to filter.
+    // The intervals are between animation frames in the page; the hover must
+    // have redrawn the canvas, and the filter must have been on throughout,
+    // or the frames would prove nothing.
+    ['hover-effects', async () => {
+      const read = [];
+      for (const skin of Object.keys(EFFECTS)) {
+        await open(2, skin);
+        await set({ ...BASE });
+        await refit();
+        await settled();
+        const box = await evaluate("(({ left, top, width, height }) => ({ left, top, width, height }))(document.querySelector('#stage').getBoundingClientRect())");
+        await mouse('mouseMoved', [box.left + box.width * 0.1, box.top + box.height * HOVER_ROWS[0]]);
+        await frames();
+        await evaluate(`(() => {
+          const record = globalThis.__hover = { intervals: [], running: true, draws: floorplan.scene.debug.counters.draws, unfiltered: 0 };
+          const canvas = document.querySelector('.stage-gl');
+          let last = null;
+          const tick = (now) => {
+            if (!record.running) return;
+            if (last !== null) record.intervals.push(now - last);
+            last = now;
+            if (getComputedStyle(canvas).filter === 'none') record.unfiltered++;
+            requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        })()`);
+        const span = box.width * 0.8;
+        for (const row of HOVER_ROWS) {
+          const y = box.top + box.height * row;
+          const began = performance.now();
+          for (let t = 0; t < HOVER_MS; t = performance.now() - began) {
+            // Back and forth, so the pointer never jumps across the stage.
+            const travelled = (HOVER_SPEED * t) / 1000;
+            const along = travelled % span;
+            const x = box.left + box.width * 0.1 + (Math.floor(travelled / span) % 2 ? span - along : along);
+            await mouse('mouseMoved', [x, y]);
+            await new Promise((resolve) => setTimeout(resolve, 8));
+          }
+        }
+        const got = await evaluate(`(() => {
+          const record = globalThis.__hover;
+          record.running = false;
+          const sorted = [...record.intervals].sort((a, b) => a - b);
+          return {
+            ratio: devicePixelRatio, frames: sorted.length, longestMs: sorted.at(-1), p95Ms: sorted[Math.floor(sorted.length * 0.95)],
+            draws: floorplan.scene.debug.counters.draws - record.draws, unfiltered: record.unfiltered,
+            filter: getComputedStyle(document.querySelector('.stage-gl')).filter,
+          };
+        })()`);
+        await mouse('mouseMoved', [2, 2]);
+        if (got.ratio !== 2) throw new Error(`the device pixel ratio is ${got.ratio}, not 2`);
+        read.push({ skin, ...got, longestMs: Math.round(got.longestMs * 10) / 10, p95Ms: Math.round(got.p95Ms * 10) / 10 });
+      }
+      notes['hover-effects'] = read;
+      return read.length === 2 && read.every((one) => one.filter === EFFECTS[one.skin] && one.unfiltered === 0
+        && one.draws >= HOVER_ROWS.length && one.frames > 0 && one.longestMs <= HOVER_LONGEST_MS);
     }],
   ];
 

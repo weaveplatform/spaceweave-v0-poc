@@ -11,7 +11,7 @@ import { COLOUR_ROW, colourTable } from '../js/gl/colours.js';
 import { SHADOW_OFFSETS, groundMesh } from '../js/gl/ground.js';
 import { SELECTED_BRIGHTNESS, SELECTED_SATURATION } from '../js/frame.js';
 import { floorFootprint } from '../js/geometry.js';
-import { clipMatrix, depthRangeOf } from '../js/gl/matrix.js';
+import { clipMatrix, depthRangeOf, pictureMatrix } from '../js/gl/matrix.js';
 import { encodeRef, multiply, pickMatrix } from '../js/gl/picking.js';
 import { EDGE_ATTRIBUTES, EDGE_VERTEX, FACE_ATTRIBUTES, FACE_VERTEX, STATE, STATE_WIDTH } from '../js/gl/shaders.js';
 import { WALL_BUILD_HEIGHT } from '../js/gl/span.js';
@@ -728,14 +728,14 @@ test('a palette change uploads no geometry', () => {
   assert.equal(asked.length, 1, 'one frame is asked for');
   assert.equal(named(from, 'drawElements').length, 0, 'nothing is drawn until the frame');
   // All a skin change sends at once: the colour table over the texture it
-  // has, and the block program's shading range and tile line.
+  // has, and the block program's shading range, tile line and hatching.
   assert.deepEqual(gl.calls.slice(from).map((call) => call.name),
-    ['activeTexture', 'bindTexture', 'texSubImage2D', 'activeTexture', 'useProgram', 'uniform2f', 'uniform4f']);
+    ['activeTexture', 'bindTexture', 'texSubImage2D', 'activeTexture', 'useProgram', 'uniform2f', 'uniform4f', 'uniform1f', 'uniform3f']);
   // They went to the block program, not to whichever was in use.
   const firstFaces = gl.calls.findIndex((call) => call.name === 'drawElements');
   const blockProgram = gl.calls.slice(0, firstFaces).findLast((call) => call.name === 'useProgram').args[0];
   assert.equal(gl.calls[from + 4].args[0], blockProgram);
-  assert.deepEqual(gl.calls.slice(from + 5).map((call) => call.args[0].uniform), ['uShade', 'uTileLine']);
+  assert.deepEqual(gl.calls.slice(from + 5).map((call) => call.args[0].uniform), ['uShade', 'uTileLine', 'uHatch', 'uHatchColour']);
 
   // The outline's colour is sent with each outline pass of the frame.
   asked[0]();
@@ -752,6 +752,84 @@ test('a palette change uploads no geometry', () => {
   assert.equal(gl.calls.length, lost);
   renderer.contextRestored();
   assert.deepEqual(outline(lost), [[1, 1, 1, 0.5], [1, 1, 1, 0.5], [1, 1, 1, 0.5]]);
+});
+
+test('the hatch uniform follows the skin', () => {
+  const { gl, renderer, blocks, asked, named, uniform } = setup();
+  renderer.draw(frameOf(blocks));
+  // The fixture's skin does not hatch.
+  assert.deepEqual(uniform(0, 'uHatch'), [0]);
+  const pencil = [0x11 / 255, 0x22 / 255, 0x33 / 255];
+  for (const edgeOpacity of [0.85, 0]) {
+    const from = gl.calls.length;
+    renderer.setPalette({ ...PALETTE, hatch: true, edge: '#112233', edgeOpacity });
+    assert.deepEqual(uniform(from, 'uHatch'), [1]);
+    // Three numbers: the outline's opacity is no part of the pencil's colour.
+    assert.deepEqual(uniform(from, 'uHatchColour'), pencil, `at outline opacity ${edgeOpacity}`);
+    assert.deepEqual(named(from, 'bufferData', 'bufferSubData'), []);
+    // Nor does the frame the skin asked for send any geometry.
+    for (const callback of asked.splice(0)) callback();
+    assert.deepEqual(named(from, 'bufferData', 'bufferSubData'), []);
+    assert.ok(named(from, 'drawElements').length > 0);
+  }
+  assert.equal(renderer.debug.counters.geometryUploads, 4);
+
+  let from = gl.calls.length;
+  renderer.setPalette({ ...PALETTE, hatch: false });
+  assert.deepEqual(uniform(from, 'uHatch'), [0]);
+
+  // A restored context has forgotten its uniforms and is told the skin again.
+  renderer.setPalette({ ...PALETTE, hatch: true, edge: '#112233' });
+  renderer.contextLost();
+  from = gl.calls.length;
+  renderer.contextRestored();
+  assert.deepEqual(uniform(from, 'uHatch'), [1]);
+  assert.deepEqual(uniform(from, 'uHatchColour'), pencil);
+});
+
+test('the hatching is placed in the picture\'s own units and measured in device pixels', () => {
+  const { gl, renderer, blocks, asked, named, uniform } = setup();
+  renderer.resize(1440, 1000, 2);
+  const frame = frameOf(blocks);
+  let from = gl.calls.length;
+  renderer.draw(frame);
+  const placed = () => named(from, 'uniformMatrix4x2fv').map((call) => [call.args[0].uniform, call.args[1], [...call.args[2]]]);
+  // Once a frame, however many passes the block program draws, and without
+  // the zoom: the hatching must grow with the picture, not slide over it.
+  assert.deepEqual(placed(), [['uPicture', false, [...pictureMatrix(frame.view)]]]);
+  assert.deepEqual(uniform(from, 'uHatchPixel'), [1 / 2]);
+  assert.deepEqual(uniform(from, 'uHatchOnly'), [0]);
+
+  from = gl.calls.length;
+  renderer.setZoom({ k: 4, x: 30, y: -20 });
+  asked.at(-1)();
+  assert.deepEqual(placed(), [['uPicture', false, [...pictureMatrix(frame.view)]]]);
+  assert.deepEqual(uniform(from, 'uHatchPixel'), [1 / (4 * 2)]);
+});
+
+test('the hatch debug filter draws the blocks alone, as hatching', () => {
+  const { gl, renderer, blocks, named, uniform } = setup();
+  renderer.setPalette({ ...PALETTE, hatch: true });
+  renderer.draw(frameOf(blocks));
+  renderer.debug.only = 'hatch';
+  let from = gl.calls.length;
+  const drawn = renderer.draw(frameOf(blocks));
+  // No ground, no outlines, no glazing: only what can carry hatching, with
+  // the depth test, so a hatched face behind a block stays hidden.
+  assert.deepEqual(renderer.debug.passes, BLOCK_PASSES);
+  assert.equal(named(from, 'drawArraysInstanced').length, 0);
+  assert.equal(renderer.debug.counters.edges, 0);
+  assert.equal(drawn.prisms, blocks.walls.solids.filter((block) => block.mat !== 'glass').length + blocks.walls.leaves.length + blocks.furniture.length);
+  assert.deepEqual(uniform(from, 'uHatchOnly'), [1]);
+  assert.ok(named(from, 'enable').some((call) => call.args[0] === gl.DEPTH_TEST));
+  assert.ok(!named(from, 'disable').some((call) => call.args[0] === gl.DEPTH_TEST));
+
+  // The next ordinary frame is the picture again.
+  renderer.debug.only = null;
+  from = gl.calls.length;
+  renderer.draw(frameOf(blocks));
+  assert.deepEqual(uniform(from, 'uHatchOnly'), [0]);
+  assert.deepEqual(renderer.debug.passes.filter((name) => EDGE_PASSES.includes(name)), EDGE_PASSES);
 });
 
 test('no edge pass at zero opacity', () => {

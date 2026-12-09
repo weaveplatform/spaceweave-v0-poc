@@ -7,6 +7,7 @@
 import { makeView } from './projection.js';
 import { createDeskState, deskTargets } from './desks.js';
 import { createRoomCutaway } from './cutaway.js';
+import { EFFECT_FILTERS } from './effects.js';
 import {
   wallPrisms, balustradePrisms, furniturePrisms, centroid, polygonArea, floorFootprint,
 } from './geometry.js';
@@ -363,6 +364,9 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   let drawTargets = null;
   let pressRoom = null;
   if (rendererName === 'webgl') {
+    // The stylesheet filters the canvas with the skin's effect by name; the
+    // SVG renderer makes these filters itself, with its patterns.
+    svg.insert('defs', ':first-child').html(EFFECT_FILTERS);
     const group = root.append('g').attr('class', 'targets').node();
     const target = (label) => {
       const node = svgEl.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
