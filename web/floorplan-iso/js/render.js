@@ -35,7 +35,7 @@ const d3 = globalThis.d3;
 export const SCENE_API = Object.freeze([
   'render', 'fit', 'refreshPalette', 'destroy', 'svg', 'focusObject', 'setSelection',
   'setFurniture', 'setEditSelection', 'setLasso', 'screenPoint', 'setPanFilter', 'view',
-  'clientPoint', 'pick', 'renderer', 'debug',
+  'clientPoint', 'pick', 'renderer', 'debug', 'gpuTimed',
 ]);
 
 // The members of a renderer: what createScene calls on the object a renderer
@@ -75,15 +75,20 @@ export const SCENE_API = Object.freeze([
 //                         when the point is not over one
 //   debug                 an object of test hooks, or null
 //   destroy()             removes what it created
+//   gpuTimed              true when the renderer reports the graphics card's
+//                         time per paint to onGpu; read-only
 export const RENDERER_API = Object.freeze([
   'wallBuildHeight', 'draw', 'setZoom', 'setPalette', 'furnitureChanged', 'setEditSelection',
   'setDeskSelection', 'setDeskHover', 'setRoomSelection', 'setHoverRoom', 'pick', 'debug', 'destroy',
+  'gpuTimed',
 ]);
 
 // One factory per name in IMPLEMENTED (renderer-choice.js). Each takes
-// { svg, root, plan, footprint, rooms, hooks, itemOfDesk, deskOfItem } and
-// returns a renderer. itemOfDesk(deskId) is the key of the item a desk is,
-// or null; deskOfItem(key) is the desk an item is, or undefined.
+// { svg, root, plan, footprint, rooms, hooks, itemOfDesk, deskOfItem, onGpu,
+// gpuActive } and returns a renderer. itemOfDesk(deskId) is the key of the
+// item a desk is, or null; deskOfItem(key) is the desk an item is, or
+// undefined. onGpu(ms) takes the graphics card's time per paint while
+// gpuActive() is true, from a renderer that can measure it.
 const RENDERERS = { svg: createSvgRenderer, webgl: mountGlRenderer };
 
 // Skins are CSS custom properties on the stage (see styles.css and skins.js),
@@ -179,7 +184,9 @@ export function createTipPlacer({ read, write, frame = requestAnimationFrame, ca
   };
 }
 
-export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, onStats, onSelect, onGesture, renderer: rendererName = 'svg' }) {
+export function createScene({
+  svg: svgEl, tooltip: tooltipEl, styleRoot, plan, onStats, onSelect, onGesture, onGpu, gpuActive, renderer: rendererName = 'svg',
+}) {
   const createRenderer = RENDERERS[knownRenderer(rendererName)];
   const svg = d3.select(svgEl);
   const tooltip = d3.select(tooltipEl);
@@ -226,7 +233,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     onClear() { onSelect?.(null); },
   };
   const renderer = createRenderer({
-    svg, root, plan, footprint, rooms, hooks,
+    svg, root, plan, footprint, rooms, hooks, onGpu, gpuActive,
     // deskIdOf runs from item to desk and is made further down; a desk is
     // marked a few times a second at most, so the walk back is not kept.
     itemOfDesk(deskId) {
@@ -794,5 +801,6 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     renderer: rendererName,
     debug: renderer.debug ?? null,
     get view() { return lastView; },
+    get gpuTimed() { return renderer.gpuTimed; },
   };
 }
