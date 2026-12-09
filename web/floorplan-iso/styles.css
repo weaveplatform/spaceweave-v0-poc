@@ -206,6 +206,26 @@ select, input[type="text"] { font: inherit; color: var(--ink); background: var(-
 .stage-wrap { position: relative; min-height: 420px; background: var(--bg-stage); transition: background 400ms ease; overflow: hidden; }
 #stage { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 #stage:active { cursor: grabbing; }
+/* The WebGL renderer's canvas, under the stage. Both are positioned, so they
+   paint in document order, canvas first, with no z-index that could lift the
+   stage over the tooltip or the edit bar. The canvas takes no input: the
+   stage above it still owns the pointer. */
+.stage-gl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.stage-wrap[data-renderer="webgl"] #stage { position: relative; }
+.stage-wrap:has(#stage[hidden]) .stage-gl { display: none; }
+/* A skin's whole-picture effect (Sketch's wobble, Neon's glow) on the WebGL
+   picture: the canvas is filtered as one finished image, and only while it is
+   still, because the filter is run again each time the canvas changes. The
+   filters themselves are in the stage's <defs>. */
+.stage-wrap[data-renderer="webgl"]:not(.moving) .stage-gl { filter: var(--solids-filter); }
+/* The canvas has no element under the pointer to carry a cursor, so the
+   stage says what the pointer is over (data-over) and takes the cursor a
+   floor or a desk path has in the SVG picture. */
+.stage-wrap[data-renderer="webgl"] #stage[data-over="room"], .stage-wrap[data-renderer="webgl"] #stage[data-over="desk"] { cursor: pointer; }
+/* The WebGL picture's rooms and desks for the keyboard and for assistive
+   technology: never painted and never hit, only focused. */
+.targets path { fill: none; stroke: none; pointer-events: none; }
+.targets path:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 /* While a gesture moves the finished picture as one layer. The layer is
    promoted only for the gesture: a permanent one changes how text is smoothed
    at rest. overflow: visible lets parts of the floor that were outside the
@@ -598,6 +618,8 @@ body.layout-editing .canvas-tools, body.layout-editing .focus-banner { transform
 body.placing, body.placing * { cursor: copy !important; }
 #stage.editing { cursor: default; }
 #stage.editing [data-item-id] { cursor: move; }
+/* In the editor a desk is an item to move, like any other. */
+.stage-wrap[data-renderer="webgl"] #stage.editing[data-over="desk"], .stage-wrap[data-renderer="webgl"] #stage.editing[data-over="item"] { cursor: move; }
 #stage.editing.panning { cursor: grab; }
 .edit-overlay path.footprint { fill: none; stroke: var(--accent); stroke-width: calc(2px / var(--zoom-k, 1)); pointer-events: none; }
 .edit-overlay path.lasso { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--accent); stroke-width: 1.5;

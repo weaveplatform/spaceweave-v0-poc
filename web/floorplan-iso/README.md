@@ -396,8 +396,10 @@ them with `getComputedStyle`, so adding a skin needs no JavaScript.
 | Pastel | Flat isometric illustration with no outlines, bold shading and rounded furniture |
 
 `?skin=sketch` links to a style directly, and the viewer's last choice is
-remembered. SVG filters are switched off while the camera moves and come back
-when it settles; repainting them every frame would halve the frame rate.
+remembered. Sketch's wobble and Neon's glow show while the picture is still
+and are dropped while it moves, with either renderer; repainting them every
+frame would halve the frame rate. With the WebGL renderer the pencil hatching
+is drawn by the shader, so it stays on while the picture moves.
 
 ## How it works
 
@@ -407,7 +409,22 @@ when it settles; repainting them every frame would halve the frame rate.
 | `js/plans/kit.js` | Shared tracing helpers (openings, furniture shorthands, pixel-to-metre conversion) and the contract a plan module must export |
 | `js/projection.js` | An orbiting parallel camera. Azimuth θ and elevation φ; φ = 90° is the source plan, θ = −45° with φ = 35.26° is true isometric |
 | `js/geometry.js` | Walls carved at openings into prisms, furniture built from prisms, visible faces, and draw ordering |
-| `js/render.js` | D3: data joins of faces to SVG paths, shading, labels, hover, `d3.zoom` |
+| `js/render.js` | The scene the page talks to: the view, `d3.zoom`, the blocks, cutaway, labels, hover and edit outlines, and the tooltip. It draws the floor through a renderer |
+| `js/gl/renderer.js` | The WebGL renderer, the default: the canvas under the stage, what is kept on the graphics card, and the order a frame is painted in. Blocks are sent once; a frame sends a matrix and a few numbers |
+| `js/gl/buffers.js` | Blocks as vertex and outline bytes, each carrying its heights, build delay, colour index and a reference number for its wall or item |
+| `js/gl/triangulate.js` | Ear clipping for room floors and floor patches, which can be concave and have holes |
+| `js/gl/ground.js` | The slab, room floors, tiled patches and ground shadow as the same kind of bytes, built once per floor |
+| `js/gl/span.js` | The heights a block is drawn between at a wall height, cut height and build progress: the shader's arithmetic in JavaScript, which tests hold the shader to |
+| `js/gl/matrix.js` | The camera, zoom and canvas size as one matrix, and the drawing buffer's size |
+| `js/gl/shaders.js` | The GLSL sources: block faces with shading, tile grid, hatching and highlights; outlines; and the pick |
+| `js/gl/colours.js` | A skin's CSS colours as the colour table the shader looks up |
+| `js/gl/picking.js` | What is under the pointer, read from one pixel of the floor drawn in reference numbers |
+| `js/gl/pointer.js` | Hover, click and press on the canvas, answered by picking |
+| `js/svg/renderer.js` | The SVG renderer, the fallback: D3 data joins of faces to SVG paths, shading, the ground and desk highlighting |
+| `js/effects.js` | The Sketch and Neon filters both renderers apply at rest |
+| `js/spaces.js` | How a room or a zone is named, classed and filled, for either renderer |
+| `js/frame.js` | The rules every renderer shares, with no DOM: the drawing scale, build growth, cutaway settings and the height a block is drawn at |
+| `js/renderer-choice.js` | Which renderer a page load uses: WebGL where the browser has WebGL2, SVG where it has not or when the URL says `?renderer=svg`. Nothing is remembered |
 | `js/main.js` | Viewer state, explicit focus, controls and camera/build transitions |
 | `js/workspace.js` | View/Review navigation, import dialog, selection details and source evidence |
 | `js/selection.js` | Source-based selection details and containing-room lookup |
@@ -435,15 +452,22 @@ of the smaller), openings on their walls, furniture inside the building, and
 every prism projecting to finite screen points. A room is `kind: 'room'` (the
 default) when walls enclose it, or `kind: 'zone'` for a named open-plan area.
 
-**Depth.** SVG has no depth buffer, so faces must be painted far to near. Sorting
-by a single depth value breaks when a long wall sits beside a small chair. Instead,
-every pair of prisms whose screen boxes overlap is ordered by a separating axis
-of their footprints, and the result is topologically sorted. Stacked parts, such as
-a seat on its post or a lintel over a door, draw bottom up. Wall junctions, where
-one wall tucks into another, are allowed a small overlap.
+**Depth.** The WebGL renderer uses the graphics card's depth buffer and sorts
+nothing: each pixel keeps the nearest face, and only glazing is drawn after the
+rest, blended over it. The SVG renderer, the fallback, has to paint faces far to
+near. Sorting by a single depth value breaks when a long wall sits beside a small
+chair, so it orders every pair of prisms whose screen boxes overlap by a
+separating axis of their footprints and sorts the result topologically. Stacked
+parts, such as a seat on its post or a lintel over a door, draw bottom up. Wall
+junctions, where one wall tucks into another, are allowed a small overlap.
 
-Typical cost: the Office plan is about 350 prisms, rebuilt in 3–20 ms a frame; the
-Corporate floor is about 1,100 prisms at roughly 30 ms.
+Typical cost: the Large floor is about 4,300 blocks, drawn as 46,000 triangles.
+With the WebGL renderer a frame is redrawn in about 1.4 ms while the view turns
+and in under 1 ms for the wall-height slider, the build animation and a drag in
+the layout editor; pan, zoom and each of those run at the display's 60 frames a
+second on every skin, with no frame over 19 ms, and the first picture is up
+about 70 ms after the floor is asked for. Measured by the interaction trial on
+one laptop at a device scale factor of 2.
 
 ## Measuring performance
 
@@ -521,10 +545,32 @@ its arithmetic (`tools/trial-metrics.mjs`).
   the accuracy table above), which is why its plans arrive as drafts for a
   person to approve.
 - Furniture is made of blocks, so round items are 6- to 16-sided prisms.
-- The painter's ordering is exact for disjoint convex footprints. Chairs tucked
-  under desks fall back to a centre-depth guess, which can be visibly wrong at
-  some angles.
+- With the WebGL renderer the depth buffer orders every face, chairs tucked
+  under desks included. The SVG renderer's ordering is exact only for disjoint
+  convex footprints: there a chair under a desk falls back to a centre-depth
+  guess, which can be visibly wrong at some angles.
 - Curved walls are approximated by straight segments, and the Suites patio
   railing is drawn as full-height glass.
-- SVG holds up at this size, though the Corporate floor is near its limit. A floor
-  with ten times as much in it would want a canvas renderer: the geometry modules have no DOM dependency, so only `render.js` would change.
+- The WebGL renderer is the default and needs WebGL2. `?renderer=svg` selects
+  the SVG renderer, which is also what draws where WebGL2 is missing or fails
+  to start. The SVG renderer keeps pan and zoom smooth on the Large floor, but
+  turning the view, the wall-height slider and the build animation run at a
+  few frames a second there.
+- The two renderers draw the same blocks, and differ in these ways:
+  - Sketch's wobble and Neon's glow cover the whole WebGL picture, floors as
+    well as blocks, and their strength is fixed on screen instead of growing
+    with the zoom.
+  - Sketch's hatching stays on while the WebGL picture moves.
+  - WebGL outlines have no rounded joins, and where one wall tucks into
+    another a junction can carry a short extra line.
+  - Panes of glazing are blended in the order they were built, not back to
+    front.
+  - The ground shadow's soft edge is sixteen offset copies of the floor's
+    shape, not a blur.
+  - The tile grid is clipped to the tiled room's outline, not its bounding
+    rectangle, and a zone's dashed outline restarts its dashes on each edge.
+  - A shaded colour can differ by one step in 255 a channel.
+  - With one desk hovered and another in keyboard focus, only the hovered one
+    is highlighted on the canvas; the focused one keeps its focus ring.
+- The frame-rate budgets were measured in one browser on one laptop. Older
+  integrated graphics, phones and tablets have not been measured.

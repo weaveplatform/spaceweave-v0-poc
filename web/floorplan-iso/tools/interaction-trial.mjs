@@ -12,9 +12,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { connect } from './browser.mjs';
 import { SKINS } from '../js/skins.js';
-import { checkBudgets, compare, markdownTable, metricKeys, parseBudget, summarise } from './trial-metrics.mjs';
+import { ACTIONS, checkBudgets, compare, markdownTable, metricKeys, parseBudget, summarise } from './trial-metrics.mjs';
 
-const USAGE = 'usage: interaction-trial.mjs <site-url> <output.json> [--baseline <file>] [--budget <budget>]… [--skins <id,id,…>] [--scale <n>]';
+const USAGE = 'usage: interaction-trial.mjs <site-url> <output.json> [--baseline <file>] [--budget <budget>]… [--skins <id,id,…>] [--actions <name,name,…>] [--scale <n>]';
 const PLAN = 'large-floor';
 const VIEWPORT = [1440, 900];
 // Under this the tab is not being given its frames, and every number it
@@ -29,7 +29,7 @@ class Stop extends Error {
 
 function parseArgs(argv) {
   const positional = [];
-  const options = { budgets: [], baseline: null, skins: SKINS.map((s) => s.id), scale: 2 };
+  const options = { budgets: [], baseline: null, skins: SKINS.map((s) => s.id), actions: ACTIONS.map((a) => a.name), scale: 2 };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (!arg.startsWith('--')) { positional.push(arg); continue; }
@@ -42,6 +42,10 @@ function parseArgs(argv) {
       options.skins = value.split(',').filter(Boolean);
       const unknown = options.skins.filter((id) => !SKINS.some((s) => s.id === id));
       if (unknown.length || !options.skins.length) throw new Stop(`--skins: unknown skin "${unknown.join(', ')}" (known: ${SKINS.map((s) => s.id).join(', ')})`);
+    } else if (arg === '--actions') {
+      options.actions = value.split(',').filter(Boolean);
+      const unknown = options.actions.filter((name) => !ACTIONS.some((a) => a.name === name));
+      if (unknown.length || !options.actions.length) throw new Stop(`--actions: unknown action "${unknown.join(', ')}" (known: ${ACTIONS.map((a) => a.name).join(', ')})`);
     } else if (arg === '--scale') {
       options.scale = Number(value);
       if (!(options.scale > 0)) throw new Stop(`--scale: "${value}" is not a device scale factor`);
@@ -492,30 +496,45 @@ async function run(options) {
     };
     const zoomFactors = [];
     const zoomed = (result) => { zoomFactors.push(result.zoomFactor); return frames(result); };
+    // An action left out is not run at all and its metrics stay null: a
+    // renderer that cannot yet do one of them is measured on the rest.
+    const chosen = (name) => options.actions.includes(name);
 
-    for (const skin of options.skins) {
-      await kit(`chooseSkin(${JSON.stringify(skin)})`);
-      await kit('reset()');
-      record('pan', skin, frames(await kit('pan()')));
-      await kit('reset()');
-      record('zoom', skin, zoomed(await kit('zoom()')));
+    if (chosen('pan') || chosen('zoom')) {
+      for (const skin of options.skins) {
+        await kit(`chooseSkin(${JSON.stringify(skin)})`);
+        if (chosen('pan')) {
+          await kit('reset()');
+          record('pan', skin, frames(await kit('pan()')));
+        }
+        if (chosen('zoom')) {
+          await kit('reset()');
+          record('zoom', skin, zoomed(await kit('zoom()')));
+        }
+      }
     }
     await kit(`chooseSkin('model')`);
-    for (const action of ['hover', 'wallSlider', 'rotate', 'build']) {
+    for (const action of ['hover', 'wallSlider', 'rotate', 'build'].filter(chosen)) {
       await kit('reset()');
       record(action, 'model', frames(await kit(`${action}()`)));
     }
 
-    await kit('reset()');
-    await kit('openEditor()');
-    record('editDrag', 'model', frames(await kit('editDrag()')));
-    const { times } = await kit('selectAll()');
-    record('selectAll', 'model', { nextFrameMs: [...times].sort((a, b) => a - b)[1] });
-    record('zoomAllSelected', 'model', zoomed(await kit('zoomAllSelected()')));
-    await kit('leaveEditor()');
+    if (['editDrag', 'selectAll', 'zoomAllSelected'].some(chosen)) {
+      await kit('reset()');
+      await kit('openEditor()');
+      if (chosen('editDrag')) record('editDrag', 'model', frames(await kit('editDrag()')));
+      if (chosen('selectAll')) {
+        const { times } = await kit('selectAll()');
+        record('selectAll', 'model', { nextFrameMs: [...times].sort((a, b) => a - b)[1] });
+      }
+      if (chosen('zoomAllSelected')) record('zoomAllSelected', 'model', zoomed(await kit('zoomAllSelected()')));
+      await kit('leaveEditor()');
+    }
 
-    await kit('reset()');
-    record('load', 'model', await kit(`load(${JSON.stringify(PLAN)})`));
+    if (chosen('load')) {
+      await kit('reset()');
+      record('load', 'model', await kit(`load(${JSON.stringify(PLAN)})`));
+    }
 
     if (page.errors.length) throw new Stop(`the page threw:\n${page.errors.join('\n')}`);
 
@@ -534,7 +553,7 @@ async function run(options) {
       renderer: about.renderer,
       counts: about.counts,
       idleFps: round(idle.fps),
-      zoomFactor: round(Math.min(...zoomFactors)),
+      zoomFactor: zoomFactors.length ? round(Math.min(...zoomFactors)) : null,
       metrics,
       budgets,
       baseline: baseline ? { file: options.baseline, recordedAt: baseline.recordedAt ?? null } : null,

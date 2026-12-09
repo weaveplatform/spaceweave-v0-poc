@@ -4,6 +4,7 @@ import { PLANS, DEFAULT_PLAN, LISTED, READY, loadCatalog } from './plans/index.j
 import { busy } from './pipeline.js';
 import { initWorkbench } from './workbench.js';
 import { createScene } from './render.js';
+import { chooseRenderer } from './renderer-choice.js';
 import { SKINS, DEFAULT_SKIN } from './skins.js';
 import { initWorkspace } from './workspace.js';
 import { describeSelection } from './selection.js';
@@ -46,6 +47,9 @@ const stats = document.querySelector('#stats');
 // difference between two readings, and a reset between them would corrupt it.
 const renderStats = { renders: 0, prisms: 0, faces: 0, ms: 0, totalMs: 0 };
 const stageWrap = document.querySelector('.stage-wrap');
+// Probed once, not on every floor load: a browser allows a page only a few
+// WebGL contexts, and each probe would use one up.
+const hasWebgl2 = Boolean(document.createElement('canvas').getContext('webgl2'));
 
 // Read ?key= and fall back to the viewer's last choice, then the default.
 // Storage can throw (private mode, blocked site data).
@@ -462,7 +466,7 @@ async function loadPlan(id) {
   const wholeFloor = new Option('Choose a room…', '');
   roomFocus.replaceChildren(wholeFloor, ...plan.rooms.map(room =>
     new Option(`${room.name}${room.number && room.number !== room.name ? ` · ${room.number}` : ''}`, room.id)));
-  scene = createScene({
+  const sceneOptions = {
     styleRoot: stageWrap,
     svg: document.querySelector('#stage'),
     tooltip: document.querySelector('#tooltip'),
@@ -476,9 +480,27 @@ async function loadPlan(id) {
       Object.assign(renderStats, { prisms, faces, ms });
       renderStats.renders += 1;
       renderStats.totalMs += ms;
-      stats.textContent = `${prisms} prisms · ${faces} faces · ${ms.toFixed(1)} ms/frame`;
+      // The WebGL renderer counts what it sends, which is blocks and
+      // triangles. The ending is the same for both: the animation trial
+      // reads the number before it.
+      const counted = scene.renderer === 'webgl' ? `${prisms} blocks · ${faces} triangles` : `${prisms} prisms · ${faces} faces`;
+      stats.textContent = `${counted} · ${ms.toFixed(1)} ms/frame`;
     },
-  });
+  };
+  const renderer = chooseRenderer({ search: location.search, webgl2: hasWebgl2 });
+  try {
+    scene = createScene({ ...sceneOptions, renderer });
+  } catch (err) {
+    if (renderer !== 'webgl') throw err;
+    // The probe can pass and the real context still fail: a page is allowed
+    // only so many contexts, and a graphics card can be blocked after the
+    // first one. A renderer that cannot start throws before the scene has
+    // touched the page and takes back what it added itself, so there is
+    // nothing to clear here and the floor is simply drawn the other way.
+    console.warn('The WebGL renderer could not start; drawing the floor with SVG.', err);
+    scene = createScene({ ...sceneOptions, renderer: 'svg' });
+  }
+  stageWrap.dataset.renderer = scene.renderer;
   sourceLink.href = plan.SOURCE.url;
   sourceLink.textContent = plan.SOURCE.credit;
   traceMethod.textContent = !entry.generated ? entry.method ?? HAND_TRACED
@@ -513,6 +535,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 globalThis.floorplan = {
   state, invalidate, animateView, build, loadPlan, refreshCatalog,
   get selection() { return selection; },
+  get scene() { return scene; },
+  get renderer() { return scene?.renderer ?? null; },
   refreshPalette: () => { scene?.refreshPalette(); invalidate(); },
   // What the interaction trial drives and reads. They say nothing about how
   // the picture is drawn, so the trial works whichever renderer is active.

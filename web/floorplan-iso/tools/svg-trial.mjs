@@ -5,21 +5,65 @@
 //
 // Attach to an isolated Chrome debugging port; open and close only our own tab.
 // The output holds check names, booleans and short notes, never coordinates.
-import { mkdir, writeFile } from 'node:fs/promises';
+//
+// --fingerprint <file> proves a change left the picture alone. Run against the
+// site as it was, it records a hash of everything drawn on the large floor in
+// six states; run against the changed site with the same file, it adds the
+// check svg-fingerprint, which passes when all six hashes are the same.
+//
+// The page draws with WebGL where it can, so this trial has to be given the
+// SVG renderer one of the two ways a visitor gets it: a site URL ending
+// ?renderer=svg, or SPACEWEAVE_NO_WEBGL2=1, which runs the page as a browser
+// without WebGL2 would and so proves the fallback. It stops if the page
+// chose otherwise.
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { PRESETS } from '../js/projection.js';
 import { connect } from './browser.mjs';
 
-const USAGE = 'usage: svg-trial.mjs <site-url> <output.json>';
+const USAGE = 'usage: svg-trial.mjs <site-url> <output.json> [--fingerprint <file>]';
 // A built-in plan, so the static site is enough: no product API is needed.
 const PLAN = 'clinic';
 const VIEWPORT = [1440, 900];
 
+// The plan the fingerprint is taken on: the checks above it only need a floor,
+// the fingerprint needs every kind of block the renderer draws.
+const FINGERPRINT_PLAN = 'large-floor';
+// Everything the page's controls can change, so a state means the same
+// picture whatever an earlier check left behind. Each view is taken whole,
+// and half built with the cutaway on, which is where blocks are cut, hidden
+// and grown.
+const FINGERPRINT_BASE = {
+  wallHeight: 1.5, cutawayMode: 'exterior', cutHeight: 0.3, activeRoom: null,
+  furniture: true, doors: true, glass: true, labels: true, people: true, moving: false,
+};
+const FINGERPRINT_STATES = ['iso', 'bird', 'plan'].flatMap((view) => [
+  [`${view}-built`, { ...FINGERPRINT_BASE, ...PRESETS[view], build: 1, cutaway: false }],
+  [`${view}-half-built-cutaway`, { ...FINGERPRINT_BASE, ...PRESETS[view], build: 0.5, cutaway: true }],
+]);
+
 const argv = process.argv.slice(2);
+let fingerprintFile = null;
+const flag = argv.indexOf('--fingerprint');
+if (flag !== -1) {
+  [, fingerprintFile = null] = argv.splice(flag, 2);
+  if (!fingerprintFile) argv.length = 0;
+}
 if (argv.length !== 2) {
   console.error(USAGE);
   process.exit(2);
 }
 const [site, output] = argv;
+
+// Run the page as in a browser that has no WebGL2.
+const webgl2Disabled = process.env.SPACEWEAVE_NO_WEBGL2 === '1';
+const NO_WEBGL2 = `(() => {
+  const real = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function getContext(type, ...rest) {
+    return type === 'webgl2' ? null : real.call(this, type, ...rest);
+  };
+})()`;
 
 const debug = `http://127.0.0.1:${process.env.SPACEWEAVE_CHROME_DEBUG_PORT || 9267}`;
 const version = await (await fetch(`${debug}/json/version`)).json();
@@ -80,19 +124,32 @@ try {
   const [width, height] = VIEWPORT;
   await page.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
 
-  // The site's own query string is kept. renderer=svg keeps this trial on the
-  // SVG renderer once the page offers another.
-  const url = new URL(site);
-  url.searchParams.set('plan', PLAN);
-  url.searchParams.set('skin', 'model');
-  url.searchParams.set('renderer', 'svg');
-  await page.call('Page.navigate', { url: url.href });
-  let ready = false;
-  for (let i = 0; i < 300 && !ready; i++) {
-    ready = await evaluate('Boolean(globalThis.floorplan) && Boolean(floorplan.plan) && floorplan.state.build >= 1 && !floorplan.state.moving');
-    if (!ready) await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  if (!ready) throw new Error(`the floor did not load at ${url.href}`);
+  // Before any page of ours exists, so the page's own probe meets it.
+  if (webgl2Disabled) await page.call('Page.addScriptToEvaluateOnNewDocument', { source: NO_WEBGL2 });
+
+  // The site's own query string is kept, renderer and all: the trial does not
+  // choose the renderer, it checks which one the page chose.
+  let renderer = null;
+  const open = async (plan) => {
+    const url = new URL(site);
+    url.searchParams.set('plan', plan);
+    url.searchParams.set('skin', 'model');
+    await page.call('Page.navigate', { url: url.href });
+    let ready = false;
+    for (let i = 0; i < 300 && !ready; i++) {
+      // The page being left answers until the navigation commits, so the
+      // plan is checked as well.
+      ready = await evaluate(`Boolean(globalThis.floorplan) && Boolean(floorplan.plan)
+        && new URLSearchParams(location.search).get('plan') === ${JSON.stringify(plan)}
+        && floorplan.state.build >= 1 && !floorplan.state.moving`).catch(() => false);
+      if (!ready) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (!ready) throw new Error(`the floor did not load at ${url.href}`);
+    // Every check below reads SVG elements the other renderer never makes.
+    renderer = await evaluate('floorplan.renderer');
+    if (renderer !== 'svg') throw new Error('svg-trial needs the SVG renderer; add ?renderer=svg');
+  };
+  await open(PLAN);
 
   // What a check reads of the page, in one round trip so the parts belong to
   // the same moment.
@@ -477,12 +534,62 @@ try {
     }
   }
 
-  await mkdir(dirname(output), { recursive: true });
-  await writeFile(output, `${JSON.stringify({ schema: 1, plan: PLAN, checks: results, notes }, null, 2)}\n`);
+  // One hash per state of every element the scene draws, in document order.
+  // The zoom transform is on the viewport group, which is not one of them, so
+  // the hash does not depend on the window or on where the camera is.
+  const fingerprint = async () => {
+    await open(FINGERPRINT_PLAN);
+    await settled();
+    // Nothing hovered: a hover adds a class and a path.
+    await mouse('mouseMoved', { x: 5, y: 5 });
+    const hashes = {};
+    for (const [name, state] of FINGERPRINT_STATES) {
+      await evaluate(`(() => { Object.assign(floorplan.state, ${JSON.stringify(state)}); floorplan.invalidate(); })()`);
+      await twoFrames();
+      const drawn = await evaluate(`(() => {
+        const rows = [...document.querySelectorAll('#stage path, #stage text, #stage .person line')].map((el) =>
+          [el.tagName, el.getAttribute('class'), el.getAttribute('d'), el.getAttribute('fill'), el.getAttribute('transform')]);
+        return { solids: document.querySelectorAll('#stage .solids path').length, json: JSON.stringify(rows) };
+      })()`);
+      // An empty picture would hash the same on any two sites.
+      if (!drawn.solids) throw new Error(`nothing was drawn in the state ${name}`);
+      hashes[name] = createHash('sha256').update(drawn.json).digest('hex');
+    }
+    return hashes;
+  };
+  let recorded = false, counted = checks.length;
+  if (fingerprintFile) {
+    try {
+      const hashes = await fingerprint();
+      const before = await readFile(fingerprintFile, 'utf8').then(JSON.parse, (err) => {
+        if (err.code === 'ENOENT') return null;
+        throw err;
+      });
+      if (before === null) {
+        await mkdir(dirname(fingerprintFile), { recursive: true });
+        await writeFile(fingerprintFile, `${JSON.stringify(hashes, null, 2)}\n`);
+        recorded = true;
+      } else {
+        counted += 1;
+        const differ = FINGERPRINT_STATES.map(([name]) => name).filter((name) => hashes[name] !== before[name]);
+        results['svg-fingerprint'] = differ.length === 0;
+        if (differ.length) notes['svg-fingerprint'] = `differs in: ${differ.join(', ')}`;
+      }
+    } catch (err) {
+      // A fingerprint that could not be taken is neither recorded nor passed.
+      counted += 1;
+      results['svg-fingerprint'] = false;
+      console.error(`svg-fingerprint: ${err.message}`);
+    }
+  }
 
+  await mkdir(dirname(output), { recursive: true });
+  await writeFile(output, `${JSON.stringify({ schema: 1, plan: PLAN, renderer, webgl2Disabled, checks: results, notes }, null, 2)}\n`);
+
+  if (recorded) console.log(`RECORDED: ${FINGERPRINT_STATES.length} states`);
   const failed = Object.keys(results).filter((name) => !results[name]);
   if (!failed.length && !page.errors.length) {
-    console.log(`PASS: ${checks.length} checks`);
+    console.log(`PASS: ${counted} checks`);
   } else {
     console.log(`FAIL: ${failed.join(', ')}`);
     for (const error of page.errors) console.log(error);

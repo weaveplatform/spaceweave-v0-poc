@@ -21,6 +21,13 @@ assert.ok(plans.length, 'need at least one generated floor');
 
 // Execute the real renderer and UI. The geometric cases live in cutaway.test.js;
 // this trial checks that wall assemblies, controls and camera changes obey them.
+//
+// What is drawn is read from whichever renderer the page chose. The SVG
+// renderer has a path per face, whose datum and outline are read. The WebGL
+// renderer has none: a block is its buffer, which no state here rewrites, and
+// the two heights the shader draws it between, so there the heights of every
+// drawn block stand in for the paths, and "nothing was rewritten" is also
+// that a frame sends nothing to the graphics card.
 async function exerciseFloor(id) {
   const {createRoomCutaway}=await import('./js/cutaway.js');
   const {makeView}=await import('./js/projection.js');
@@ -29,6 +36,8 @@ async function exerciseFloor(id) {
   const plan=await createApi().artifact(id,'model');
   const check=(ok,message)=>{if(!ok)throw Error(message)};
   const frames=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  const gl=floorplan.renderer==='webgl';
+  const heights=()=>floorplan.scene.debug.heights();
   const set=async values=>{Object.assign(floorplan.state,values);floorplan.invalidate();await frames()};
   await floorplan.loadPlan(id);
   d3.timerFlush();d3.select(document.body).interrupt('build');
@@ -47,8 +56,15 @@ async function exerciseFloor(id) {
   const changes=[];
   const observer=new MutationObserver(list=>changes.push(...list));
   observer.observe(document.querySelector('#stage'),{attributes:true,childList:true,subtree:true});
+  const sent=()=>{const c=floorplan.scene.debug.counters;return [c.draws,c.geometryUploads,c.geometryBytes,c.stateUploads]};
+  const sentBefore=gl?sent():null;
   floorplan.invalidate();await frames();observer.disconnect();
   check(changes.length===0,'settled room focus does not rewrite SVG');
+  if(gl){
+    const [draws,...uploads]=sent();
+    check(draws>sentBefore[0],'the settled frame was drawn');
+    check(uploads.join()===sentBefore.slice(1).join(),'a settled frame uploads nothing');
+  }
   const stage=document.querySelector('#stage'),box=stage.getBoundingClientRect(),zoom=d3.zoomTransform(stage);
   const camera=makeView({...floorplan.state,cx:plan.WIDTH/2,cy:plan.DEPTH/2});
   for(const [x,y] of room.polygon)for(const z of [0,2.7]){
@@ -58,16 +74,24 @@ async function exerciseFloor(id) {
   const expectedCuts=createRoomCutaway(plan.walls,plan.THICKNESS);
   const wallHeights=()=>{
     const map=new Map();
+    if(gl){
+      for(const [,wallId,,z1] of heights())if(wallId)map.set(wallId,Math.max(map.get(wallId)??0,z1));
+      return map;
+    }
     for(const n of document.querySelectorAll('.solids path')){
       const f=n.__data__;if(f.wallId)map.set(f.wallId,Math.max(map.get(f.wallId)??0,f.z1));
     }
     return map;
   };
-  const fingerprint=(onlyFurniture=false)=>JSON.stringify([...document.querySelectorAll('.solids path')]
+  const fingerprint=(onlyFurniture=false)=>gl
+    ?JSON.stringify(heights().filter(row=>!onlyFurniture||row[1]===null).sort((a,b)=>a[0]-b[0]))
+    :JSON.stringify([...document.querySelectorAll('.solids path')]
     .filter(n=>!onlyFurniture||!n.__data__.wallId)
     .map(n=>[n.__data__.id,n.getAttribute('d'),n.getAttribute('fill')])
     .sort((a,b)=>a[0].localeCompare(b[0])));
   const views=[];
+  // An empty picture would pass every comparison below.
+  check(JSON.parse(fingerprint()).length>0&&JSON.parse(fingerprint(true)).length>0,'walls and furniture are drawn');
   for(const [theta,phi] of [[-45,35.26],[45,35.26],[135,35.26],[-135,35.26],[0,90]]){
     await set({theta,phi,cutaway:false});
     const original=wallHeights(),before=fingerprint(),furniture=fingerprint(true);
@@ -134,13 +158,17 @@ try{
   for(const plan of plans){
     const row={floor:plan.title,...await evaluate(`(${exerciseFloor})(${JSON.stringify(plan.id)})`)};
     // Actual hit testing: clicking an exposed room must activate that room.
+    // The scene says what is in front at a point, whichever renderer draws;
+    // the point must also be one a click reaches the stage through, because
+    // a picture read from pixels knows nothing of a control lying over it.
     const point=await evaluate(`(()=>{
-      for(const n of document.querySelectorAll('.floors path')){
-        const b=n.getBoundingClientRect();
-        for(let u=1;u<6;u++)for(let v=1;v<6;v++){
-          const x=b.x+b.width*u/6,y=b.y+b.height*v/6;
-          if(document.elementFromPoint(x,y)===n)return {x,y,id:n.__data__.id};
-        }
+      const stage=document.querySelector('#stage'),b=stage.getBoundingClientRect();
+      const rooms=new Set(floorplan.plan.rooms.map(r=>r.id));
+      for(let v=1;v<24;v++)for(let u=1;u<36;u++){
+        const x=b.x+b.width*u/36,y=b.y+b.height*v/24;
+        if(!stage.contains(document.elementFromPoint(x,y)))continue;
+        const id=floorplan.scene.pick(x,y).roomId;
+        if(rooms.has(id))return {x,y,id};
       }throw Error('no exposed room floor');
     })()`);
     const {x,y}=point;
@@ -155,7 +183,7 @@ try{
     results.push(row);console.log(JSON.stringify(row));
   }
   assert.deepEqual(page.errors,[],'no uncaught browser errors');
-  await writeFile(output,JSON.stringify({browser:version.Browser,results},null,2)+'\n');
+  await writeFile(output,JSON.stringify({browser:version.Browser,renderer:await evaluate('floorplan.renderer'),results},null,2)+'\n');
   console.log(`PASS: ${results.length} floors, 25 camera poses, wall assemblies, furniture, controls and restoration`);
 }finally{
   if(targetId)await browser.call('Target.closeTarget',{targetId});

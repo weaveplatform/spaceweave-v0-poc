@@ -91,7 +91,7 @@ export async function openEditor({ scene, plan, entry, api, invalidate, beginMot
       say('Tilt the view up to edit: the floor is seen too edge-on to point at.', true);
       return;
     }
-    const id = event.target.closest?.('[data-item-id]')?.dataset.itemId ?? null;
+    const id = scene.pick(event.clientX, event.clientY).itemId;
     press = { id, x: event.clientX, y: event.clientY, at: pointerAt(event), alt: event.altKey, dragging: false, move: null };
     if (id) {
       if (!event.altKey && !model.selection.has(id)) model.select([id]);
