@@ -217,6 +217,9 @@ type ServerInterface interface {
 	// (GET /runtime)
 	GetRuntime(w http.ResponseWriter, r *http.Request)
 
+	// (GET /runtime/resources)
+	StreamRuntimeResources(w http.ResponseWriter, r *http.Request)
+
 	// (POST /sites)
 	CreateSite(w http.ResponseWriter, r *http.Request)
 
@@ -576,6 +579,11 @@ func (_ Unimplemented) PutPermissionsBoundary(w http.ResponseWriter, r *http.Req
 
 // (GET /runtime)
 func (_ Unimplemented) GetRuntime(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /runtime/resources)
+func (_ Unimplemented) StreamRuntimeResources(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2639,6 +2647,20 @@ func (siw *ServerInterfaceWrapper) GetRuntime(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// StreamRuntimeResources operation middleware
+func (siw *ServerInterfaceWrapper) StreamRuntimeResources(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StreamRuntimeResources(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateSite operation middleware
 func (siw *ServerInterfaceWrapper) CreateSite(w http.ResponseWriter, r *http.Request) {
 
@@ -3253,6 +3275,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/runtime", wrapper.GetRuntime)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/runtime/resources", wrapper.StreamRuntimeResources)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/sites", wrapper.CreateSite)
@@ -15583,6 +15608,221 @@ func (response GetRuntime503ApplicationProblemPlusJSONResponse) VisitGetRuntimeR
 	return err
 }
 
+type StreamRuntimeResourcesRequestObject struct {
+}
+
+type StreamRuntimeResourcesResponseObject interface {
+	VisitStreamRuntimeResourcesResponse(w http.ResponseWriter) error
+}
+
+type StreamRuntimeResources200TexteventStreamResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response StreamRuntimeResources200TexteventStreamResponse) VisitStreamRuntimeResourcesResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		// If w doesn't support flushing, fall back to io.Copy.
+		_, err := io.Copy(w, response.Body)
+		return err
+	}
+	// text/event-stream messages are typically small; use a
+	// modest buffer and flush after each chunk so clients see
+	// events immediately instead of waiting on OS buffering.
+	buf := make([]byte, 4096)
+	for {
+		n, err := response.Body.Read(buf)
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return writeErr
+			}
+			flusher.Flush()
+		}
+		if err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+type StreamRuntimeResources400ApplicationProblemPlusJSONResponse Problem
+
+func (response StreamRuntimeResources400ApplicationProblemPlusJSONResponse) VisitStreamRuntimeResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamRuntimeResources401ApplicationProblemPlusJSONResponse Problem
+
+func (response StreamRuntimeResources401ApplicationProblemPlusJSONResponse) VisitStreamRuntimeResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamRuntimeResources403ApplicationProblemPlusJSONResponse Problem
+
+func (response StreamRuntimeResources403ApplicationProblemPlusJSONResponse) VisitStreamRuntimeResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamRuntimeResources404ApplicationProblemPlusJSONResponse Problem
+
+func (response StreamRuntimeResources404ApplicationProblemPlusJSONResponse) VisitStreamRuntimeResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamRuntimeResources409ApplicationProblemPlusJSONResponse Problem
+
+func (response StreamRuntimeResources409ApplicationProblemPlusJSONResponse) VisitStreamRuntimeResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamRuntimeResources413ApplicationProblemPlusJSONResponse Problem
+
+func (response StreamRuntimeResources413ApplicationProblemPlusJSONResponse) VisitStreamRuntimeResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamRuntimeResources415ApplicationProblemPlusJSONResponse Problem
+
+func (response StreamRuntimeResources415ApplicationProblemPlusJSONResponse) VisitStreamRuntimeResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamRuntimeResources422ApplicationProblemPlusJSONResponse Problem
+
+func (response StreamRuntimeResources422ApplicationProblemPlusJSONResponse) VisitStreamRuntimeResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamRuntimeResources429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response StreamRuntimeResources429ApplicationProblemPlusJSONResponse) VisitStreamRuntimeResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		w.Header().Set("RateLimit", fmt.Sprint(*response.Headers.RateLimit))
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		w.Header().Set("RateLimit-Policy", fmt.Sprint(*response.Headers.RateLimitPolicy))
+	}
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamRuntimeResources500ApplicationProblemPlusJSONResponse Problem
+
+func (response StreamRuntimeResources500ApplicationProblemPlusJSONResponse) VisitStreamRuntimeResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamRuntimeResources503ApplicationProblemPlusJSONResponse Problem
+
+func (response StreamRuntimeResources503ApplicationProblemPlusJSONResponse) VisitStreamRuntimeResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateSiteRequestObject struct {
 	Body *CreateSiteJSONRequestBody
 }
@@ -17466,6 +17706,9 @@ type StrictServerInterface interface {
 
 	// (GET /runtime)
 	GetRuntime(ctx context.Context, request GetRuntimeRequestObject) (GetRuntimeResponseObject, error)
+
+	// (GET /runtime/resources)
+	StreamRuntimeResources(ctx context.Context, request StreamRuntimeResourcesRequestObject) (StreamRuntimeResourcesResponseObject, error)
 
 	// (POST /sites)
 	CreateSite(ctx context.Context, request CreateSiteRequestObject) (CreateSiteResponseObject, error)
@@ -19386,6 +19629,30 @@ func (sh *strictHandler) GetRuntime(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRuntimeResponseObject); ok {
 		if err := validResponse.VisitGetRuntimeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StreamRuntimeResources operation middleware
+func (sh *strictHandler) StreamRuntimeResources(w http.ResponseWriter, r *http.Request) {
+	var request StreamRuntimeResourcesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StreamRuntimeResources(ctx, request.(StreamRuntimeResourcesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StreamRuntimeResources")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StreamRuntimeResourcesResponseObject); ok {
+		if err := validResponse.VisitStreamRuntimeResourcesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

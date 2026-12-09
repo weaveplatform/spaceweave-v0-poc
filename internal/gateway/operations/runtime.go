@@ -109,3 +109,17 @@ func (s *Server) GetRuntime(
 	}
 	return operator.GetRuntime200JSONResponse(out), nil
 }
+
+// StreamRuntimeResources answers 501 until LIVE-04 (#126) replaces it with
+// the stream; it exists now so the contract and the server can be generated
+// and built ahead of the sampler that feeds it.
+func (s *Server) StreamRuntimeResources(
+	_ context.Context,
+	_ operator.StreamRuntimeResourcesRequestObject,
+) (operator.StreamRuntimeResourcesResponseObject, error) {
+	return nil, &httpkit.Error{
+		Status: http.StatusNotImplemented,
+		Slug:   "not-implemented",
+		Detail: "Streaming readings is not available yet.",
+	}
+}

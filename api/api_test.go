@@ -62,7 +62,7 @@ func TestUnitCommittedContracts(t *testing.T) {
 				}
 			}
 			operatorOps := []string{
-				"getRuntime", "getOperatorBranding", "saveBranding", "resetBranding", "putBrandingLogo", "removeBrandingLogo",
+				"getRuntime", "streamRuntimeResources", "getOperatorBranding", "saveBranding", "resetBranding", "putBrandingLogo", "removeBrandingLogo",
 				"getOperatorPlaces", "updateOrganisation", "createSite", "updateSite", "deleteSite",
 				"createBuilding", "updateBuilding", "deleteBuilding", "createFloor", "updateFloor", "deleteFloor",
 				"assignFloorPlan", "unassignFloorPlan",

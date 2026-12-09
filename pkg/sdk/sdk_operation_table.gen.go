@@ -107,6 +107,7 @@ var Operations = []Operation{
 	{ID: "deletePermissionsBoundary", API: "operator", Method: "DELETE", Path: "/operator/v1/principals/{principalType}/{principalId}/permissions-boundary", Cost: CostStandard, Idempotent: false},
 	{ID: "putPermissionsBoundary", API: "operator", Method: "PUT", Path: "/operator/v1/principals/{principalType}/{principalId}/permissions-boundary", Cost: CostStandard, Idempotent: false},
 	{ID: "getRuntime", API: "operator", Method: "GET", Path: "/operator/v1/runtime", Cost: CostStandard, Idempotent: false},
+	{ID: "streamRuntimeResources", API: "operator", Method: "GET", Path: "/operator/v1/runtime/resources", Cost: CostStandard, Idempotent: false},
 	{ID: "createSite", API: "operator", Method: "POST", Path: "/operator/v1/sites", Cost: CostStandard, Idempotent: false},
 	{ID: "deleteSite", API: "operator", Method: "DELETE", Path: "/operator/v1/sites/{siteId}", Cost: CostStandard, Idempotent: false},
 	{ID: "updateSite", API: "operator", Method: "PUT", Path: "/operator/v1/sites/{siteId}", Cost: CostStandard, Idempotent: false},
