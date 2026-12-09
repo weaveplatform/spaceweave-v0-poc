@@ -57,11 +57,12 @@ func TestUnitSourceReadsLinuxFiles(t *testing.T) {
 }
 
 func TestUnitSourceWithoutLinuxFiles(t *testing.T) {
-	// One clean-up guarantees there is a last pause to report.
+	// One clean-up guarantees a run to count. Its pause may read as 0 where the
+	// system clock is coarse (Windows CI does), so only a negative pause fails.
 	runtime.GC()
 	r := NewSource(fstest.MapFS{}).Read(time.Now())
-	if r.CleanupRuns <= 0 || r.LastPause <= 0 {
-		t.Errorf("CleanupRuns = %d, LastPause = %v after a clean-up; want both > 0", r.CleanupRuns, r.LastPause)
+	if r.CleanupRuns <= 0 || r.LastPause < 0 {
+		t.Errorf("CleanupRuns = %d, LastPause = %v after a clean-up; want runs > 0 and pause >= 0", r.CleanupRuns, r.LastPause)
 	}
 	if r.InUse != nil {
 		t.Errorf("InUse = %d, want nil", *r.InUse)
