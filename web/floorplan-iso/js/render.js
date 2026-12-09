@@ -25,7 +25,7 @@ import { attachPointer } from './gl/pointer.js';
 export { selectionDelta };
 export { isZone, spaceClass, spaceFill, spaceTip } from './spaces.js';
 export { SELECTED_BRIGHTNESS, SELECTED_SATURATION } from './frame.js';
-export { layerTransform, orderSiblings, selectedFill } from './svg/renderer.js';
+export { layerTransform, orderSiblings, selectedFill, tileCell } from './svg/renderer.js';
 
 const d3 = globalThis.d3;
 

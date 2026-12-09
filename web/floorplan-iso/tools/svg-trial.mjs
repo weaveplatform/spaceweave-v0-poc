@@ -179,6 +179,12 @@ try {
   const isMoving = async () => { const m = await evaluate(MOVING); return m.state && m.cls; };
   const isStill = async () => { const m = await evaluate(MOVING); return !m.state && !m.cls; };
 
+  const SKINS = ['model', 'clay', 'blueprint', 'sketch', 'neon', 'pastel'];
+  const setSkin = async (id) => {
+    await evaluate(`document.querySelector('#skins input[value="${id}"]').click()`);
+    await twoFrames();
+  };
+
   const checks = [
     ['click-is-not-a-gesture', async () => {
       await mouse('mousePressed', c, { button: 'left', buttons: 1, clickCount: 1 });
@@ -285,6 +291,52 @@ try {
       const during = await isMoving();
       await new Promise((resolve) => setTimeout(resolve, 500));
       return during && await isStill();
+    }],
+    ['shadow-at-rest', async () => {
+      let ok = true;
+      for (const skin of SKINS) {
+        await setSkin(skin);
+        ok &&= await evaluate(`(() => {
+          const shadow = document.querySelector('.shadow');
+          const opacity = parseFloat(getComputedStyle(document.querySelector('.stage-wrap')).getPropertyValue('--shadow-opacity'));
+          const shown = (el) => getComputedStyle(el).display !== 'none';
+          const unfiltered = [...shadow.querySelectorAll('*')].every((el) => getComputedStyle(el).filter === 'none');
+          if (opacity === 0) return !shown(shadow) && unfiltered;
+          const image = shadow.querySelector('image'), path = shadow.querySelector('path');
+          return Boolean(image) && (image.getAttribute('href') ?? '').startsWith('data:image/png') && !shown(path) && unfiltered;
+        })()`);
+      }
+      await setSkin('model');
+      return ok;
+    }],
+    ['shadow-while-moving', async () => {
+      await setSkin('clay');
+      const shown = `(() => {
+        const on = (selector) => { const el = document.querySelector(selector); return Boolean(el) && getComputedStyle(el).display !== 'none'; };
+        return { path: on('.shadow path'), image: on('.shadow image') };
+      })()`;
+      const setMoving = async (moving) => {
+        await evaluate(`(() => { floorplan.state.moving = ${moving}; floorplan.invalidate(); })()`);
+        await twoFrames();
+        return evaluate(shown);
+      };
+      const during = await setMoving(true);
+      const after = await setMoving(false);
+      await setSkin('model');
+      return during.path && !during.image && !after.path && after.image;
+    }],
+    ['tile-grid-is-patterns', async () => {
+      let ok = true;
+      for (const skin of SKINS) {
+        await setSkin(skin);
+        ok &&= await evaluate(`(() => {
+          const one = [...document.querySelectorAll('.tiles path')].every((path) => (path.getAttribute('d') ?? '').split('M').length === 2);
+          const filled = [...document.querySelectorAll('.tiles .grid path')].some((path) => (path.getAttribute('fill') ?? '').startsWith('url(#tile-'));
+          return one && filled;
+        })()`);
+      }
+      await setSkin('model');
+      return ok;
     }],
     ['hover-skipped-during-gesture', async () => {
       const box = await evaluate(`(() => { const b = document.querySelector('#stage').getBoundingClientRect(); return { left: b.left, width: b.width, y: b.top + b.height / 2 }; })()`);
