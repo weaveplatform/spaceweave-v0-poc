@@ -71,6 +71,7 @@ internal/
   tokens, decides each request's principal and enforces one access policy in
   front of every route and file ([ADR 0038](adr/0038-sign-people-in-with-sessions-and-tools-with-issued-tokens.md)),
   and single sign-on links accounts by the provider's subject ([ADR 0039](adr/0039-link-single-sign-on-accounts-by-subject.md)).
+- The operator API streams diagnostics as Server-Sent Events, limited per caller and in time ([ADR 0040](adr/0040-stream-diagnostics-with-server-sent-events.md)).
 - [`kernel`](../internal/kernel/doc.go) holds the value types modules share:
   error kinds that every HTTP surface answers the same way, the principal and
   its capabilities, slugs and page sizes. It imports only the standard library.
