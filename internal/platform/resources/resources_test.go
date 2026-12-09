@@ -2,6 +2,7 @@ package resources
 
 import (
 	"runtime"
+	"runtime/debug"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -168,6 +169,31 @@ func TestUnitSourceCPUPercent(t *testing.T) {
 	// than a division by zero.
 	if again := s.Read(second.At); again.CPUPercent != nil {
 		t.Fatalf("CPUPercent with no wall time = %v, want nil", *again.CPUPercent)
+	}
+}
+
+func TestUnitSourceReleasedAndCPUTime(t *testing.T) {
+	debug.FreeOSMemory()
+	s := NewSource(fstest.MapFS{})
+	first := s.Read(time.Now())
+	if first.Released <= 0 || first.Released > first.FromSystem {
+		t.Errorf("Released = %d, want in (0, %d] after FreeOSMemory", first.Released, first.FromSystem)
+	}
+	for start := time.Now(); time.Since(start) < 50*time.Millisecond; {
+		// Use CPU between the two readings.
+	}
+	second := s.Read(time.Now())
+	if runtime.GOOS == "windows" {
+		if first.CPUTime != nil || second.CPUTime != nil {
+			t.Fatalf("CPUTime = %v then %v, want nil on Windows", first.CPUTime, second.CPUTime)
+		}
+		return
+	}
+	if first.CPUTime == nil || second.CPUTime == nil {
+		t.Fatalf("CPUTime = %v then %v, want two readings on %s", first.CPUTime, second.CPUTime, runtime.GOOS)
+	}
+	if before, after := first.CPUTime.User+first.CPUTime.System, second.CPUTime.User+second.CPUTime.System; after < before {
+		t.Errorf("CPU time decreased from %s to %s", before, after)
 	}
 }
 
