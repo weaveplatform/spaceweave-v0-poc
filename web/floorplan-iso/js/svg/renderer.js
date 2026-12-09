@@ -5,7 +5,7 @@
 
 import { deskTargets, createDeskHighlight } from '../desks.js';
 import { projectPrism, createItemOrderer, projectFootprint } from '../geometry.js';
-import { HATCHED, PLINTH, blockSpan, growth } from '../frame.js';
+import { HATCHED, PLINTH, SELECTED_BRIGHTNESS, SELECTED_SATURATION, blockSpan, growth } from '../frame.js';
 import { selectionDelta } from '../selection.js';
 import { isZone, spaceClass, spaceFill } from '../spaces.js';
 import { fmt, pathOf } from './path.js';
@@ -14,10 +14,9 @@ const TILE = 0.3;
 
 // A selected face is shown by its colour, not a CSS filter: a filter per path is
 // re-run on every redraw and made zoom with everything selected 5x slower. The
-// numbers are the filter's, and brightness is applied before saturate (each
-// clamped) because the other order paints bright fills differently.
-export const SELECTED_BRIGHTNESS = 1.15;
-export const SELECTED_SATURATION = 1.2;
+// numbers are the filter's (they live in frame.js, where the WebGL renderer
+// reads them too), and brightness is applied before saturate (each clamped)
+// because the other order paints bright fills differently.
 const selectedFills = new Map();
 const clamp255 = (v) => Math.min(255, Math.max(0, v));
 export function selectedFill(fill) {
@@ -415,6 +414,9 @@ export function createSvgRenderer({ svg, root, plan, footprint, rooms, hooks }) 
     furnitureChanged() {},
     setEditSelection,
     setDeskSelection(id) { desks.setSelected(id); },
+    // The desk highlight above listens to the pointer and the keyboard
+    // itself, so nobody has to tell this renderer.
+    setDeskHover() {},
     setRoomSelection, setHoverRoom, pick,
     debug: null,
     destroy,

@@ -9,8 +9,18 @@ import { COLOUR_ROW } from './colours.js';
 // A row per thousand references keeps it within every card's texture width.
 export const STATE_WIDTH = 1024;
 
-// Bits of a state byte.
-export const STATE = Object.freeze({ CUT: 1 });
+// Bits of a state byte. CUT is set on a wall; the others on a furniture
+// item: selected in the layout editor, a desk the pointer or the focus is
+// on, the selected desk. One byte marks a whole item, because all of an
+// item's blocks carry its reference number.
+export const STATE = Object.freeze({ CUT: 1, SELECTED: 2, DESK_HOVER: 4, DESK_SELECTED: 8 });
+
+// How far a highlighted desk's colour goes toward the accent colour, and how
+// wide its accent outline is in CSS pixels. The numbers are the SVG
+// renderer's, in desks.js and in the stylesheet's .solids path.desk-hovered
+// and .desk-selected rules, and must be changed with them.
+const DESK_MIX = Object.freeze({ hover: '0.35', selected: '0.55' });
+const DESK_OUTLINE = Object.freeze({ hover: '1.5', selected: '2.0' });
 
 // The block vertex attributes in location order: name, GLSL type, component
 // count, component type as a WebGL constant name, and how the bytes are read
@@ -39,6 +49,10 @@ uniform float uCutHeight;
 uniform float uBuild;
 uniform highp usampler2D uState;
 
+uint stateOf(uint ref) {
+  return texelFetch(uState, ivec2(ref % ${STATE_WIDTH}u, ref / ${STATE_WIDTH}u), 0).r;
+}
+
 bool blockSpan(vec2 span, float delay, uint kind, uint ref, out vec2 drawn) {
   float z0 = span.x;
   float z1 = span.y;
@@ -49,8 +63,7 @@ bool blockSpan(vec2 span, float delay, uint kind, uint ref, out vec2 drawn) {
     z0 = min(z0, 0.96 * uWallHeight);
     z1 = min(z1, 0.96 * uWallHeight);
   }
-  uint state = texelFetch(uState, ivec2(ref % ${STATE_WIDTH}u, ref / ${STATE_WIDTH}u), 0).r;
-  if ((state & ${STATE.CUT}u) != 0u) z1 = min(z1, uCutHeight);
+  if ((stateOf(ref) & ${STATE.CUT}u) != 0u) z1 = min(z1, uCutHeight);
   float t = clamp((uBuild - delay) / 0.22, 0.0, 1.0);
   float u = t - 1.0;
   float g = u * u * u + 1.0;
@@ -74,6 +87,11 @@ bool blockSpan(vec2 span, float delay, uint kind, uint ref, out vec2 drawn) {
 // The ground's vertices take their heights as written. uScreenOffset moves
 // the whole draw across the screen, in screen metres, which is how the
 // shadow's copies are spread; uMetre is one screen metre in clip space.
+//
+// With uRoomTint above zero the draw is the highlighted room's tint: every
+// vertex is the accent colour at that opacity, whatever its own colour, and
+// carries no tile grid. A block's state byte goes on to the fragment shader,
+// which recolours a marked item; the ground has none to recolour.
 export const FACE_VERTEX = `#version 300 es
 ${declarations(FACE_ATTRIBUTES)}
 uniform mat4 uMatrix;
@@ -83,20 +101,25 @@ uniform vec2 uScreenOffset;
 uniform vec2 uTurn;
 uniform vec2 uShade;
 uniform highp sampler2D uColours;
+uniform vec3 uAccent;
+uniform float uRoomTint;
 flat out vec4 vColour;
 flat out vec2 vOrigin;
 flat out float vTile;
+flat out uint vState;
 out vec2 vPlan;
 ${SPAN_GLSL}
 void main() {
   vec2 drawn;
   bool visible;
   bool tile = (aKind & ${KIND.TILE}u) != 0u;
+  vState = 0u;
   if ((aKind & ${KIND.GROUND}u) != 0u) {
     drawn = tile ? vec2(0.0) : aSpan;
     visible = true;
   } else {
     visible = blockSpan(aSpan, aDelay, aKind, aRef, drawn);
+    vState = stateOf(aRef);
   }
   bool side = aNormal != vec2(0.0);
   if (side && dot(aNormal, uToViewer) <= 1e-6) visible = false;
@@ -106,9 +129,10 @@ void main() {
     float k = floor((uShade.x + (uShade.y - uShade.x) * (1.0 - (nx + 1.0) / 2.0)) * 50.0 + 0.5) / 50.0;
     tint.rgb *= pow(0.7, k);
   }
-  vColour = tint;
+  bool roomTint = uRoomTint > 0.0;
+  vColour = roomTint ? vec4(uAccent, uRoomTint) : tint;
   vOrigin = aSpan;
-  vTile = tile ? 1.0 : 0.0;
+  vTile = tile && !roomTint ? 1.0 : 0.0;
   vPlan = aPos;
   if (!visible) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -127,14 +151,26 @@ void main() {
 // and angle. Its strength at a pixel is how much of that pixel the line
 // covers, which is what the SVG's thin stroke comes out as. The colour goes
 // out premultiplied, as the canvas is composited.
+//
+// A marked item is recoloured after its shading, as the SVG renderer
+// recolours a shaded fill. A highlighted desk is mixed toward the accent
+// colour, and that wins over the editor's selection, as the desk
+// highlight's style wins over the fill attribute there. A selected item
+// takes selectedFill's arithmetic: brightness, clamp, saturation, clamp,
+// with the two numbers in uSelected. The saturation matrix's rows are the
+// grey of the colour plus its distance from that grey, times the
+// saturation, which is the form written here.
 export const FACE_FRAGMENT = `#version 300 es
 // Not mediump: the plan position is metres with millimetres that matter.
 precision highp float;
 uniform vec4 uTileLine;
 uniform float uTileWidth;
+uniform vec3 uAccent;
+uniform vec2 uSelected;
 flat in vec4 vColour;
 flat in vec2 vOrigin;
 flat in float vTile;
+flat in uint vState;
 in vec2 vPlan;
 out vec4 colour;
 void main() {
@@ -148,6 +184,15 @@ void main() {
     vec2 away = abs(fract(tiles + 0.5) - 0.5) / max(sqrt(across * across + down * down), 1e-6);
     float cover = clamp(uTileWidth / 2.0 + 0.5 - min(away.x, away.y), 0.0, min(uTileWidth, 1.0));
     tint.rgb = mix(tint.rgb, uTileLine.rgb, uTileLine.a * cover);
+  }
+  if ((vState & ${STATE.DESK_SELECTED}u) != 0u) {
+    tint.rgb = mix(tint.rgb, uAccent, ${DESK_MIX.selected});
+  } else if ((vState & ${STATE.DESK_HOVER}u) != 0u) {
+    tint.rgb = mix(tint.rgb, uAccent, ${DESK_MIX.hover});
+  } else if ((vState & ${STATE.SELECTED}u) != 0u) {
+    vec3 lit = min(tint.rgb * uSelected.x, 1.0);
+    float grey = dot(lit, vec3(0.213, 0.715, 0.072));
+    tint.rgb = clamp(grey + (lit - grey) * uSelected.y, 0.0, 1.0);
   }
   colour = vec4(tint.rgb * tint.a, tint.a);
 }
@@ -189,6 +234,12 @@ export const EDGE_ATTRIBUTES = Object.freeze([
 // uMetre are the face shader's. vDash is how far along the edge a fragment
 // is, in CSS pixels from end A, for the dashed outline: CSS pixels, so the
 // dashes are as long on a dense display as the SVG's.
+//
+// With uAccentOnly set the draw is the accent outline of highlighted desks:
+// a record whose item is neither hovered nor selected as a desk is not
+// drawn at all, and the others take their width from the state byte, not
+// from uEdgeWidth, so one draw outlines a hovered desk and a selected one
+// at their two widths. vWidth is the width the fragment shader fades by.
 export const EDGE_VERTEX = `#version 300 es
 ${declarations(EDGE_ATTRIBUTES)}
 uniform mat4 uMatrix;
@@ -198,9 +249,11 @@ uniform vec2 uScreenOffset;
 uniform vec2 uViewport;
 uniform float uEdgeWidth;
 uniform float uPixelRatio;
+uniform float uAccentOnly;
 out vec2 vAt;
 out float vDash;
 flat out float vLength;
+flat out float vWidth;
 ${SPAN_GLSL}
 void main() {
   vec2 drawn;
@@ -225,16 +278,23 @@ void main() {
   // An edge seen end on (a vertical one from directly above) is a dot with
   // no direction to build along.
   if (len < 1e-3) visible = false;
+  float width = uEdgeWidth;
+  if (uAccentOnly > 0.5) {
+    uint state = stateOf(aRef);
+    if ((state & ${STATE.DESK_HOVER | STATE.DESK_SELECTED}u) == 0u) visible = false;
+    width = ((state & ${STATE.DESK_SELECTED}u) != 0u ? ${DESK_OUTLINE.selected} : ${DESK_OUTLINE.hover}) * uPixelRatio;
+  }
   vAt = vec2(0.0);
   vDash = 0.0;
   vLength = 0.0;
+  vWidth = width;
   if (!visible) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
   vec2 along = (pb - pa) / len;
   vec2 across = vec2(-along.y, along.x);
-  float reach = max(uEdgeWidth, 1.0) / 2.0 + 1.0;
+  float reach = max(width, 1.0) / 2.0 + 1.0;
   bool atB = (gl_VertexID & 2) != 0;
   float side = (gl_VertexID & 1) != 0 ? reach : -reach;
   float past = atB ? reach : -reach;
@@ -256,24 +316,29 @@ void main() {
 // With uDash set the line is five CSS pixels on and four off, counted from
 // end A: the zones' 5 4 dash. The pixel the quad runs before end A counts as
 // off, so a dashed edge starts square, as a stroke's dash does.
+//
+// An accent outline is the accent colour at full strength.
 export const EDGE_FRAGMENT = `#version 300 es
 // Not mediump: vAt.x runs the edge's whole length in pixels, and where
 // mediump is 16 bits a long wall's far end would lose the fractions the
 // fade is made of.
 precision highp float;
 uniform vec4 uEdgeColour;
-uniform float uEdgeWidth;
+uniform vec3 uAccent;
+uniform float uAccentOnly;
 uniform float uDash;
 in vec2 vAt;
 in float vDash;
 flat in float vLength;
+flat in float vWidth;
 out vec4 colour;
 void main() {
+  vec4 ink = uAccentOnly > 0.5 ? vec4(uAccent, 1.0) : uEdgeColour;
   float beyond = max(max(-vAt.x, vAt.x - vLength), 0.0);
   float distanceFromCentreLine = length(vec2(beyond, vAt.y));
-  float alpha = uEdgeColour.a * min(uEdgeWidth, 1.0)
-    * clamp(max(uEdgeWidth, 1.0) / 2.0 + 0.5 - distanceFromCentreLine, 0.0, 1.0);
+  float alpha = ink.a * min(vWidth, 1.0)
+    * clamp(max(vWidth, 1.0) / 2.0 + 0.5 - distanceFromCentreLine, 0.0, 1.0);
   if (uDash > 0.5 && mod(vDash, 9.0) >= 5.0) alpha = 0.0;
-  colour = vec4(uEdgeColour.rgb * alpha, alpha);
+  colour = vec4(ink.rgb * alpha, alpha);
 }
 `;

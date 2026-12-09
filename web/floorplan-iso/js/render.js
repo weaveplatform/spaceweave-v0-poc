@@ -22,7 +22,8 @@ import { mountGlRenderer } from './gl/renderer.js';
 // import them from this module.
 export { selectionDelta };
 export { isZone, spaceClass, spaceFill, spaceTip } from './spaces.js';
-export { SELECTED_BRIGHTNESS, SELECTED_SATURATION, layerTransform, orderSiblings, selectedFill } from './svg/renderer.js';
+export { SELECTED_BRIGHTNESS, SELECTED_SATURATION } from './frame.js';
+export { layerTransform, orderSiblings, selectedFill } from './svg/renderer.js';
 
 const d3 = globalThis.d3;
 
@@ -58,6 +59,9 @@ export const SCENE_API = Object.freeze([
 //                         item keys, or undefined for all of them
 //   setEditSelection(ids) marks the layout editor's selected items
 //   setDeskSelection(id)  marks the selected desk, or none with null
+//   setDeskHover(id)      marks the desk the pointer or the keyboard focus
+//                         is on, or none with null, for a renderer that
+//                         cannot see either for itself
 //   setRoomSelection(room)  marks the selected room, or none with null
 //   setHoverRoom(room, view)  tints the highlighted room's floor under the
 //                         solids, or clears the tint with null
@@ -67,11 +71,12 @@ export const SCENE_API = Object.freeze([
 //   destroy()             removes what it created
 export const RENDERER_API = Object.freeze([
   'wallBuildHeight', 'draw', 'setZoom', 'setPalette', 'furnitureChanged', 'setEditSelection',
-  'setDeskSelection', 'setRoomSelection', 'setHoverRoom', 'pick', 'debug', 'destroy',
+  'setDeskSelection', 'setDeskHover', 'setRoomSelection', 'setHoverRoom', 'pick', 'debug', 'destroy',
 ]);
 
 // One factory per name in IMPLEMENTED (renderer-choice.js). Each takes
-// { svg, root, plan, footprint, rooms, hooks } and returns a renderer.
+// { svg, root, plan, footprint, rooms, hooks, itemOfDesk } and returns a
+// renderer. itemOfDesk(deskId) is the key of the item a desk is, or null.
 const RENDERERS = { svg: createSvgRenderer, webgl: mountGlRenderer };
 
 // Skins are CSS custom properties on the stage (see styles.css and skins.js),
@@ -96,6 +101,8 @@ function readPalette(el) {
     plinth: v('plinth'),
     edge: v('edge'), edgeWidth: num('edge-width', 0.6), edgeOpacity: num('edge-opacity', 0.28),
     floorEdge: v('floor-edge'), tileLine: v('tile-line'),
+    // The page theme's colour, not a skin's: highlights are drawn in it.
+    accent: v('accent'),
     glassOpacity: num('glass-opacity', 0.38), shadowOpacity: num('shadow-opacity', 0), zoneTint: num('zone-tint', 0.65),
     zone: { meet: v('zone-meet'), work: v('zone-work'), social: v('zone-social'), service: v('zone-service') },
     floor: { wood: v('floor-wood'), tile: v('floor-tile') },
@@ -191,6 +198,12 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   const root = d3.create('svg:g').attr('class', 'viewport');
   const renderer = createRenderer({
     svg, root, plan, footprint, rooms,
+    // deskIdOf runs from item to desk and is made further down; a desk is
+    // marked a few times a second at most, so the walk back is not kept.
+    itemOfDesk(deskId) {
+      for (const [key, id] of deskIdOf) if (id === deskId) return key;
+      return null;
+    },
     hooks: {
       // room is null when the pointer leaves one.
       onRoomHover(room, event) {
@@ -543,9 +556,11 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     if (editAt.selection === editSelection && editAt.furniture === furniture && editAt.lasso === lasso
       && editAt.lassoLength === lasso?.length && editAt.theta === view?.theta && editAt.phi === view?.phi) return;
     editAt = { selection: editSelection, furniture, lasso, lassoLength: lasso?.length, theta: view?.theta, phi: view?.phi };
-    const outlines = view ? [...editSelection].flatMap((id) => prismsOf.get(id) ?? [])
-      .map((p) => pathOf(p.poly.map(([x, y]) => view.project(x, y, 0.02)))) : [];
-    gEdit.selectAll('path.footprint').data(outlines).join('path').attr('class', 'footprint').attr('d', (d) => d);
+    // One element however many blocks are selected: with a whole floor
+    // selected, a path a block is thousands of elements to restyle on a zoom.
+    const outline = view ? [...editSelection].flatMap((id) => prismsOf.get(id) ?? [])
+      .map((p) => pathOf(p.poly.map(([x, y]) => view.project(x, y, 0.02)))).join('') : '';
+    gEdit.selectAll('path.footprint').data(outline ? [outline] : []).join('path').attr('class', 'footprint').attr('d', (d) => d);
     const loop = lasso?.length > 1 ? [`${pathOf(lasso)}`] : [];
     gEdit.selectAll('path.lasso').data(loop).join('path').attr('class', 'lasso').attr('d', (d) => d);
   }

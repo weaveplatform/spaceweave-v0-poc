@@ -5,18 +5,21 @@
 // drawn. Depth comes from the depth buffer, so nothing is sorted. Outlines
 // are a second program over one record per edge, drawn after the faces.
 // Colours are a small texture a vertex looks its own up in, so a skin or a
-// theme change rewrites that texture and no geometry.
+// theme change rewrites that texture and no geometry. Which items are
+// selected and which desk is highlighted are bits of the same small texture
+// the cut walls are in, so a selection of any size is one small upload.
 //
-// A frame is painted in this order: the ground (shadow, slab, floors), which
-// lies under every block and so needs no depth test; the opaque blocks; their
-// outlines; and last the glazing, blended over all of it without writing
-// depth.
+// A frame is painted in this order: the ground (shadow, slab, floors, the
+// highlighted room's tint), which lies under every block and so needs no
+// depth test; the opaque blocks; their outlines and the accent outline of a
+// highlighted desk; and last the glazing, blended over all of it without
+// writing depth.
 //
 // createGlRenderer needs a WebGL2 context and no DOM, so Node tests drive it
 // with a recording stand-in. mountGlRenderer is the part that touches the
 // page.
 
-import { PX_PER_M } from '../frame.js';
+import { PX_PER_M, SELECTED_BRIGHTNESS, SELECTED_SATURATION } from '../frame.js';
 import { floorFootprint } from '../geometry.js';
 import { EDGE_BYTES, EDGE_LAYOUT, VERTEX_BYTES, VERTEX_LAYOUT, blockMesh, createRefs, edgeRecords } from './buffers.js';
 import { COLOUR_ROW, colourTable, toRgba } from './colours.js';
@@ -36,8 +39,8 @@ const EDGE_PASSES = [['wall-edges', 'walls'], ['leaf-edges', 'leaves'], ['furnit
 
 // What every program that places blocks is given each frame.
 const PLACING = ['uMatrix', 'uToViewer', 'uMetre', 'uScreenOffset', 'uWallHeight', 'uCutHeight', 'uBuild', 'uState'];
-const FACE_UNIFORMS = [...PLACING, 'uTurn', 'uShade', 'uColours', 'uTileLine', 'uTileWidth'];
-const EDGE_UNIFORMS = [...PLACING, 'uViewport', 'uPixelRatio', 'uEdgeWidth', 'uEdgeColour', 'uDash'];
+const FACE_UNIFORMS = [...PLACING, 'uTurn', 'uShade', 'uColours', 'uTileLine', 'uTileWidth', 'uAccent', 'uRoomTint', 'uSelected'];
+const EDGE_UNIFORMS = [...PLACING, 'uViewport', 'uPixelRatio', 'uEdgeWidth', 'uEdgeColour', 'uDash', 'uAccent', 'uAccentOnly'];
 
 // The outlines whose strength and width are the same on every skin. The
 // numbers are the stylesheet's, for .base path, .floors path, .floors
@@ -48,6 +51,10 @@ const ROOM_EDGE = { opacity: 0.18, width: 0.6 };
 const ZONE_EDGE = { opacity: 0.55, width: 1.2, dash: true };
 const GLASS_EDGE_OPACITY = 0.9;
 const TILE_LINE_WIDTH = 0.6;
+// The highlighted room's tint: the stylesheet's .hover-fill path opacity,
+// and the height the scene draws that room's outline at, so the tint's edge
+// lies under the outline at every zoom and not a floor's thickness below it.
+const ROOM_TINT = { opacity: 0.22, height: 0.01 };
 
 const isOpaque = (block) => block.mat !== 'glass';
 
@@ -72,9 +79,11 @@ function itemGroups(blocks) {
 // it is accepted and not used. parseColour reads a skin's CSS colour and
 // mixColour blends two; left out, they are the page's own, which Node does
 // not have. footprint and rooms are the scene's; left out, they are worked
-// out from the plan as the scene does.
+// out from the plan as the scene does. itemOfDesk(deskId) is the key of the
+// item a desk is, or null; without it no desk can be marked.
 export function createGlRenderer({
   gl, plan, refs, hooks, requestFrame, parseColour, mixColour, footprint = floorFootprint(plan), rooms = plan.rooms,
+  itemOfDesk = () => null,
 }) {
   const depthRange = depthRangeOf(plan);
   // Kept from before any loss: a lost context gives out no extensions, and
@@ -103,6 +112,10 @@ export function createGlRenderer({
   let stateStale = 'all';
   let cutRefs = [];
   let lastCut;
+  // The reference numbers that carry each highlight bit, so a change clears
+  // exactly the bytes the last one set and visits no others.
+  let selectedRefs = new Set();
+  const deskRefs = { [STATE.DESK_HOVER]: 0, [STATE.DESK_SELECTED]: 0 };
   let wallsSource = null;
   let furnitureSource = null;
   let furnitureStale = true;
@@ -114,10 +127,10 @@ export function createGlRenderer({
   // A redraw has been asked for and no paint has happened since.
   let pending = false;
   let lost = false;
-  // What the setters were last given. Only the palette is read yet: the
-  // selections and the hover tint are drawn by later passes, and holding
-  // them now means the renderer already answers to the whole interface.
-  const held = { palette: null, editSelection: null, deskSelection: null, roomSelection: null, hoverRoom: null };
+  // What the setters were last given. The selected room is kept and not
+  // drawn: its tint arrives as the highlighted room, which the scene works
+  // out from the hover, the selection and the room in focus.
+  const held = { palette: null, roomSelection: null, hoverRoom: null };
 
   const debug = {
     counters: { draws: 0, geometryUploads: 0, geometryBytes: 0, stateUploads: 0, edges: 0 },
@@ -183,6 +196,9 @@ export function createGlRenderer({
   function createPrograms() {
     faces = createProgram('block', FACE_VERTEX, FACE_FRAGMENT, FACE_UNIFORMS);
     edges = createProgram('outline', EDGE_VERTEX, EDGE_FRAGMENT, EDGE_UNIFORMS);
+    // Constants, so they are given once to each program made.
+    gl.useProgram(faces.program);
+    gl.uniform2f(faces.uniforms.uSelected, SELECTED_BRIGHTNESS, SELECTED_SATURATION);
     if (skin) sendSkin();
   }
 
@@ -327,6 +343,59 @@ export function createGlRenderer({
     if (stateStale !== 'all') stateStale = Math.max(stateStale ?? 0, Math.floor(top / STATE_WIDTH) + 1);
   }
 
+  // Sets or clears one bit of one reference number's byte and says whether
+  // the byte changed. Only that bit is touched: a cut wall stays cut and a
+  // selected desk can be hovered as well.
+  function mark(ref, bit, on) {
+    const before = stateBytes[ref];
+    const after = on ? before | bit : before & ~bit;
+    if (after === before) return false;
+    stateBytes[ref] = after;
+    if (stateStale !== 'all') stateStale = Math.max(stateStale ?? 0, Math.floor(ref / STATE_WIDTH) + 1);
+    return true;
+  }
+
+  // The layout editor's selection, as item keys. The work is one byte an
+  // item, however many blocks it has, and the texture goes with the frame
+  // asked for here; nothing else redraws the canvas after a selection.
+  function setEditSelection(ids) {
+    const next = new Set();
+    for (const id of ids ?? []) {
+      const ref = id == null ? 0 : refs.item(id);
+      if (ref) next.add(ref);
+    }
+    // A key not drawn yet has just been given a number, perhaps past the
+    // texture's last row.
+    fitState();
+    let changed = false;
+    for (const ref of selectedRefs) if (!next.has(ref) && mark(ref, STATE.SELECTED, false)) changed = true;
+    for (const ref of next) if (mark(ref, STATE.SELECTED, true)) changed = true;
+    selectedRefs = next;
+    if (changed) redraw();
+  }
+
+  // One desk at most carries each of the two desk bits.
+  function setDesk(bit, deskId) {
+    const key = deskId == null ? null : itemOfDesk(deskId);
+    const ref = key == null ? 0 : refs.item(key);
+    if (ref === deskRefs[bit]) return;
+    fitState();
+    let changed = false;
+    if (deskRefs[bit] && mark(deskRefs[bit], bit, false)) changed = true;
+    if (ref && mark(ref, bit, true)) changed = true;
+    deskRefs[bit] = ref;
+    if (changed) redraw();
+  }
+
+  // The tint is drawn from the room's own floor triangles, so a new room is
+  // a frame and no upload. The scene calls this again with the same room on
+  // every turn of the view, which the matrix already follows.
+  function setHoverRoom(room) {
+    if ((room?.id ?? null) === (held.hoverRoom?.id ?? null)) return;
+    held.hoverRoom = room ?? null;
+    redraw();
+  }
+
   function sync(frame) {
     // The scene gives the skin before the first frame; a frame without one
     // would be drawn in no colours at all.
@@ -394,6 +463,8 @@ export function createGlRenderer({
       gl.uniform1f(uniforms.uCutHeight, inputs.cutHeight);
       gl.uniform1f(uniforms.uBuild, inputs.build);
       gl.uniform1i(uniforms.uState, 0);
+      // The page theme's colour, which can change with no change of skin.
+      gl.uniform3f(uniforms.uAccent, ...skin.accent);
       if (record === faces) {
         const turn = (view.theta * Math.PI) / 180;
         gl.uniform2f(uniforms.uTurn, Math.cos(turn), Math.sin(turn));
@@ -416,7 +487,7 @@ export function createGlRenderer({
       drawn.faces += count / 3;
       return true;
     };
-    const lines = (array, count, name, { colour, width, dash = false }) => {
+    const lines = (array, count, name, { colour, width, dash = false, accent = false }) => {
       if (!count) return false;
       const uniforms = use(edges);
       gl.uniform4f(uniforms.uEdgeColour, ...colour);
@@ -424,6 +495,7 @@ export function createGlRenderer({
       // SVG's stroke; the zoom is in the matrix and never in the width.
       gl.uniform1f(uniforms.uEdgeWidth, width * ratio);
       gl.uniform1f(uniforms.uDash, dash ? 1 : 0);
+      gl.uniform1f(uniforms.uAccentOnly, accent ? 1 : 0);
       gl.bindVertexArray(array);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
       debug.passes.push(name);
@@ -460,6 +532,19 @@ export function createGlRenderer({
       lines(ground.partVaos.rooms, ground.edges.rooms.count, 'ground-edges', skin.edges.rooms);
       lines(ground.partVaos.zones, ground.edges.zones.count, 'ground-edges', skin.edges.zones);
       triangles(ground, mesh.patches, 'ground');
+      // The highlighted room's tint goes over everything of the floor and
+      // under every block, so furniture standing in the room stays legible.
+      const tinted = held.hoverRoom ? mesh.roomRanges.get(held.hoverRoom.id) : null;
+      if (tinted) {
+        const uniforms = use(faces);
+        const [x0, y0] = view.project(0, 0, 0);
+        const [x1, y1] = view.project(0, 0, ROOM_TINT.height);
+        gl.uniform1f(uniforms.uRoomTint, ROOM_TINT.opacity);
+        gl.uniform2f(uniforms.uScreenOffset, x1 - x0, y1 - y0);
+        triangles(ground, tinted, 'room-tint');
+        gl.uniform1f(uniforms.uRoomTint, 0);
+        gl.uniform2f(uniforms.uScreenOffset, 0, 0);
+      }
       gl.disable(gl.BLEND);
     }
 
@@ -479,8 +564,12 @@ export function createGlRenderer({
       gl.disable(gl.POLYGON_OFFSET_FILL);
     }
     // A skin without outlines draws none; this rule is for the block
-    // outlines only.
-    if (debug.only !== 'blocks' && held.palette.edgeOpacity > 0) {
+    // outlines only. A highlighted desk has its accent outline on every
+    // skin, as its stroke on the SVG has.
+    const outlined = debug.only !== 'blocks' && held.palette.edgeOpacity > 0;
+    const accented = whole && inputs.enabled.furniture
+      && Boolean(deskRefs[STATE.DESK_HOVER] || deskRefs[STATE.DESK_SELECTED]);
+    if (outlined || accented) {
       // The lines are tested against the faces' depth and leave none of
       // their own: a line's faded border would otherwise hide what is drawn
       // behind it later.
@@ -488,13 +577,17 @@ export function createGlRenderer({
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       if (debug.only === 'edges') gl.disable(gl.DEPTH_TEST);
-      for (const [name, of] of EDGE_PASSES) {
+      for (const [name, of] of outlined ? EDGE_PASSES : []) {
         const slot = meshes[of];
         // The opaque blocks' records come first; glazing's are drawn with
         // the glazing.
         const count = slot.edges.glass.start;
         if (inputs.enabled[of] && lines(slot.edgeVao, count, name, skin.edges.blocks)) debug.counters.edges += count;
       }
+      // Every furniture record is offered and the shader keeps the marked
+      // desks': drawn after the block outlines, the accent covers the
+      // desk's own.
+      if (accented) lines(meshes.furniture.edgeVao, meshes.furniture.edges.glass.start, 'accent-edges', skin.edges.accent);
       gl.disable(gl.BLEND);
       // Clearing the depth buffer needs depth writes on.
       gl.depthMask(true);
@@ -555,7 +648,9 @@ export function createGlRenderer({
     // throws and leaves the last good skin in place.
     const table = colourTable(palette, rooms, options);
     const floorEdge = rgb(palette.floorEdge);
+    const accent = rgb(palette.accent);
     const next = {
+      accent,
       shade: [palette.shadeMin, palette.shadeMax],
       tileLine: toRgba(palette.tileLine, parseColour),
       edges: {
@@ -564,6 +659,9 @@ export function createGlRenderer({
         rooms: { ...ROOM_EDGE, colour: [...floorEdge, ROOM_EDGE.opacity] },
         zones: { ...ZONE_EDGE, colour: [...floorEdge, ZONE_EDGE.opacity] },
         glass: { colour: [...rgb(palette.glass), GLASS_EDGE_OPACITY], width: palette.edgeWidth },
+        // The shader takes this pass's colour and widths from the accent
+        // colour and the state byte; what is given here is not read.
+        accent: { colour: [...accent, 1], width: 0, accent: true },
       },
     };
     held.palette = palette;
@@ -668,10 +766,11 @@ export function createGlRenderer({
     wallBuildHeight: WALL_BUILD_HEIGHT,
     draw, setZoom, resize, setPalette,
     furnitureChanged() { furnitureStale = true; },
-    setEditSelection(ids) { held.editSelection = ids; },
-    setDeskSelection(id) { held.deskSelection = id; },
+    setEditSelection,
+    setDeskSelection(id) { setDesk(STATE.DESK_SELECTED, id); },
+    setDeskHover(id) { setDesk(STATE.DESK_HOVER, id); },
     setRoomSelection(room) { held.roomSelection = room; },
-    setHoverRoom(room) { held.hoverRoom = room; },
+    setHoverRoom,
     pick: () => ({ itemId: null, deskId: null, roomId: null }),
     contextLost, contextRestored,
     debug,
@@ -683,7 +782,7 @@ export function createGlRenderer({
 // under the stage, keeps it the stage's size, and hands the context to
 // createGlRenderer. root is the scene's viewport group, which still holds
 // the overlay, outlines and labels and so still follows the zoom.
-export function mountGlRenderer({ svg, root, plan, footprint, rooms, hooks }) {
+export function mountGlRenderer({ svg, root, plan, footprint, rooms, hooks, itemOfDesk }) {
   const svgEl = svg.node();
   const view = svgEl.ownerDocument.defaultView;
   const canvas = svgEl.ownerDocument.createElement('canvas');
@@ -699,7 +798,7 @@ export function mountGlRenderer({ svg, root, plan, footprint, rooms, hooks }) {
   };
   // Made before the canvas joins the page: if the shaders do not build, this
   // throws and the page is as it was.
-  const core = createGlRenderer({ gl, plan, refs: createRefs(plan), hooks, requestFrame, footprint, rooms });
+  const core = createGlRenderer({ gl, plan, refs: createRefs(plan), hooks, requestFrame, footprint, rooms, itemOfDesk });
   svgEl.before(canvas);
 
   // The stage's box in CSS pixels, fractions and all: the matrix must use

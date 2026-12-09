@@ -73,7 +73,7 @@ export const PALETTE = {
   board: '#fafbfc', ceramic: '#ffffff', pot: '#7a5a45', plant: '#3f8f5a', plantLight: '#69b381',
   plinth: '#dfe4e8',
   edge: '#1d2329', edgeWidth: 0.6, edgeOpacity: 0.28,
-  floorEdge: '#2a3138', tileLine: '#50606e47',
+  floorEdge: '#2a3138', tileLine: '#50606e47', accent: '#2f6fde',
   glassOpacity: 0.38, shadowOpacity: 0, zoneTint: 0.65,
   zone: { meet: '#cfe3f1', work: '#e3ecd9', social: '#f6e3c8', service: '#e6e1ee' },
   floor: { wood: '#e8d3b4', tile: '#eef1f3' },

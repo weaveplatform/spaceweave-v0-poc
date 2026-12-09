@@ -9,6 +9,13 @@ export const PLINTH = 0.22;
 // path count for detail too small to read.
 export const HATCHED = new Set(['wall', 'cabinet', 'counter', 'appliance', 'door', 'plinth']);
 
+// What makes a selected item's colour from its own: red, green and blue
+// times the brightness, then the saturation matrix, each step clamped. Both
+// renderers read the two numbers from here, so a selected item is one colour
+// whichever draws it.
+export const SELECTED_BRIGHTNESS = 1.15;
+export const SELECTED_SATURATION = 1.2;
+
 // How far a block has risen at this point of the build. The cubic is written
 // out in d3.easeCubicOut's own order of operations, so the result matches it
 // to the bit and a picture drawn through here is the one d3 drew.

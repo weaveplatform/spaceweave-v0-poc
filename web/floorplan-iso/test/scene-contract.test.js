@@ -13,8 +13,8 @@ test('the scene and renderer contracts list their members', () => {
   assert.equal(SCENE_API.length, 17);
   assert.deepEqual([...RENDERER_API], [
     'wallBuildHeight', 'draw', 'setZoom', 'setPalette', 'furnitureChanged', 'setEditSelection',
-    'setDeskSelection', 'setRoomSelection', 'setHoverRoom', 'pick', 'debug', 'destroy',
+    'setDeskSelection', 'setDeskHover', 'setRoomSelection', 'setHoverRoom', 'pick', 'debug', 'destroy',
   ]);
-  assert.equal(RENDERER_API.length, 12);
+  assert.equal(RENDERER_API.length, 13);
   assert.ok(Object.isFrozen(SCENE_API) && Object.isFrozen(RENDERER_API));
 });

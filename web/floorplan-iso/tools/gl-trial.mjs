@@ -3,15 +3,19 @@
 // renderer: that the canvas is the stage's size, that the picture answers to
 // the page's state, that it survives a lost context, that the outlines keep
 // their width and show over their own faces, that every skin's colours reach
-// the pixels, and that glazing is drawn and can be switched off. Which calls
-// a change costs is proven without a browser, in test/gl-renderer.test.js;
-// frame rates are the interaction trial's job.
+// the pixels, that glazing is drawn and can be switched off, that the SVG
+// holds the overlay and nothing of the floor, that the overlay lies where
+// the canvas puts the floor, and that selections and highlights reach the
+// pixels. Which calls a change costs is proven without a browser, in
+// test/gl-renderer.test.js; frame rates are the interaction trial's job.
 //
 // Attach to an isolated Chrome debugging port; open and close only our own tab.
 // The output holds check names, booleans and counts of pixels, never
 // coordinates.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { PRESETS } from '../js/projection.js';
+import { SETTLE_MS } from '../js/render.js';
 import { connect } from './browser.mjs';
 
 const USAGE = 'usage: gl-trial.mjs <site-url> <output.json>';
@@ -42,6 +46,63 @@ const COLOUR_SAMPLES = 5;
 // A shaded colour is rounded to a byte once by the page and once by the
 // graphics card, which can differ by a step; three allows for that and no more.
 const COLOUR_TOLERANCE = 3;
+
+// The alignment check's conditions: the page's three preset views and one
+// more turned the other way; the fitted zoom and three wheel zooms from it,
+// as multiples of the fitted scale; and how many rooms' outlines are read at
+// each. A scale the page's zoom limits do not reach is read at the limit.
+const ALIGN_VIEWS = [PRESETS.iso, PRESETS.bird, PRESETS.plan, { theta: 135, phi: 35.26 }];
+const ALIGN_ZOOMS = [0.5, 4, 10];
+const ALIGN_ROOMS = 10;
+// CSS pixels: the overlay against the canvas, and the scene's own placing
+// of a point against the renderer's.
+const ALIGN_TOLERANCE = 1;
+const POINT_TOLERANCE = 0.5;
+// The highlight checks read desks at this scale, where a desk's top is
+// hundreds of pixels across and its centre far from any outline.
+const DESK_ZOOM = 16;
+
+// Page-side source of the alignment check. aligned() selects each of the
+// first rooms in turn and compares the bounding box of the overlay's outline,
+// as the browser places it, with the box of the same room's corners as the
+// canvas's matrix places them, and the scene's placing of each corner with
+// the renderer's. The worst differences are returned, never a coordinate.
+const ALIGNMENT = `
+  const stage = document.querySelector('#stage');
+  const outlineBox = () => {
+    const paths = document.querySelectorAll('#stage .overlay path');
+    if (paths.length !== 1) throw new Error('the overlay holds ' + paths.length + ' outlines, not 1');
+    const box = paths[0].getBBox();
+    const matrix = paths[0].getScreenCTM();
+    const a = new DOMPoint(box.x, box.y).matrixTransform(matrix);
+    const b = new DOMPoint(box.x + box.width, box.y + box.height).matrixTransform(matrix);
+    return [Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)];
+  };
+  const canvasBox = (room) => {
+    const points = room.polygon.map(([x, y]) => floorplan.scene.debug.clientPoint(x, y, 0.01));
+    const xs = points.map((p) => p[0]);
+    const ys = points.map((p) => p[1]);
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  };
+  const apart = (a, b) => Math.max(...a.map((value, i) => Math.abs(value - b[i])));
+  const aligned = () => {
+    const worst = { box: 0, point: 0 };
+    const rooms = floorplan.plan.rooms.slice(0, ${ALIGN_ROOMS});
+    try {
+      for (const room of rooms) {
+        floorplan.scene.setSelection({ type: 'room', id: room.id });
+        worst.box = Math.max(worst.box, apart(outlineBox(), canvasBox(room)));
+        for (const [x, y] of room.polygon) {
+          worst.point = Math.max(worst.point, apart(floorplan.clientPoint(x, y, 0.01), floorplan.scene.debug.clientPoint(x, y, 0.01)));
+        }
+      }
+    } finally { floorplan.scene.setSelection(null); }
+    return {
+      rooms: rooms.length, box: worst.box, point: worst.point, ratio: devicePixelRatio, scale: d3.zoomTransform(stage).k,
+      followed: document.querySelector('#stage g.viewport').getAttribute('transform') === d3.zoomTransform(stage).toString(),
+    };
+  };
+`;
 
 // Page-side helpers of the colour checks, as source for evaluate.
 //
@@ -223,6 +284,45 @@ try {
   })()`);
   // Leaves the canvas where the page's own zoom has the overlay.
   const refit = () => evaluate('floorplan.scene.fit(floorplan.state)');
+
+  // Real input, so d3-zoom's own listeners run and the gesture is the one a
+  // person makes.
+  const wheel = (deltaY) => evaluate(`(() => {
+    const box = document.querySelector('#stage').getBoundingClientRect();
+    return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
+  })()`).then((point) => page.call('Input.dispatchMouseEvent', { type: 'mouseWheel', ...point, deltaX: 0, deltaY }));
+  const scale = () => evaluate("d3.zoomTransform(document.querySelector('#stage')).k");
+  // Waits until a wheel zoom has settled and its frame has been drawn.
+  const settled = () => evaluate(`new Promise((resolve, reject) => {
+    const began = performance.now();
+    let since = null;
+    const check = (now) => {
+      if (!floorplan.state.moving && !document.querySelector('#stage').classList.contains('gesturing')) {
+        since ??= now;
+        if (now - since >= ${2 * SETTLE_MS}) return resolve(true);
+      } else since = null;
+      if (performance.now() - began > 10000) return reject(new Error('the zoom did not settle within 10 s'));
+      requestAnimationFrame(check);
+    };
+    requestAnimationFrame(check);
+  })`);
+  // Wheel-zooms to a scale and waits for the picture to settle. How far one
+  // wheel step zooms depends on the display, so each step is sized from what
+  // the last one did; a step that changes nothing has met the page's limit.
+  const zoomTo = async (target) => {
+    let gain = 0.002;
+    let k = await scale();
+    for (let step = 0; step < 8 && Math.abs(Math.log2(target / k)) > 0.05; step++) {
+      const deltaY = -Math.log2(target / k) / gain;
+      await wheel(deltaY);
+      await settled();
+      const next = await scale();
+      if (next === k) break;
+      gain = Math.log2(next / k) / -deltaY;
+      k = next;
+    }
+    return k;
+  };
 
   const notes = {};
   const checks = [
@@ -406,6 +506,199 @@ try {
       const same = (a, b) => a.every((channel, i) => channel === b[i]);
       notes.glazing = { glassWalls: on.glassWalls, glassOn: on.glass, glassOff: off.glass, solidOn: on.solid, solidOff: off.solid };
       return on.glassWalls >= 20 && !same(on.glass, off.glass) && same(on.solid, off.solid) && on.solid[3] === 255;
+    }],
+    // The SVG is the overlay alone: no layer of the floor is left in it for
+    // the canvas to be drawn twice over.
+    ['overlay-only', async () => {
+      await open(1);
+      const read = await evaluate(`({
+        floor: document.querySelectorAll('#stage .solids, #stage .floors, #stage .base, #stage .tiles, #stage .shadow, #stage .hover-fill').length,
+        children: [...document.querySelectorAll('#stage > *')].map((node) => node.tagName + '.' + node.getAttribute('class')),
+        layers: [...document.querySelectorAll('#stage > g.viewport > *')].map((node) => node.getAttribute('class')),
+        labels: document.querySelectorAll('#stage .labels text').length,
+      })`);
+      notes['overlay-only'] = read;
+      return read.floor === 0 && read.children.join() === 'g.viewport'
+        && read.layers.join() === 'overlay,edit-overlay,labels' && read.labels > 0;
+    }],
+    // The highlighted room's outline, drawn by the browser from the SVG, lies
+    // where the canvas's own matrix puts that room: at rest at four views and
+    // four scales, and in the middle of a wheel zoom, at ratios 1 and 2.
+    // Labels and the editor's outline are in the same group and use the same
+    // projection, so the room outline stands for the overlay.
+    ['overlay-alignment', async () => {
+      const read = [];
+      let ok = true;
+      for (const ratio of [1, 2]) {
+        await open(ratio);
+        for (const view of ALIGN_VIEWS) {
+          await set({ ...BASE, ...view });
+          await refit();
+          await settled();
+          const fitted = await scale();
+          const scales = [];
+          for (const target of [fitted, ...ALIGN_ZOOMS.map((times) => fitted * times)]) {
+            const reached = await zoomTo(target);
+            const at = await evaluate(`(() => { ${ALIGNMENT} return aligned(); })()`);
+            scales.push({ times: Math.round((reached / fitted) * 100) / 100, box: at.box, point: at.point });
+            // A scale short of the one asked for is the zoom's limit: one
+            // more step must leave it where it is.
+            let limit = true;
+            if (Math.abs(Math.log2(target / reached)) > 0.05) {
+              await wheel(target > reached ? -200 : 200);
+              await settled();
+              limit = (await scale()) === reached;
+            }
+            ok &&= limit && at.ratio === ratio && at.rooms === ALIGN_ROOMS && at.followed && at.scale === reached
+              && at.box <= ALIGN_TOLERANCE && at.point <= POINT_TOLERANCE;
+          }
+          ok &&= new Set(scales.map(({ times }) => times)).size === scales.length;
+          read.push({ ratio, view, scales });
+        }
+
+        // In the middle of a gesture: two frames after a wheel step, before
+        // the picture has settled, the SVG has not been moved as a layer and
+        // its viewport group already carries the zoom the canvas was drawn
+        // at. The read is made in the page, in the second frame itself. A
+        // read that came too late (a stalled machine) proves nothing either
+        // way and is made again.
+        await set({ ...BASE, ...ALIGN_VIEWS[0] });
+        await refit();
+        await settled();
+        let during = null;
+        for (let attempt = 0; attempt < 3 && !(during?.elapsed < SETTLE_MS && during?.gesturing); attempt++) {
+          await settled();
+          const before = await scale();
+          await evaluate(`(() => {
+            ${ALIGNMENT}
+            const room = floorplan.plan.rooms[0];
+            floorplan.scene.setSelection({ type: 'room', id: room.id });
+            globalThis.__duringGesture = new Promise((resolve) => {
+              document.addEventListener('wheel', () => {
+                const began = performance.now();
+                requestAnimationFrame(() => requestAnimationFrame(() => resolve({
+                  elapsed: performance.now() - began,
+                  gesturing: stage.classList.contains('gesturing'),
+                  layer: stage.classList.contains('moving-layer'),
+                  inline: stage.style.transform,
+                  followed: document.querySelector('#stage g.viewport').getAttribute('transform') === d3.zoomTransform(stage).toString(),
+                  scale: d3.zoomTransform(stage).k,
+                  box: apart(outlineBox(), canvasBox(room)),
+                })));
+              }, { once: true, capture: true });
+            });
+          })()`);
+          await wheel(-120);
+          during = await evaluate('globalThis.__duringGesture');
+          during.zoomed = during.scale !== before;
+          await settled();
+          await evaluate('floorplan.scene.setSelection(null)');
+        }
+        const { elapsed, gesturing, layer, inline, followed, zoomed, box } = during;
+        read.push({ ratio, during: { elapsedMs: Math.round(elapsed), gesturing, layer, inline, followed, zoomed, box } });
+        ok &&= elapsed < SETTLE_MS && gesturing && !layer && inline === '' && followed && zoomed && box <= ALIGN_TOLERANCE;
+        await refit();
+      }
+      notes['overlay-alignment'] = read;
+      return ok && read.length === 2 * (ALIGN_VIEWS.length + 1);
+    }],
+    // A selection reaches the pixels: a selected room's floor is tinted on
+    // the canvas by the one frame the selection asks for, a selected desk
+    // changes colour and no other does, and with every item selected a desk
+    // is the colour the SVG renderer gives a selected face, with the whole
+    // selection outlined by one element.
+    ['highlight', async () => {
+      await open(1);
+      const read = {};
+      try {
+        await set({ ...BASE, ...PRESETS.plan, furniture: false });
+        await refit();
+        await settled();
+        read.room = await evaluate(`(async () => {
+          const debug = floorplan.scene.debug;
+          const { centroid } = await import(new URL('js/geometry.js', location.href));
+          const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const [chosen, other] = floorplan.plan.rooms;
+          const at = (room) => { const [x, y] = room.label ?? centroid(room.polygon); return debug.clientPoint(x, y, 0); };
+          const pixels = () => ({ chosen: debug.pixel(...at(chosen)), other: debug.pixel(...at(other)) });
+          const before = pixels();
+          const draws = debug.counters.draws;
+          floorplan.scene.setSelection({ type: 'room', id: chosen.id });
+          await frames();
+          // Counted before any pixel is read, because a read draws.
+          const drawn = debug.counters.draws - draws;
+          const after = pixels();
+          floorplan.scene.setSelection(null);
+          await frames();
+          const { r, g, b } = d3.color(debug.palette.accent).rgb();
+          return { ratio: devicePixelRatio, drawn, before, after, cleared: pixels(), accent: [r, g, b] };
+        })()`);
+
+        await set({ ...BASE, ...PRESETS.plan, furniture: true });
+        read.desks = await evaluate(`(async () => {
+          const debug = floorplan.scene.debug;
+          const { selectedFill } = await import(new URL('js/render.js', location.href));
+          const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const box = document.querySelector('canvas.stage-gl').getBoundingClientRect();
+          const centre = [Math.floor(box.width / 2), Math.floor(box.height / 2)];
+          const items = floorplan.plan.furniture;
+          const desks = items.map((item, index) => ({ item, id: 'desk-' + index })).filter(({ item }) => item.type === 'desk').slice(0, 2);
+          // Puts the middle of a desk's top at the canvas's centre and reads
+          // the pixel there.
+          const top = ({ item }) => {
+            const z = item.h ?? 0.75;
+            debug.setZoom({ k: ${DESK_ZOOM}, x: 0, y: 0 });
+            const at = debug.clientPoint(item.x, item.y, z);
+            debug.setZoom({ k: ${DESK_ZOOM}, x: centre[0] - (at[0] - box.left), y: centre[1] - (at[1] - box.top) });
+            return debug.pixel(box.left + centre[0] + 0.5, box.top + centre[1] + 0.5);
+          };
+          const tops = () => desks.map(top);
+          const before = tops();
+          floorplan.scene.setSelection({ type: 'desk', id: desks[0].id });
+          await frames();
+          const selected = tops();
+          floorplan.scene.setSelection(null);
+          await frames();
+          const cleared = tops();
+          floorplan.scene.setEditSelection(items.map((item, index) => item.id ?? index));
+          await frames();
+          const all = tops();
+          const outlines = document.querySelectorAll('.edit-overlay path.footprint').length;
+          floorplan.scene.setEditSelection([]);
+          await frames();
+          const hex = (pixel) => '#' + pixel.slice(0, 3).map((v) => v.toString(16).padStart(2, '0')).join('');
+          const { r, g, b } = d3.color(selectedFill(hex(before[0]))).rgb();
+          const accent = d3.color(debug.palette.accent).rgb();
+          return {
+            ratio: devicePixelRatio, desks: desks.length, before, selected, cleared, all, outlines,
+            outlinesAfter: document.querySelectorAll('.edit-overlay path.footprint').length,
+            unselected: tops(), wanted: [r, g, b, 255], accent: [accent.r, accent.g, accent.b],
+          };
+        })()`);
+      } finally {
+        await set({ ...BASE });
+        await refit();
+      }
+      notes.highlight = read;
+      const { room, desks } = read;
+      if (room.ratio !== 1 || desks.ratio !== 1) throw new Error('the device pixel ratio is not 1');
+      const same = (a, b) => a.every((channel, i) => channel === b[i]);
+      const near = (a, b) => a.every((channel, i) => Math.abs(channel - b[i]) <= COLOUR_TOLERANCE);
+      // What a colour becomes when the accent is laid over it at a strength.
+      const towards = (pixel, accent, strength) => [...accent.map((channel, i) => pixel[i] + (channel - pixel[i]) * strength), 255];
+      const [first, second] = [0, 1].map((i) => ({
+        before: desks.before[i], selected: desks.selected[i], cleared: desks.cleared[i], all: desks.all[i], unselected: desks.unselected[i],
+      }));
+      return room.drawn >= 1
+        && !same(room.before.chosen, room.after.chosen) && same(room.before.other, room.after.other)
+        && near(room.after.chosen, towards(room.before.chosen, room.accent, 0.22))
+        && same(room.before.chosen, room.cleared.chosen) && room.before.chosen[3] === 255
+        && desks.desks === 2 && first.before[3] === 255
+        && !same(first.before, first.selected) && same(second.before, second.selected)
+        && near(first.selected, towards(first.before, desks.accent, 0.55))
+        && same(first.before, first.cleared)
+        && near(first.all, desks.wanted) && !same(first.all, first.before)
+        && desks.outlines === 1 && desks.outlinesAfter === 0 && same(first.before, first.unselected);
     }],
   ];
 
