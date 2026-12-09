@@ -21,6 +21,7 @@ import (
 	operator "github.com/weaveplatform/spaceweave/internal/platform/gen/operator"
 	"github.com/weaveplatform/spaceweave/internal/platform/httpkit"
 	"github.com/weaveplatform/spaceweave/internal/platform/resources"
+	"github.com/weaveplatform/spaceweave/internal/platform/telemetry"
 )
 
 // Plans is the read-only query authority required by installation diagnostics.
@@ -73,6 +74,7 @@ var _ operator.StrictServerInterface = (*Server)(nil)
 // before it, by the identity middleware the application mounts it behind.
 func (s *Server) Handler() http.Handler {
 	r := chi.NewRouter()
+	r.Use(telemetry.Route)
 	r.Use(strictJSON)
 	strict := operator.NewStrictHandlerWithOptions(
 		s,

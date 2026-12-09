@@ -3,18 +3,26 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
+	metricspb "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
+	"google.golang.org/protobuf/proto"
 
 	idapi "github.com/weaveplatform/spaceweave/internal/identity/api"
 	"github.com/weaveplatform/spaceweave/internal/identity/policy"
 	"github.com/weaveplatform/spaceweave/internal/kernel"
+	"github.com/weaveplatform/spaceweave/internal/platform/telemetry"
 )
 
 func testRoutes(paths ...string) http.Handler {
@@ -190,5 +198,147 @@ func TestUnitCheckRetired(t *testing.T) {
 	env["SPACEWEAVE_OPERATOR_TOKEN"] = "x"
 	if err := CheckRetired(getenv); !errors.Is(err, ErrRetired) || !strings.Contains(err.Error(), "SPACEWEAVE_OPERATOR_TOKEN") {
 		t.Fatal(err)
+	}
+}
+
+func TestUnitRouterInstrumentsTheAPIsOnly(t *testing.T) {
+	dir, generated := site(t)
+	h := Router(dir, generated, nil, testRoutes("/api/info"), Surfaces{
+		Product: testRoutes("/api/v1/x"), Operator: testRoutes("/operator/v1/x"), SSO: testRoutes("/auth/x"), Identity: people{},
+		Telemetry: func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("X-Test-Instrumented", "1")
+				next.ServeHTTP(w, r)
+			})
+		},
+	})
+	for path, want := range map[string]string{
+		"/api/v1": "1", "/api/v1/x": "1", "/operator/v1": "1", "/operator/v1/x": "1",
+		"/api": "", "/api/info": "", "/auth/x": "", "/index.html": "",
+	} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Host = "localhost"
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if got := w.Header().Get("X-Test-Instrumented"); got != want {
+			t.Errorf("%s marker %q, want %q", path, got, want)
+		}
+	}
+}
+
+func TestUnitRouterRecordsBoundedTelemetryRoutes(t *testing.T) {
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(key, "OTEL_") {
+			t.Setenv(key, "")
+		}
+	}
+	exports := make(chan []byte, 1)
+	receiver := chi.NewRouter()
+	receiver.Post("/v1/metrics", func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read metrics: %v", err)
+		}
+		exports <- body
+		w.Header().Set("Content-Type", "application/x-protobuf")
+	})
+	receiver.Post("/v1/traces", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/x-protobuf")
+	})
+	srv := httptest.NewServer(receiver)
+	defer srv.Close()
+	tel, err := telemetry.Start(t.Context(), telemetry.Options{Endpoint: srv.URL, Service: "router-test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spans := tracetest.NewSpanRecorder()
+	tel.TracerProvider().(*sdktrace.TracerProvider).RegisterSpanProcessor(spans)
+	product := chi.NewRouter()
+	product.Use(telemetry.Route)
+	product.Get("/api/v1/info", http.NotFound)
+	dir, generated := site(t)
+	h := Router(dir, generated, nil, testRoutes(), Surfaces{
+		Product: product, Operator: testRoutes("/operator/v1/runtime"), Telemetry: tel.HTTP(),
+		Identity: people{tokens: map[string]idapi.Principal{"viewer": who(idapi.PlansView)}},
+	})
+	type point struct {
+		route  string
+		status int
+	}
+	wantPoints := map[point]uint64{}
+	for i, tc := range []struct {
+		path, route, token string
+		status             int
+	}{
+		{"/api/v1/info", "/api/v1/*", "", 401},
+		{"/operator/v1/runtime", "/operator/v1/*", "", 401},
+		{"/api/v1/no/such/thing", "/api/v1/*", "viewer", 404},
+	} {
+		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		req.Host = "localhost"
+		if tc.token != "" {
+			req.Header.Set("Authorization", "Bearer "+tc.token)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		got := spans.Ended()
+		if w.Code != tc.status || len(got) != i+1 {
+			t.Fatalf("%s: status %d, spans %d", tc.path, w.Code, len(got))
+		}
+		span := got[i]
+		if span.Name() != "GET "+tc.route || !slices.Contains(span.Attributes(), semconv.HTTPRoute(tc.route)) {
+			t.Fatalf("%s span %q attributes %v", tc.path, span.Name(), span.Attributes())
+		}
+		t.Logf("GET %s returned %d, span %q, http.route=%q", tc.path, w.Code, span.Name(), tc.route)
+		wantPoints[point{tc.route, tc.status}]++
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), telemetry.ShutdownTimeout)
+	defer cancel()
+	if err := tel.Shutdown(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var batch metricspb.ExportMetricsServiceRequest
+	select {
+	case b := <-exports:
+		if err := proto.Unmarshal(b, &batch); err != nil {
+			t.Fatal(err)
+		}
+	default:
+		t.Fatal("no HTTP metrics exported")
+	}
+	for _, resource := range batch.GetResourceMetrics() {
+		for _, scope := range resource.GetScopeMetrics() {
+			for _, m := range scope.GetMetrics() {
+				if m.GetHistogram() == nil {
+					t.Fatalf("unexamined HTTP metric %q", m.GetName())
+				}
+				for _, dp := range m.GetHistogram().GetDataPoints() {
+					var p point
+					for _, a := range dp.GetAttributes() {
+						value := a.GetValue().GetStringValue()
+						if strings.Contains(value, "/info") || strings.Contains(value, "/runtime") || strings.Contains(value, "such") {
+							t.Errorf("raw path in %s attribute %v", m.GetName(), a)
+						}
+						switch a.GetKey() {
+						case "http.route":
+							p.route = value
+						case "http.response.status_code":
+							p.status = int(a.GetValue().GetIntValue())
+						}
+					}
+					if m.GetName() == "http.server.request.duration" {
+						if wantPoints[p] != dp.GetCount() || dp.GetCount() == 0 {
+							t.Errorf("unexpected duration point %+v, count %d", p, dp.GetCount())
+						}
+						t.Logf("%s http.route=%q status=%d count=%d", m.GetName(), p.route, p.status, dp.GetCount())
+						delete(wantPoints, p)
+					}
+				}
+			}
+		}
+	}
+	if len(wantPoints) != 0 {
+		t.Fatalf("missing duration points: %v", wantPoints)
 	}
 }

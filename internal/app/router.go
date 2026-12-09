@@ -25,6 +25,9 @@ type Surfaces struct {
 	SSO      http.Handler
 	Identity idapi.Authenticator
 	Log      *slog.Logger
+	// Telemetry wraps the product and operator APIs outside authentication so
+	// refused requests are measured too. A nil middleware instruments nothing.
+	Telemetry func(http.Handler) http.Handler
 }
 
 // Router assembles module routes, local compatibility routes and portal assets.
@@ -38,21 +41,25 @@ func Router(
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	instrument := surfaces.Telemetry
+	if instrument == nil {
+		instrument = func(h http.Handler) http.Handler { return h }
+	}
 	guard := idhttp.Authenticate(surfaces.Identity, access, log)
 	r := chi.NewRouter()
 	r.Use(requests)
 	r.Handle("/api", guard(legacy))
 	r.Handle("/api/*", guard(legacy))
 	if surfaces.Product != nil {
-		r.Handle("/api/v1", guard(surfaces.Product))
-		r.Handle("/api/v1/*", guard(surfaces.Product))
+		r.Handle("/api/v1", instrument(guard(surfaces.Product)))
+		r.Handle("/api/v1/*", instrument(guard(surfaces.Product)))
 	}
 	if surfaces.SSO != nil {
 		r.Handle("/auth/*", guard(surfaces.SSO))
 	}
 	if surfaces.Operator != nil {
-		r.Handle("/operator/v1", guard(surfaces.Operator))
-		r.Handle("/operator/v1/*", guard(surfaces.Operator))
+		r.Handle("/operator/v1", instrument(guard(surfaces.Operator)))
+		r.Handle("/operator/v1/*", instrument(guard(surfaces.Operator)))
 	}
 	return portal.Handler(site, generated, hosts, r, portal.Options{FileMiddleware: guard})
 }
