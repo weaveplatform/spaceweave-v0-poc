@@ -80,16 +80,18 @@ func New(app App) *cobra.Command {
 	root.PersistentFlags().
 		StringVar(&endpoint, "endpoint", endpoint, "server origin (SPACEWEAVECTL_ENDPOINT)")
 	creds := credentials{file: credentialsFile(getenv)}
-	withToken := func(token string) (*sdk.Client, error) {
+	withTokenAnd := func(token string, extra ...sdk.Option) (*sdk.Client, error) {
 		options := []sdk.Option{sdk.WithToken(token)}
 		if app.HTTPClient != nil {
 			options = append(options, sdk.WithHTTPClient(app.HTTPClient))
 		}
 		return sdk.New(
 			endpoint,
-			options...) //nolint:wrapcheck // SDK errors are the command's public errors
+			append(options, extra...)...) //nolint:wrapcheck // SDK errors are the command's public errors
 	}
-	client := func() (*sdk.Client, error) {
+	// login takes a one-argument function, so withToken keeps that shape.
+	withToken := func(token string) (*sdk.Client, error) { return withTokenAnd(token) }
+	client := func(extra ...sdk.Option) (*sdk.Client, error) {
 		if v, _ := getenv("SPACEWEAVECTL_OPERATOR_TOKEN"); v != "" {
 			return nil, fmt.Errorf("%w: SPACEWEAVECTL_OPERATOR_TOKEN is retired; one personal or "+
 				"application token in SPACEWEAVECTL_TOKEN now serves both APIs", ErrUsage)
@@ -102,7 +104,7 @@ func New(app App) *cobra.Command {
 			}
 			token = saved
 		}
-		return withToken(token)
+		return withTokenAnd(token, extra...)
 	}
 	root.AddCommand(
 		command(
@@ -145,7 +147,9 @@ func New(app App) *cobra.Command {
 	return root
 }
 
-type clientFunc func() (*sdk.Client, error)
+// clientFunc builds the SDK client. Extra options follow the command's
+// own, so a command can override one, such as a timeout.
+type clientFunc func(extra ...sdk.Option) (*sdk.Client, error)
 
 // checked is the Problem a generated call's response carries, if any.
 func checked(resp *http.Response, body []byte) error {
@@ -600,6 +604,6 @@ func operator(client clientFunc) *cobra.Command {
 			}
 			return r.JSON200, checked(r.HTTPResponse, r.Body)
 		},
-	))
+	), resources(client))
 	return root
 }

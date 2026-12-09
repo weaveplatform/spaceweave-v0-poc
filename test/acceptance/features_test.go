@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -25,6 +26,11 @@ import (
 //go:embed features/*/*.feature
 var acceptanceFeatures embed.FS
 
+// readingLine is one line of `operator resources`, whichever of its memory
+// forms the host gives.
+var readingLine = regexp.MustCompile(
+	`^\d\d:\d\d:\d\d  memory \d[\d,]* MB .* CPU ([0-9.]+%|–) of \d+ cores  tasks \d+  clean-ups \d+ \(last [0-9.]+ ms\)$`)
+
 type featureWorld struct {
 	t         *testing.T
 	server    *serving
@@ -36,6 +42,8 @@ type featureWorld struct {
 	duplicate bool
 	cliCode   int
 	cliError  string
+	// cliOutput is what the last CLI run that keeps its output printed.
+	cliOutput string
 	// lastVersion is the brand version the last save was based on.
 	lastVersion string
 	// places are the ids of the sites, buildings and floors made, by name.
@@ -186,6 +194,29 @@ func TestAccFeatures(t *testing.T) {
 			})
 			sc.Step(`^the remote CLI uses a viewer's token for operator runtime$`, func() {
 				_, world.cliError, world.cliCode = control(t, world.server.base, world.token("viewer"), "operator", "runtime")
+			})
+			sc.Step(`^the remote CLI uses a viewer's token for operator resources$`, func() {
+				_, world.cliError, world.cliCode = control(t, world.server.base, world.token("viewer"),
+					"operator", "resources", "--count", "1")
+			})
+			sc.Step(`^the remote CLI prints (\d+) runtime readings$`, func(count string) {
+				var out []byte
+				out, world.cliError, world.cliCode = control(t, world.server.base, world.token("administrator"),
+					"operator", "resources", "--count", count)
+				world.cliOutput = string(out)
+				t.Logf("operator resources printed:\n%s", out)
+			})
+			sc.Step(`^the CLI printed (\d+) reading lines$`, func(count int) error {
+				lines := strings.Split(strings.TrimSuffix(world.cliOutput, "\n"), "\n")
+				if world.cliCode != 0 || len(lines) != count {
+					return fmt.Errorf("CLI exit %d, %d lines: %s%s", world.cliCode, len(lines), world.cliOutput, world.cliError)
+				}
+				for _, line := range lines {
+					if !readingLine.MatchString(line) {
+						return fmt.Errorf("not a reading line: %q", line)
+					}
+				}
+				return nil
 			})
 			sc.Step(`^the CLI exits with a runtime failure and a (\d+) problem$`, func(status string) error {
 				if world.cliCode != 1 || !strings.Contains(world.cliError, status) {

@@ -36,6 +36,16 @@ Feature: Operator runtime diagnostics
     When a "viewer" client opens the runtime resources stream
     Then the response is a 403 problem "forbidden"
 
+  Scenario: The remote CLI prints runtime readings
+    Given a running SpaceWeave server
+    When the remote CLI prints 2 runtime readings
+    Then the CLI printed 2 reading lines
+
+  Scenario: The remote CLI reports a refused resources stream
+    Given a running SpaceWeave server
+    When the remote CLI uses a viewer's token for operator resources
+    Then the CLI exits with a runtime failure and a 403 problem
+
   Scenario: A third stream is refused
     Given a running SpaceWeave server
     When an "administrator" client holds two runtime resources streams open

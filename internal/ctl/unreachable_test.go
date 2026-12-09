@@ -58,6 +58,7 @@ func TestUnitEveryCommandReportsAnUnreachableServer(t *testing.T) {
 		{"layer-profiles", "get", "acme"},
 		{"layer-profiles", "put", "acme", profile},
 		{"operator", "runtime"},
+		{"operator", "resources", "--count", "1"},
 		{"branding", "get"},
 		{"branding", "set", brand},
 		{"branding", "set", brand, "--based-on", "v1"},
