@@ -25,3 +25,19 @@ Feature: Operator runtime diagnostics
     When a "viewer" client sends "GET" to "/api/v1/info"
     Then the response has HTTP status 200
     And the product info reports the blob store backend only
+
+  Scenario: An administrator streams runtime readings
+    Given a running SpaceWeave server
+    When an "administrator" client opens the runtime resources stream
+    Then the stream sends a reading with memory for data
+
+  Scenario: A viewer cannot stream runtime readings
+    Given a running SpaceWeave server
+    When a "viewer" client opens the runtime resources stream
+    Then the response is a 403 problem "forbidden"
+
+  Scenario: A third stream is refused
+    Given a running SpaceWeave server
+    When an "administrator" client holds two runtime resources streams open
+    And an "administrator" client opens the runtime resources stream
+    Then the response is a 429 problem "too-many-streams"
