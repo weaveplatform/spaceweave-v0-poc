@@ -1,5 +1,5 @@
 // Package containertest gates the tests that start containers and starts
-// the PostgreSQL server and blob-store emulators they use.
+// the PostgreSQL server, OpenTelemetry Collector and blob-store emulators they use.
 //
 // # Role
 //
@@ -18,6 +18,8 @@
 //
 // # Outputs
 //
+//   - Collector and RunCollector start a Collector with the supplied config
+//     and provide its OTLP/HTTP endpoint and log.
 //   - RequireLinux, which skips a test, and CheckLinux, which returns an
 //     error, when no usable engine answers.
 //   - MinIO, FakeGCS and Azurite, and RunMinIO, RunFakeGCS and RunAzurite

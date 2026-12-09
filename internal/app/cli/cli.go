@@ -37,6 +37,7 @@ import (
 	operator "github.com/weaveplatform/spaceweave/internal/platform/gen/operator"
 	"github.com/weaveplatform/spaceweave/internal/platform/resources"
 	"github.com/weaveplatform/spaceweave/internal/platform/sqldb"
+	"github.com/weaveplatform/spaceweave/internal/platform/telemetry"
 )
 
 // Errors. ErrUsage is a command used wrongly; Execute exits 2 for it.
@@ -60,18 +61,19 @@ type App struct {
 }
 
 type flags struct {
-	config  string
-	inbox   string
-	output  string
-	model   string
-	maxUSD  float64
-	workers int
-	profile string
-	verbose bool
-	addr    string
-	site    string
-	hosts   []string
-	rates   [2]string
+	config    string
+	inbox     string
+	output    string
+	model     string
+	maxUSD    float64
+	workers   int
+	profile   string
+	verbose   bool
+	addr      string
+	telemetry string
+	site      string
+	hosts     []string
+	rates     [2]string
 }
 
 // Execute runs the command line and returns the process exit code.
@@ -155,7 +157,21 @@ func (f *flags) load(cmd *cobra.Command, app App) (config.Config, error) {
 	if path == "" {
 		path, required = config.DefaultPath, false
 	}
-	c, err := config.Load(path, required, app.Getenv)
+	getenv := app.Getenv
+	if cmd.Flags().Changed("telemetry-endpoint") && f.telemetry != "" {
+		if err := (config.Telemetry{Endpoint: f.telemetry}).Check(); err != nil {
+			return config.Config{}, fmt.Errorf("%w: %w", ErrUsage, err)
+		}
+		// Load validates the merged file and environment. Give it the winning
+		// flag now so an invalid lower-priority endpoint cannot veto the flag.
+		getenv = func(k string) (string, bool) {
+			if k == "SPACEWEAVE_TELEMETRY_ENDPOINT" {
+				return f.telemetry, true
+			}
+			return app.Getenv(k)
+		}
+	}
+	c, err := config.Load(path, required, getenv)
 	if err != nil {
 		return c, err //nolint:wrapcheck // config errors name the file
 	}
@@ -305,6 +321,21 @@ func serveCmd(app App, f *flags) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			tel, err := telemetry.Start(cmd.Context(), telemetry.Options{
+				Endpoint: d.c.Telemetry.Endpoint, Getenv: app.Getenv,
+				Service: "spaceweave", Version: buildinfo.Version(), Log: d.log,
+			})
+			if err != nil {
+				return fmt.Errorf("start telemetry: %w", err)
+			}
+			// Run returns after HTTP shutdown, so the flush includes the last requests.
+			defer func() {
+				stop, cancel := context.WithTimeout(context.WithoutCancel(cmd.Context()), telemetry.ShutdownTimeout)
+				defer cancel()
+				if err := tel.Shutdown(stop); err != nil {
+					d.log.Warn("telemetry flush failed", "err", err)
+				}
+			}()
 			s := d.c.Serve
 			if _, err := os.Stat(filepath.Join(s.Site, "index.html")); err != nil {
 				return fmt.Errorf(
@@ -455,6 +486,7 @@ func serveCmd(app App, f *flags) *cobra.Command {
 		},
 	}
 	fl := cmd.Flags()
+	fl.StringVar(&f.telemetry, "telemetry-endpoint", "", "OpenTelemetry Collector to push metrics and traces to, such as http://localhost:4318 (default: off)")
 	fl.StringVar(&f.addr, "addr", "", "listen address (default "+config.Default().Serve.Addr+")")
 	fl.StringVar(&f.site, "site", "", "the microsite's folder")
 	fl.StringSliceVar(&f.hosts, "allow-host", nil, "extra host name to answer to (repeatable)")

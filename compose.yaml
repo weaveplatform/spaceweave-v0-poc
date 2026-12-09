@@ -5,6 +5,8 @@ services:
       - "127.0.0.1:${SPACEWEAVE_PORT:-8000}:8000"
     environment:
       SPACEWEAVE_TRACER: auto
+      SPACEWEAVE_TELEMETRY_ENDPOINT: ${SPACEWEAVE_TELEMETRY_ENDPOINT:-}
+      OTEL_METRIC_EXPORT_INTERVAL: ${OTEL_METRIC_EXPORT_INTERVAL:-}
       # Presets the first administrator's setup code; empty writes a fresh
       # one to the generated volume (docker compose exec spaceweave cat
       # web/floorplan-iso/generated/.setup-code).
@@ -15,6 +17,7 @@ services:
       # Empty keeps people, sessions and tokens in the same database.
       SPACEWEAVE_IDENTITY_DATABASE_URL: ${SPACEWEAVE_IDENTITY_DATABASE_URL:-}
     depends_on:
+      otel-collector: {condition: service_started, required: false}
       postgres:
         condition: service_healthy
         required: false
@@ -36,6 +39,19 @@ services:
       timeout: 5s
       start_period: 10s
       retries: 3
+
+  # docker compose --profile telemetry up runs the Collector. Set
+  # SPACEWEAVE_TELEMETRY_ENDPOINT=http://otel-collector:4318 for the server
+  # to push to it. OTEL_METRIC_EXPORT_INTERVAL=5000 pushes metrics every 5 s
+  # instead of every 60 s. Follow exports with docker compose logs -f otel-collector.
+  otel-collector:
+    profiles: [telemetry]
+    # The digest pkg/containertest pins, so tests and this run the same Collector.
+    image: otel/opentelemetry-collector:0.166.0@sha256:5dfb40297a8da893e4e9b6b98d3ddbdd9082f73611170d6381e355e08b235334
+    volumes:
+      - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "127.0.0.1:4318:4318"
 
   # docker compose --profile demo up --build: before serving, traces the
   # Acme drawings and seeds the access demo (`spaceweave identity demo`) into

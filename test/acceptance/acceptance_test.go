@@ -186,7 +186,8 @@ func newSiteWith(t *testing.T, tracer string) *site {
 		t.Fatal(err)
 	}
 	for _, entry := range os.Environ() {
-		if !strings.HasPrefix(entry, "SPACEWEAVE_") {
+		// The developer's server and Collector settings must not reach these processes.
+		if !strings.HasPrefix(entry, "SPACEWEAVE_") && !strings.HasPrefix(entry, "OTEL_") {
 			s.env = append(s.env, entry)
 		}
 	}

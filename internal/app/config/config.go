@@ -47,8 +47,9 @@ type Config struct {
 	Prices Prices `yaml:"prices"`
 	// Settle is how long an inbox file's size must stay unchanged before it
 	// is picked up, so a file still being copied isn't read half-written.
-	Settle time.Duration `yaml:"settle"`
-	Serve  Serve         `yaml:"serve"`
+	Settle    time.Duration `yaml:"settle"`
+	Serve     Serve         `yaml:"serve"`
+	Telemetry Telemetry     `yaml:"telemetry"`
 	// Profile names the client layer profile drawings are read with,
 	// profiles/<name>.yaml in the output folder, over the built-in ones.
 	// Empty lets the page name one the first time a layer's role is
@@ -157,16 +158,17 @@ func Load(path string, required bool, getenv func(string) (string, bool)) (Confi
 
 // Env lists the environment variables Load reads, and the setting each sets.
 var Env = withBlobEnv(map[string]string{
-	"SPACEWEAVE_INBOX":   "inbox",
-	"SPACEWEAVE_OUTPUT":  "output",
-	"SPACEWEAVE_NODE":    "node",
-	"SPACEWEAVE_TRACER":  "tracer",
-	"SPACEWEAVE_MODEL":   "model",
-	"SPACEWEAVE_EFFORT":  "effort",
-	"SPACEWEAVE_WORKERS": "workers",
-	"SPACEWEAVE_MAX_USD": "limits.maxUsd",
-	"SPACEWEAVE_ADDR":    "serve.addr",
-	"SPACEWEAVE_PROFILE": "profile",
+	"SPACEWEAVE_INBOX":              "inbox",
+	"SPACEWEAVE_OUTPUT":             "output",
+	"SPACEWEAVE_NODE":               "node",
+	"SPACEWEAVE_TRACER":             "tracer",
+	"SPACEWEAVE_MODEL":              "model",
+	"SPACEWEAVE_EFFORT":             "effort",
+	"SPACEWEAVE_WORKERS":            "workers",
+	"SPACEWEAVE_MAX_USD":            "limits.maxUsd",
+	"SPACEWEAVE_ADDR":               "serve.addr",
+	"SPACEWEAVE_PROFILE":            "profile",
+	"SPACEWEAVE_TELEMETRY_ENDPOINT": "telemetry.endpoint",
 	// Each is <requests>/<duration>, such as 600/1m.
 	"SPACEWEAVE_RATE_STANDARD":  "serve.rateLimits.standard",
 	"SPACEWEAVE_RATE_EXPENSIVE": "serve.rateLimits.expensive",
@@ -198,6 +200,11 @@ func (c *Config) applyEnv(getenv func(string) (string, bool)) error {
 		if v, ok := getenv(k); ok {
 			*p = v
 		}
+	}
+	// Compose passes an empty value when unset. Keep the mounted file's
+	// endpoint in that case.
+	if v, ok := getenv("SPACEWEAVE_TELEMETRY_ENDPOINT"); ok && v != "" {
+		c.Telemetry.Endpoint = v
 	}
 	if v, ok := getenv("SPACEWEAVE_WORKERS"); ok {
 		n, err := strconv.Atoi(v)
@@ -270,6 +277,7 @@ func (c Config) Validate() error {
 	c.Branding.validate(bad)
 	c.Organisation.validate(bad)
 	c.Database.validate(bad)
+	c.Telemetry.validate(bad)
 	if len(problems) > 0 {
 		return fmt.Errorf("%w: %s", ErrInvalid, strings.Join(problems, "\n"))
 	}

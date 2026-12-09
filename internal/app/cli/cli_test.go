@@ -10,6 +10,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
+	"github.com/go-chi/chi/v5"
 
 	"github.com/weaveplatform/spaceweave/internal/floorplans/adapters/fakeclaude"
 	server "github.com/weaveplatform/spaceweave/internal/floorplans/adapters/http"
@@ -361,6 +363,8 @@ func TestUnitUsageAndConfigErrors(t *testing.T) {
 		want string
 	}{
 		{[]string{"--nope"}, 2, "unknown flag"},
+		{[]string{"serve", "--telemetry-endpoint", "localhost:4318"}, 2, "telemetry.endpoint must be"},
+		{[]string{"serve", "--telemetry-endpoint", "https://user@collector.invalid"}, 2, "user information"},
 		{[]string{"trace"}, 2, "accepts 1 arg"},
 		{[]string{"plans", "approve"}, 2, "accepts 1 arg"},
 		{[]string{"plans", "list", "extra"}, 2, "accepts 0 arg"},
@@ -759,5 +763,75 @@ func TestUnitTraceConvertsADrawingFirst(t *testing.T) {
 	p := e.plans()[0]
 	if p.Source != "source.png" || p.Drawing != "drawing.svg" || p.Format != "dxf" {
 		t.Fatalf("%+v", p)
+	}
+}
+
+func clearOTELEnv(t *testing.T) {
+	t.Helper()
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		if strings.HasPrefix(key, "OTEL_") {
+			t.Setenv(key, "")
+		}
+	}
+}
+
+func TestUnitServeTelemetryEndpoint(t *testing.T) {
+	clearOTELEnv(t)
+	for _, name := range []string{"flag", "off", "empty_flag", "invalid_overridden_endpoint"} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, tracer)
+			if err := os.WriteFile(filepath.Join(e.dir, "index.html"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"serve", "--addr", "127.0.0.1:0", "--site", e.dir}
+			received := make(chan struct{}, 1)
+			router := chi.NewRouter()
+			router.Post("/v1/metrics", func(w http.ResponseWriter, _ *http.Request) {
+				received <- struct{}{}
+				w.Header().Set("Content-Type", "application/x-protobuf")
+				w.WriteHeader(http.StatusOK)
+			})
+			fake := httptest.NewServer(router)
+			t.Cleanup(fake.Close)
+			want := `msg="telemetry off"`
+			if name != "off" {
+				p := filepath.Join(e.dir, "config.yaml")
+				if err := os.WriteFile(p, []byte("telemetry: {endpoint: http://file.invalid:4318}"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				e.vars["SPACEWEAVE_TELEMETRY_ENDPOINT"] = "http://env.invalid:4318"
+				flag := fake.URL
+				switch name {
+				case "empty_flag":
+					flag = ""
+					e.vars["SPACEWEAVE_TELEMETRY_ENDPOINT"] = fake.URL
+				case "invalid_overridden_endpoint":
+					e.vars["SPACEWEAVE_TELEMETRY_ENDPOINT"] = "bad"
+				}
+				args = append(args, "--config", p, "--telemetry-endpoint", flag)
+				want = `msg="telemetry export" metrics=` + fake.URL + " traces=" + fake.URL
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			exited := make(chan int, 1)
+			go func() { exited <- Execute(ctx, e.app(), args) }()
+			servedURL(t, e.stderr, exited)
+			cancel()
+			select {
+			case code := <-exited:
+				if code != 0 {
+					t.Fatalf("exit %d: %s", code, e.stderr)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("serve did not exit")
+			}
+			if !strings.Contains(e.stderr.String(), want) {
+				t.Fatalf("want %q in %s", want, e.stderr)
+			}
+			if got := len(received); (name == "off" && got != 0) || (name != "off" && got != 1) {
+				t.Fatalf("metrics requests: %d", got)
+			}
+		})
 	}
 }
