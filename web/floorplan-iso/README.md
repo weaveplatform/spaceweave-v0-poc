@@ -471,6 +471,21 @@ one laptop at a device scale factor of 2.
 
 ## Measuring performance
 
+Press **Alt+Shift+D** on the floor page, or open it with `?debug=1`, for the
+performance overlay. It graphs the last minute while you use the page:
+
+- **Frame**: the worst gap between animation frames in each quarter second,
+  against a dashed line at the 34 ms budget from ADR 0016, with the p95,
+  the peak and the frame rate.
+- **Render**: the JavaScript time the scene spent drawing in each quarter
+  second.
+- **JS heap** and **Long tasks**: the page's JavaScript memory and the main
+  thread time lost to tasks of 50 ms or more. Only Chrome reports these.
+- The renderer, block and triangle (or face) counts, DOM nodes and pixel ratio.
+
+The overlay measures only while it is open. Its own cost is one animation
+frame callback and a redraw four times a second.
+
 The interaction trial drives every interaction in a real Chrome and reports
 how smoothly each one ran: panning and zooming on every skin, and, on Model,
 hovering across the floor, the wall-height slider, rotating the view, the

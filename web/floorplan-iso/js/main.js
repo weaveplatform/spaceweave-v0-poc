@@ -15,6 +15,7 @@ import { signInUrl } from './auth/model.js';
 import { createThemePicker } from './brand/picker.js';
 import { BUILTIN_THEMES } from './brand/tokens.js';
 import { applyIdentity, identityView, loadBrand, themesFor } from './brand/identity.js';
+import { createDebugOverlay } from './debug/overlay.js';
 
 // A session that ends while the page is open sends the browser to sign in,
 // and back here afterwards.
@@ -78,6 +79,16 @@ stageWrap.dataset.skin = remembered('skin', (id) => SKINS.some((s) => s.id === i
 // (camera, skin, toggles) carries over.
 let scene = null, loadedPlan = null, selection = null, cameraFocus = null;
 let loadedRevision = null;
+// Alt+Shift+D: frame time, render time and memory over the last minute.
+const debug = createDebugOverlay({
+  info: () => ({
+    Renderer: scene?.renderer ?? '–',
+    Blocks: renderStats.prisms,
+    [scene?.renderer === 'webgl' ? 'Triangles' : 'Faces']: renderStats.faces,
+    Moving: state.moving ? 'yes' : 'no',
+    Plan: loadedPlan?.SOURCE?.title ?? '–',
+  }),
+});
 const awaitingTrace = new Set();
 
 // Several tweens can run at once (camera, build, sliders); coalesce them into
@@ -480,6 +491,7 @@ async function loadPlan(id) {
       Object.assign(renderStats, { prisms, faces, ms });
       renderStats.renders += 1;
       renderStats.totalMs += ms;
+      debug.render(ms);
       // The WebGL renderer counts what it sends, which is blocks and
       // triangles. The ending is the same for both: the animation trial
       // reads the number before it.
@@ -541,6 +553,7 @@ globalThis.floorplan = {
   // What the interaction trial drives and reads. They say nothing about how
   // the picture is drawn, so the trial works whichever renderer is active.
   get stats() { return { ...renderStats }; },
+  debug,
   get plan() { return loadedPlan; },
   get editing() { return Boolean(editor); },
   get editSelection() { return editor?.selection ?? []; },
