@@ -31,6 +31,8 @@ type Reading struct {
 	InUse *int64
 	// FromSystem is the bytes the server has taken from the system.
 	FromSystem int64
+	// Released is the bytes the server has handed back to the system.
+	Released int64
 	// ForData is the bytes holding live data.
 	ForData int64
 	// Container is the memory of the container the server runs in (Linux
@@ -44,10 +46,18 @@ type Reading struct {
 	// of one core, so it can exceed 100 on several cores. It is nil on the
 	// first reading and where the operating system gives no figure.
 	CPUPercent *float64
+	// CPUTime is the CPU the process has used so far, by mode. It is nil
+	// where the operating system gives no figure.
+	CPUTime *CPUTime
 	// Cores is the number of cores the server may use.
 	Cores int
 	// Tasks is the number of pieces of work running at once.
 	Tasks int
+}
+
+// CPUTime is the cumulative time the process has spent in user and system mode.
+type CPUTime struct {
+	User, System time.Duration
 }
 
 // Container is the memory of the container the server runs in.
@@ -74,6 +84,7 @@ var metricNames = []string{
 	"/memory/classes/heap/objects:bytes",
 	"/gc/cycles/total:gc-cycles",
 	"/sched/goroutines:goroutines",
+	"/memory/classes/heap/released:bytes",
 }
 
 const (
@@ -81,6 +92,7 @@ const (
 	metricForData
 	metricCleanupRuns
 	metricTasks
+	metricReleased
 )
 
 // Source takes readings. Its methods are safe from many goroutines.
@@ -124,13 +136,18 @@ func (s *Source) Read(now time.Time) Reading {
 		At:          now,
 		InUse:       s.inUse(),
 		FromSystem:  s.metric(metricFromSystem),
+		Released:    s.metric(metricReleased),
 		ForData:     s.metric(metricForData),
 		Container:   s.container(),
 		CleanupRuns: s.metric(metricCleanupRuns),
-		CPUPercent:  s.cpuPercent(now),
 		Cores:       runtime.GOMAXPROCS(0),
 		Tasks:       int(s.metric(metricTasks)), //nolint:gosec // G115: no process runs 2^31 tasks at once
 	}
+	user, system, ok := processCPU()
+	if ok {
+		r.CPUTime = &CPUTime{User: user, System: system}
+	}
+	r.CPUPercent = s.cpuPercent(now, user+system, ok)
 	if len(s.gc.Pause) > 0 {
 		r.LastPause = s.gc.Pause[0]
 	}
@@ -142,8 +159,7 @@ func (s *Source) metric(i int) int64 {
 	return int64(s.samples[i].Value.Uint64())
 }
 
-func (s *Source) cpuPercent(now time.Time) *float64 {
-	cpu, ok := processCPU()
+func (s *Source) cpuPercent(now time.Time, cpu time.Duration, ok bool) *float64 {
 	if !ok {
 		return nil
 	}
