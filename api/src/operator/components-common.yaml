@@ -77,6 +77,98 @@ components:
         - queue
         - storage
       type: object
+    RuntimeReading:
+      description: One reading of the server's resources, sent as the data of a `reading` event.
+      properties:
+        at:
+          description: When the reading was taken.
+          format: date-time
+          type: string
+        cleanup:
+          properties:
+            lastPauseMs:
+              description: How long the last memory clean-up paused the server, in milliseconds; 0 before the first.
+              type: number
+            runs:
+              description: Memory clean-ups since the server started.
+              format: int64
+              type: integer
+          required:
+            - runs
+            - lastPauseMs
+          type: object
+        container:
+          description: The container's memory; absent or null when the server is not in a container that reports it.
+          nullable: true
+          properties:
+            memoryLimit:
+              description: The container's memory cap in bytes; null when it has none.
+              format: int64
+              nullable: true
+              type: integer
+            memoryUsed:
+              description: Bytes the container uses, the figure docker stats shows.
+              format: int64
+              type: integer
+          required:
+            - memoryUsed
+            - memoryLimit
+          type: object
+        cpu:
+          properties:
+            cores:
+              description: Cores the server may use.
+              type: integer
+            percent:
+              description: "CPU used since the last reading, as a percentage of one core (200 means two cores' worth); null on the first reading and where the system does not report it."
+              nullable: true
+              type: number
+          required:
+            - percent
+            - cores
+          type: object
+        memory:
+          properties:
+            forData:
+              description: Bytes holding the server's live data.
+              format: int64
+              type: integer
+            fromSystem:
+              description: Bytes the server has taken from the system for its own use.
+              format: int64
+              type: integer
+            inUse:
+              description: "Bytes of the server's memory held in RAM now; null where the system does not report it."
+              format: int64
+              nullable: true
+              type: integer
+          required:
+            - inUse
+            - fromSystem
+            - forData
+          type: object
+        tasks:
+          description: Pieces of work the server is running at once.
+          type: integer
+      required:
+        - at
+        - memory
+        - cleanup
+        - cpu
+        - tasks
+      type: object
+    RuntimeStreamEnd:
+      description: Why a stream ended, sent as the data of an `end` event.
+      properties:
+        reason:
+          description: time-limit after 10 minutes, shutdown when the server stops.
+          enum:
+            - time-limit
+            - shutdown
+          type: string
+      required:
+        - reason
+      type: object
     Storage:
       description: The blob store that holds uploaded plans and their results. The server checks at start-up that it can write and read the store, so a store reported here answered then.
       properties:

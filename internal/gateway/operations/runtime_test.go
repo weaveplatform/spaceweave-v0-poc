@@ -118,3 +118,89 @@ func TestUnitExpensiveOperationsAreRateLimited(t *testing.T) {
 		t.Fatalf("second: %d %v", w.Code, w.Header())
 	}
 }
+
+// LIVE-04 (#126) deletes this test with the stub it covers.
+func TestUnitStreamRuntimeResourcesNotYet(t *testing.T) {
+	w := httptest.NewRecorder()
+	(&Server{}).Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/operator/v1/runtime/resources", nil))
+	if w.Code != http.StatusNotImplemented || !strings.Contains(w.Body.String(), "not-implemented") {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestUnitRuntimeResourcesContract(t *testing.T) {
+	doc, err := openapi3.NewLoader().LoadFromData(api.Operator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	problems := func(path string) map[string]bool {
+		codes := map[string]bool{}
+		for code := range doc.Paths.Find(path).Get.Responses.Map() {
+			if code != "200" {
+				codes[code] = true
+			}
+		}
+		return codes
+	}
+	runtime, resources := problems("/runtime"), problems("/runtime/resources")
+	if len(runtime) != len(resources) {
+		t.Fatalf("problem responses differ: %v and %v", runtime, resources)
+	}
+	for code := range runtime {
+		if !resources[code] {
+			t.Fatalf("/runtime/resources lacks %s", code)
+		}
+	}
+	content := doc.Paths.Find("/runtime/resources").Get.Responses.Status(200).Value.Content
+	if len(content) != 1 || content.Get("text/event-stream") == nil {
+		t.Fatalf("200 content: %v", content)
+	}
+
+	// Walk every property by dotted name, so a property added later is
+	// held to the nullable list too rather than slipping past it.
+	reading := doc.Components.Schemas["RuntimeReading"].Value
+	nullable := map[string]bool{}
+	required := map[string][]string{"": reading.Required}
+	var walk func(prefix string, s *openapi3.Schema)
+	walk = func(prefix string, s *openapi3.Schema) {
+		for name, prop := range s.Properties {
+			path := prefix + name
+			if prop.Value.Nullable {
+				nullable[path] = true
+			}
+			if len(prop.Value.Properties) > 0 {
+				required[path] = prop.Value.Required
+				walk(path+".", prop.Value)
+			}
+		}
+	}
+	walk("", reading)
+	wantNullable := []string{"memory.inUse", "container", "container.memoryLimit", "cpu.percent"}
+	if len(nullable) != len(wantNullable) {
+		t.Fatalf("nullable: %v", nullable)
+	}
+	for _, path := range wantNullable {
+		if !nullable[path] {
+			t.Fatalf("%s is not nullable: %v", path, nullable)
+		}
+	}
+	wantRequired := map[string][]string{
+		"":          {"at", "memory", "cleanup", "cpu", "tasks"},
+		"memory":    {"inUse", "fromSystem", "forData"},
+		"container": {"memoryUsed", "memoryLimit"},
+		"cleanup":   {"runs", "lastPauseMs"},
+		"cpu":       {"percent", "cores"},
+	}
+	if len(required) != len(wantRequired) {
+		t.Fatalf("required: %v", required)
+	}
+	for path, want := range wantRequired {
+		if strings.Join(required[path], ",") != strings.Join(want, ",") {
+			t.Fatalf("%q requires %v, want %v", path, required[path], want)
+		}
+	}
+	end := doc.Components.Schemas["RuntimeStreamEnd"].Value
+	if strings.Join(end.Required, ",") != "reason" {
+		t.Fatalf("RuntimeStreamEnd requires %v", end.Required)
+	}
+}

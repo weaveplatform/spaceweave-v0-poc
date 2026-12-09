@@ -72,3 +72,76 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
           description: Temporarily unavailable
+  /runtime/resources:
+    get:
+      description: "A Server-Sent Events stream. Each `reading` event's data is one RuntimeReading as JSON on one line. The server takes readings only while at least one stream is open. A stream ends after 10 minutes with an `end` event; reconnect to continue. Each caller may hold 2 open streams; a third is answered 429 too-many-streams. Needs system.view. Event data schemas: RuntimeReading (event reading) and RuntimeStreamEnd (event end)."
+      operationId: streamRuntimeResources
+      responses:
+        "200":
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          description: The stream
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Invalid request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Authentication required
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Action forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Resource not found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: State conflict
+        "413":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Request too large
+        "415":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Unsupported media type
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Input cannot be processed
+        "429":
+          "$ref": "#/components/responses/RateLimited"
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Internal error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Temporarily unavailable

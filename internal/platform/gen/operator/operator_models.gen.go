@@ -301,6 +301,24 @@ func (e ProviderInputVendor) Valid() bool {
 	}
 }
 
+// Defines values for RuntimeStreamEndReason.
+const (
+	Shutdown  RuntimeStreamEndReason = "shutdown"
+	TimeLimit RuntimeStreamEndReason = "time-limit"
+)
+
+// Valid indicates whether the value is a known member of the RuntimeStreamEndReason enum.
+func (e RuntimeStreamEndReason) Valid() bool {
+	switch e {
+	case Shutdown:
+		return true
+	case TimeLimit:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StorageBackend.
 const (
 	Azure StorageBackend = "azure"
@@ -1473,6 +1491,57 @@ type Runtime struct {
 	Version string  `json:"version"`
 	Workers int     `json:"workers"`
 }
+
+// RuntimeReading One reading of the server's resources, sent as the data of a `reading` event.
+type RuntimeReading struct {
+	// At When the reading was taken.
+	At      time.Time `json:"at"`
+	Cleanup struct {
+		// LastPauseMs How long the last memory clean-up paused the server, in milliseconds; 0 before the first.
+		LastPauseMs float32 `json:"lastPauseMs"`
+
+		// Runs Memory clean-ups since the server started.
+		Runs int64 `json:"runs"`
+	} `json:"cleanup"`
+
+	// Container The container's memory; absent or null when the server is not in a container that reports it.
+	Container *struct {
+		// MemoryLimit The container's memory cap in bytes; null when it has none.
+		MemoryLimit *int64 `json:"memoryLimit"`
+
+		// MemoryUsed Bytes the container uses, the figure docker stats shows.
+		MemoryUsed int64 `json:"memoryUsed"`
+	} `json:"container,omitempty"`
+	Cpu struct {
+		// Cores Cores the server may use.
+		Cores int `json:"cores"`
+
+		// Percent CPU used since the last reading, as a percentage of one core (200 means two cores' worth); null on the first reading and where the system does not report it.
+		Percent *float32 `json:"percent"`
+	} `json:"cpu"`
+	Memory struct {
+		// ForData Bytes holding the server's live data.
+		ForData int64 `json:"forData"`
+
+		// FromSystem Bytes the server has taken from the system for its own use.
+		FromSystem int64 `json:"fromSystem"`
+
+		// InUse Bytes of the server's memory held in RAM now; null where the system does not report it.
+		InUse *int64 `json:"inUse"`
+	} `json:"memory"`
+
+	// Tasks Pieces of work the server is running at once.
+	Tasks int `json:"tasks"`
+}
+
+// RuntimeStreamEnd Why a stream ended, sent as the data of an `end` event.
+type RuntimeStreamEnd struct {
+	// Reason time-limit after 10 minutes, shutdown when the server stops.
+	Reason RuntimeStreamEndReason `json:"reason"`
+}
+
+// RuntimeStreamEndReason time-limit after 10 minutes, shutdown when the server stops.
+type RuntimeStreamEndReason string
 
 // Site A site (venue) and, in a tree, its buildings by name.
 type Site struct {
