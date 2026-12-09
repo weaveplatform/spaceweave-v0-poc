@@ -310,8 +310,10 @@ body[data-workspace="review"] .focus-banner { top: 124px; }
   stroke-dasharray: calc(5px / var(--zoom-k, 1)) calc(4px / var(--zoom-k, 1));
 }
 .tiles path { pointer-events: none; }
-.shadow path { fill: #000; opacity: var(--shadow-opacity); filter: url(#soft-shadow); pointer-events: none; }
-.tiles .grid { fill: none; stroke: var(--tile-line); stroke-width: 0.6; vector-effect: non-scaling-stroke; }
+.shadow path { fill: #000; opacity: var(--shadow-opacity); pointer-events: none; }
+.shadow image { opacity: var(--shadow-opacity); pointer-events: none; }
+/* Only where the browser cannot blur on a canvas: the renderer then keeps the path and its live filter. */
+.shadow.live-blur path { filter: url(#soft-shadow); }
 .hover-fill path { fill: var(--accent); fill-opacity: 0.22; pointer-events: none; }
 .overlay path {
   fill: none;
