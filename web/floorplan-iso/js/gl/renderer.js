@@ -52,13 +52,15 @@ const TILE_LINE_WIDTH = 0.6;
 const isOpaque = (block) => block.mat !== 'glass';
 
 // Furniture arrives as one flat array in item order; an item's blocks are
-// the consecutive ones that carry its id.
+// the consecutive ones that carry its key. The key and not the id: an item
+// read from a plan may have no id, and items grouped by a missing id would
+// all share one reference number and could not be told apart.
 function itemGroups(blocks) {
   const groups = [];
   let group = null;
   for (const block of blocks) {
-    if (!group || group.key !== block.itemId) {
-      group = { key: block.itemId, blocks: [] };
+    if (!group || group.key !== block.itemKey) {
+      group = { key: block.itemKey, blocks: [] };
       groups.push(group);
     }
     group.blocks.push(block);

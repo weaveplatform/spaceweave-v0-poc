@@ -46,14 +46,14 @@ export function wallBlocks(H) {
 }
 
 // The blocks a scene hands a renderer that asks for walls built once: tagged
-// with a delay, and furniture with its item's id.
+// with a delay, and furniture with its item's id and key.
 const delayed = (blocks, delay) => blocks.map((block) => ({ ...block, c: centroid(block.poly), delay }));
 export function sceneBlocks() {
   const { solids, leaves } = wallPrisms(PLAN.walls, WALL_BUILD_HEIGHT, OPTS);
   return {
     walls: { solids: delayed(solids.concat(balustradePrisms(PLAN.VOIDS, WALL_BUILD_HEIGHT)), 0.1), leaves: delayed(leaves, 0.4) },
     furniture: PLAN.furniture.flatMap((item) => delayed(furniturePrisms(item), 0.5)
-      .map((block) => ({ ...block, kind: 'furniture', itemId: item.id }))),
+      .map((block) => ({ ...block, kind: 'furniture', itemId: item.id, itemKey: item.id }))),
   };
 }
 

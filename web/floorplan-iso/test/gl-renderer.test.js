@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGlRenderer } from '../js/gl/renderer.js';
 import { toRgba } from '../js/gl/colours.js';
-import { EDGE_BYTES, EDGE_LAYOUT, ENDS, VERTEX_LAYOUT, createRefs } from '../js/gl/buffers.js';
+import { EDGE_BYTES, EDGE_LAYOUT, ENDS, VERTEX_BYTES, VERTEX_LAYOUT, createRefs } from '../js/gl/buffers.js';
 import { COLOUR_ROW, colourTable } from '../js/gl/colours.js';
 import { SHADOW_OFFSETS, groundMesh } from '../js/gl/ground.js';
 import { floorFootprint } from '../js/geometry.js';
@@ -284,13 +284,30 @@ test('a furniture change rebuilds the furniture mesh and nothing else', () => {
 
   // A new array is a change as well, and a floor that has grown past a row
   // of reference numbers is given a taller texture.
-  const many = Array.from({ length: STATE_WIDTH }, (_, i) => ({ ...blocks.furniture[0], itemId: `extra-${i}` }));
+  const many = Array.from({ length: STATE_WIDTH }, (_, i) => ({ ...blocks.furniture[0], itemId: `extra-${i}`, itemKey: `extra-${i}` }));
   const before = gl.calls.length;
   renderer.draw(frameOf({ walls: blocks.walls, furniture: many }));
   assert.equal(named(before, 'bufferData').length, 3);
   assert.deepEqual(named(before, 'texImage2D').map((call) => call.args[4]), [2]);
   assert.equal(renderer.debug.counters.edges,
     opaqueRecords(blocks.walls.solids) + opaqueRecords(blocks.walls.leaves) + opaqueRecords(many));
+});
+
+test('items without an id are told apart by their keys', () => {
+  const { refs, renderer, named } = setup();
+  const blocks = sceneBlocks();
+  // As the scene tags the furniture of a plan whose items have no ids: no
+  // id on any block, and the item's index as its key.
+  const keys = new Map(PLAN.furniture.map((item, index) => [item.id, index]));
+  const furniture = blocks.furniture.map((block) => ({ ...block, itemId: undefined, itemKey: keys.get(block.itemId) }));
+  renderer.draw(frameOf({ walls: blocks.walls, furniture }));
+  // The furniture mesh is the last sent; each vertex carries its item's number.
+  const vertices = new DataView(named(0, 'bufferData').at(-3).args[1]);
+  const seen = new Set();
+  for (let at = 0; at < vertices.byteLength; at += VERTEX_BYTES) seen.add(vertices.getUint32(at + VERTEX_LAYOUT.aRef, true));
+  assert.deepEqual([...seen].sort((a, b) => a - b), [0, 1, 2].map((index) => refs.item(index)));
+  assert.equal(new Set([0, 1, 2].map((index) => refs.item(index))).size, 3);
+  assert.ok(!seen.has(0));
 });
 
 test('resizing sets the drawing buffer and redraws', () => {

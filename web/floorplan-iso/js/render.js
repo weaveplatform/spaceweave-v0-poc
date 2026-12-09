@@ -298,8 +298,10 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   // rebuilt when a skin changes it.
   //
   // Each item's prisms are kept by its id, so the layout editor can rebuild
-  // only the items it changed. Every prism carries its item's id; desks also
-  // carry the desk id the desk highlight uses.
+  // only the items it changed. Every prism carries its item's id and its key
+  // here, which is the id or, for an item without one, its index: a renderer
+  // that marks whole items needs one for every item. Desks also carry the
+  // desk id the desk highlight uses.
   let items = plan.furniture;
   const deskIdOf = new Map(plan.furniture.map((item, index) => [item.id ?? index, deskByIndex.get(index)?.id]));
   let prismsOf = new Map();
@@ -310,7 +312,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     const key = itemKey(item, index);
     return tag(furniturePrisms(item, shape), {
       kind: 'furniture', delay: 0.42 + 0.38 * distFromEntrance(item.x, item.y),
-      deskId: deskIdOf.get(key), itemId: item.id,
+      deskId: deskIdOf.get(key), itemId: item.id, itemKey: key,
     });
   }
   // Returns whether every block was rebuilt.
