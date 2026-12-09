@@ -39,7 +39,7 @@ import {
   EDGE_ATTRIBUTES, EDGE_FRAGMENT, EDGE_VERTEX, FACE_ATTRIBUTES, FACE_FRAGMENT, FACE_VERTEX, PICK_FRAGMENT, PICK_VERTEX,
   STATE, STATE_WIDTH,
 } from './shaders.js';
-import { WALL_BUILD_HEIGHT } from './span.js';
+import { WALL_BUILD_HEIGHT, shaderSpan } from './span.js';
 
 // The passes that draw blocks, in drawing order. Later passes are added
 // around them under other names; debug.only = 'blocks' keeps just these.
@@ -128,6 +128,9 @@ export function createGlRenderer({
   let selectedRefs = new Set();
   const deskRefs = { [STATE.DESK_HOVER]: 0, [STATE.DESK_SELECTED]: 0 };
   let wallsSource = null;
+  // The furniture the mesh was last built or rewritten from: what is on the
+  // card, which is not always the Map of the newest frame.
+  let furnitureDrawn = null;
   // What the scene has said changed in the furniture since the last frame: ALL
   // (the first frame, an undo, a skin that reshapes blocks) or the keys of
   // the items it names. A new array of blocks is not itself a change, because
@@ -159,6 +162,7 @@ export function createGlRenderer({
     palette: null,
     coverage,
     pixel,
+    heights,
     itemBytes,
     clientPoint,
     // Moves the canvas and not the page's overlay, so a trial can read the
@@ -480,6 +484,7 @@ export function createGlRenderer({
     if (furniturePending !== null && !(furniturePending !== ALL && moveItems(frame.furnitureByItem))) {
       setMesh('furniture', itemGroups(frame.furnitureByItem));
     }
+    if (furniturePending !== null) furnitureDrawn = frame.furnitureByItem;
     furniturePending = null;
     fitState();
     if (frame.cutWalls !== lastCut) {
@@ -860,6 +865,29 @@ export function createGlRenderer({
     return vertex && edge ? { vertex: vertex.vertexCount * VERTEX_BYTES, edge: edge.count * EDGE_BYTES } : null;
   }
 
+  // The two heights each block is drawn between in the frame last drawn, as
+  // [block id, wall id or null, bottom, top], for every block of the groups
+  // that frame shows; a block the shader hides has no row. A trial has no
+  // path per face to read here: a block's outline is its unchanged buffer and
+  // these two numbers, worked out by the shader's reference arithmetic from
+  // the numbers and the cut bits the shader itself is given.
+  function heights() {
+    if (!inputs) return [];
+    const rows = [];
+    const add = (blocks) => {
+      for (const block of blocks) {
+        if (!inputs.glass && !isOpaque(block)) continue;
+        const cut = block.wallId != null && (stateBytes[refs.wall(block.wallId)] & STATE.CUT) !== 0;
+        const span = shaderSpan(block, { wallHeight: inputs.wallHeight, cut, cutHeight: inputs.cutHeight, build: inputs.build });
+        if (span) rows.push([block.id, block.wallId ?? null, span[0], span[1]]);
+      }
+    };
+    add(wallsSource.solids);
+    if (inputs.enabled.leaves) add(wallsSource.leaves);
+    if (inputs.enabled.furniture) for (const blocks of furnitureDrawn.values()) add(blocks);
+    return rows;
+  }
+
   // The drawing buffer is cleared once the browser has shown it, so each of
   // these draws before it reads.
   function coverage() {
@@ -951,45 +979,70 @@ export function mountGlRenderer({ svg, root, plan, footprint, rooms, hooks, item
   const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, depth: true });
   if (!gl) throw new Error('WebGL2 is not available');
 
+  // Everything attached so far, newest last. A start that fails part way
+  // takes back exactly that much before it throws, so whoever asked can draw
+  // the floor another way on a page with nothing left over; destroy() takes
+  // back all of it.
+  const attached = [];
+  const detach = () => { while (attached.length) attached.pop()(); };
+  // A page may hold only a few contexts and a floor load makes a new one;
+  // giving this one up now does not wait for garbage collection.
+  attached.push(() => gl.getExtension('WEBGL_lose_context')?.loseContext());
+
   let waiting = 0;
   const requestFrame = (callback) => {
     if (waiting) return;
     waiting = view.requestAnimationFrame(() => { waiting = 0; callback(); });
   };
-  // Made before the canvas joins the page: if the shaders do not build, this
-  // throws and the page is as it was.
-  const core = createGlRenderer({ gl, plan, refs: createRefs(plan), hooks, requestFrame, footprint, rooms, itemOfDesk, deskOfItem });
-  svgEl.before(canvas);
+  let core = null;
+  try {
+    // Made before the canvas joins the page: if the shaders do not build,
+    // nothing of it was ever there.
+    core = createGlRenderer({ gl, plan, refs: createRefs(plan), hooks, requestFrame, footprint, rooms, itemOfDesk, deskOfItem });
+    attached.push(() => core.destroy());
+    attached.push(() => { if (waiting) view.cancelAnimationFrame(waiting); });
+    svgEl.before(canvas);
+    attached.push(() => canvas.remove());
 
-  // The stage's box in CSS pixels, fractions and all: the matrix must use
-  // the width the browser stretches the canvas to, or the picture drifts
-  // from the SVG towards the far edge. A hidden stage has no box; the canvas
-  // is hidden with it and keeps its size for when it returns.
-  const measure = () => {
-    const { width, height } = svgEl.getBoundingClientRect();
-    if (width > 0 && height > 0) core.resize(width, height, view.devicePixelRatio);
-  };
-  const observer = new view.ResizeObserver(measure);
-  observer.observe(svgEl);
-  // The first frame is drawn before the observer first reports.
-  measure();
+    // The stage's box in CSS pixels, fractions and all: the matrix must use
+    // the width the browser stretches the canvas to, or the picture drifts
+    // from the SVG towards the far edge. A hidden stage has no box; the
+    // canvas is hidden with it and keeps its size for when it returns.
+    const measure = () => {
+      const { width, height } = svgEl.getBoundingClientRect();
+      if (width > 0 && height > 0) core.resize(width, height, view.devicePixelRatio);
+    };
+    const observer = new view.ResizeObserver(measure);
+    attached.push(() => observer.disconnect());
+    observer.observe(svgEl);
+    // The first frame is drawn before the observer first reports.
+    measure();
 
-  // A window moved to a display of another density changes the pixel ratio
-  // and not the stage's size, which the observer does not see. A resolution
-  // query matches one ratio only, so it is asked again at each new one.
-  let ratio = null;
-  const onRatio = () => { measure(); watchRatio(); };
-  function watchRatio() {
-    ratio = view.matchMedia(`(resolution: ${view.devicePixelRatio}dppx)`);
-    ratio.addEventListener('change', onRatio, { once: true });
+    // A window moved to a display of another density changes the pixel ratio
+    // and not the stage's size, which the observer does not see. A resolution
+    // query matches one ratio only, so it is asked again at each new one.
+    let ratio = null;
+    const onRatio = () => { measure(); watchRatio(); };
+    function watchRatio() {
+      ratio = view.matchMedia(`(resolution: ${view.devicePixelRatio}dppx)`);
+      ratio.addEventListener('change', onRatio, { once: true });
+    }
+    watchRatio();
+    attached.push(() => ratio.removeEventListener('change', onRatio));
+
+    // Without preventDefault the browser never restores the context.
+    const onLost = (event) => { event.preventDefault(); core.contextLost(); };
+    const onRestored = () => core.contextRestored();
+    canvas.addEventListener('webglcontextlost', onLost);
+    canvas.addEventListener('webglcontextrestored', onRestored);
+    attached.push(() => {
+      canvas.removeEventListener('webglcontextlost', onLost);
+      canvas.removeEventListener('webglcontextrestored', onRestored);
+    });
+  } catch (err) {
+    detach();
+    throw err;
   }
-  watchRatio();
-
-  // Without preventDefault the browser never restores the context.
-  const onLost = (event) => { event.preventDefault(); core.contextLost(); };
-  const onRestored = () => core.contextRestored();
-  canvas.addEventListener('webglcontextlost', onLost);
-  canvas.addEventListener('webglcontextrestored', onRestored);
 
   return {
     ...core,
@@ -1001,17 +1054,6 @@ export function mountGlRenderer({ svg, root, plan, footprint, rooms, hooks, item
       root.style('--zoom-k', transform.k);
       core.setZoom(transform);
     },
-    destroy() {
-      observer.disconnect();
-      ratio.removeEventListener('change', onRatio);
-      canvas.removeEventListener('webglcontextlost', onLost);
-      canvas.removeEventListener('webglcontextrestored', onRestored);
-      if (waiting) view.cancelAnimationFrame(waiting);
-      core.destroy();
-      // A page may hold only a few contexts and a floor load makes a new
-      // one; giving this one up now does not wait for garbage collection.
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
-      canvas.remove();
-    },
+    destroy: detach,
   };
 }

@@ -19,7 +19,14 @@ const plans = catalogue.plans.filter(p => ['draft', 'approved'].includes(p.statu
 assert.ok(plans.length, 'need at least one generated floor');
 
 
-// Real pointer events exercise SVG hit testing, D3 pan suppression and focus.
+// Real pointer events exercise hit testing, D3 pan suppression and focus.
+//
+// It runs with whichever renderer the page chose. What is in front at a point
+// is asked of the scene, which answers for both. With the SVG renderer a desk
+// is its faces, which carry the highlight classes. With the WebGL renderer a
+// desk has one element, its focus target, which carries the same classes, and
+// its highlight is pixels: there the trial also reads the pixel under the
+// pointer, since a class on an unpainted element shows nobody anything.
 const version = await (await fetch(`${debug}/json/version`)).json();
 const browser = await connect(version.webSocketDebuggerUrl);
 let page, targetId;
@@ -49,15 +56,21 @@ try {
     await page.call('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode });
   };
   const selected = () => evaluate(`[...new Set([...document.querySelectorAll('.desk-selected')].map(n=>n.dataset.deskId))]`);
+  // A point is usable when a press there reaches the stage and the scene
+  // says the wanted thing is in front: a picture read from pixels knows
+  // nothing of a control lying over it.
+  const reaches = `const reaches=(x,y)=>document.querySelector('#stage').contains(document.elementFromPoint(x,y));`;
   const target = () => evaluate(`(()=>{
+    ${reaches}
     for(const node of document.querySelectorAll('[data-desk-target]')){
       const b=node.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2;
       if(x<0||y<0||x>=innerWidth||y>=innerHeight)continue;
-      if(document.elementFromPoint(x,y)?.dataset.deskId===node.dataset.deskId)
+      if(reaches(x,y)&&floorplan.scene.pick(x,y).deskId===node.dataset.deskId)
         return {x,y,id:node.dataset.deskId};
     }
     throw Error('no visible desk target');
   })()`);
+  const pixel = point => evaluate(`floorplan.scene.debug.pixel(${point.x},${point.y}).join()`);
   await page.call('Page.enable'); await page.call('Runtime.enable');
   await page.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await page.call('Emulation.setTouchEmulationEnabled', { enabled: true });
@@ -71,6 +84,8 @@ try {
     await new Promise(r=>setTimeout(r,100));
   }
   assert.ok(ready, 'initial floor settles');
+  const renderer = await evaluate('floorplan.renderer');
+  const gl = renderer === 'webgl';
   const results = [];
   for (const plan of plans) {
     const source = await api.artifact(plan.id, 'model');
@@ -93,9 +108,12 @@ try {
     const desk = await target(), point = {x:desk.x,y:desk.y};
     const transform = await evaluate(`document.querySelector('.viewport').getAttribute('transform')`);
     await mouse('mouseMoved', {x:5,y:5}); await frames();
-    await evaluate(`globalThis.deskMutations=[];globalThis.deskObserver=new MutationObserver(ms=>deskMutations.push(...ms.map(m=>({id:m.target.dataset.deskId,type:m.type,attribute:m.attributeName}))));deskObserver.observe(document.querySelector('.solids'),{subtree:true,attributes:true,childList:true})`);
+    const plainDesk = gl ? await pixel(point) : null;
+    // The desk's elements: its faces under .solids, or its one focus target.
+    await evaluate(`globalThis.deskMutations=[];globalThis.deskObserver=new MutationObserver(ms=>deskMutations.push(...ms.map(m=>({id:m.target.dataset.deskId,type:m.type,attribute:m.attributeName}))));deskObserver.observe(document.querySelector(${JSON.stringify(gl ? '.targets' : '.solids')}),{subtree:true,attributes:true,childList:true})`);
     await mouse('mouseMoved', point); await frames();
-    assert.ok(await evaluate(`(()=>{const p=[...document.querySelectorAll('[data-desk-id="${desk.id}"]')];return p.length>=3&&p.every(n=>n.classList.contains('desk-hovered'))&&!document.querySelector('.tooltip').hidden})()`), 'whole desk highlights on hover');
+    assert.ok(await evaluate(`(()=>{const p=[...document.querySelectorAll('[data-desk-id="${desk.id}"]')];return p.length>=${gl ? 1 : 3}&&p.every(n=>n.classList.contains('desk-hovered'))&&!document.querySelector('.tooltip').hidden})()`), 'whole desk highlights on hover');
+    if (gl) assert.notEqual(await pixel(point), plainDesk, 'the hovered desk is highlighted in the picture');
     await click(point); await mouse('mouseMoved', {x:5,y:5}); await frames();
     assert.deepEqual(await selected(), [desk.id], 'click persists after pointer leaves');
     assert.equal(await evaluate(`document.querySelector('.viewport').getAttribute('transform')`), transform, 'desk click does not zoom a room');
@@ -132,17 +150,29 @@ try {
     await frames(); assert.deepEqual(await selected(), [tap.id], 'touch tap selects a desk');
     await key('Escape');
     const room = await evaluate(`(()=>{
-      for(const node of document.querySelectorAll('.floors path')){
-        const b=node.getBoundingClientRect();
-        for(let u=1;u<6;u++)for(let v=1;v<6;v++){
-          const x=b.left+b.width*u/6,y=b.top+b.height*v/6;
-          if(document.elementFromPoint(x,y)===node)return {x,y};
-        }
+      ${reaches}
+      const b=document.querySelector('#stage').getBoundingClientRect();
+      for(let v=1;v<24;v++)for(let u=1;u<36;u++){
+        const x=b.left+b.width*u/36,y=b.top+b.height*v/24;
+        if(!reaches(x,y))continue;
+        const hit=floorplan.scene.pick(x,y);
+        if(hit.roomId!==null&&hit.deskId===null)return {x,y};
       }
       throw Error('no exposed room floor');
     })()`);
+    let plainRoom = null;
+    if (gl) {
+      // Read with the pointer off the floor, or the room could already be
+      // tinted and the hover would have nothing to change.
+      await mouse('mouseMoved', {x:5,y:5}); await frames();
+      plainRoom = await pixel(room);
+    }
     await mouse('mouseMoved',room); await frames();
-    assert.ok(await evaluate(`!document.querySelector('.tooltip').hidden&&document.querySelectorAll('.hover-fill path').length===1`), 'room hover remains available');
+    if (gl) {
+      // The tint is drawn in the canvas; the page holds the room's outline.
+      assert.ok(await evaluate(`!document.querySelector('.tooltip').hidden&&document.querySelectorAll('.overlay path').length===1`), 'room hover remains available');
+      assert.notEqual(await pixel(room), plainRoom, 'the hovered room is tinted in the picture');
+    } else assert.ok(await evaluate(`!document.querySelector('.tooltip').hidden&&document.querySelectorAll('.hover-fill path').length===1`), 'room hover remains available');
     const beforeRoom = await evaluate(`document.querySelector('.viewport').getAttribute('transform')`);
     await click(room);
     await evaluate(`new Promise(r=>setTimeout(r,850))`);
@@ -155,7 +185,7 @@ try {
     console.log(JSON.stringify(results.at(-1)));
   }
   assert.deepEqual(page.errors, [], 'no uncaught browser errors');
-  await writeFile(output,JSON.stringify({browser:version.Browser,results},null,2)+'\n');
+  await writeFile(output,JSON.stringify({browser:version.Browser,renderer,results},null,2)+'\n');
   console.log(`PASS: ${results.reduce((sum,r)=>sum+r.desks,0)} desks, all floors, mouse/keyboard/touch, skins, camera, rebuild, pan and rooms`);
 } finally {
   if(targetId)await browser.call('Target.closeTarget',{targetId});

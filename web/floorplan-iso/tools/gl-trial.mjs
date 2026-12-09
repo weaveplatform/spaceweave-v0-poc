@@ -11,20 +11,26 @@
 // item uploads that item's bytes and nothing else, that a skin's
 // whole-picture effect is on the canvas at rest and off while the picture
 // moves, that the hatching falls on side faces of the hatched skin alone,
-// and that hovering over a filtered canvas drops no frame. Which calls a
+// that hovering over a filtered canvas drops no frame, and that a browser
+// without WebGL2, or one whose WebGL2 fails once the page has started, is
+// shown the floor by the SVG renderer with nothing left over. Which calls a
 // change costs is proven without a browser, in
 // test/gl-renderer.test.js; frame rates are the interaction trial's job.
+//
+// --screenshots <dir> runs no check. It saves a picture of the large floor
+// in every skin from each renderer, as the page shows it once loaded and at
+// rest, for a person to compare; the pictures are not for committing.
 //
 // Attach to an isolated Chrome debugging port; open and close only our own tab.
 // The output holds check names, booleans and counts of pixels, never
 // coordinates.
 import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { PRESETS } from '../js/projection.js';
 import { SETTLE_MS } from '../js/render.js';
 import { connect } from './browser.mjs';
 
-const USAGE = 'usage: gl-trial.mjs <site-url> <output.json>';
+const USAGE = 'usage: gl-trial.mjs <site-url> <output.json> [--screenshots <dir>]';
 // A built-in plan, so the static site is enough: no product API is needed.
 const PLAN = 'large-floor';
 const VIEWPORT = [1440, 1000];
@@ -94,6 +100,25 @@ const HOVER_ROWS = [0.35, 0.5, 0.65];
 const HOVER_SPEED = 600;
 const HOVER_MS = 2000;
 const HOVER_LONGEST_MS = 100;
+
+// The two ways a browser can refuse the page WebGL2, as scripts run before
+// the page's own. Each counts what it was asked and what it gave, so the
+// check can tell the page really met the refusal. In the second the first
+// request is answered, because the page's first is only a probe and the
+// failure wanted is the renderer's own, after the probe has passed.
+const refusal = (allowed) => `(() => {
+  const real = HTMLCanvasElement.prototype.getContext;
+  const count = globalThis.webgl2Requests = { asked: 0, given: 0 };
+  HTMLCanvasElement.prototype.getContext = function getContext(type, ...rest) {
+    if (type !== 'webgl2') return real.call(this, type, ...rest);
+    count.asked += 1;
+    if (count.asked > ${allowed}) return null;
+    const context = real.call(this, type, ...rest);
+    if (context) count.given += 1;
+    return context;
+  };
+})()`;
+const REFUSALS = [['no-webgl2', refusal(0)], ['fails-after-probe', refusal(1)]];
 
 // Page-side source: the grid's points in client coordinates, row by row.
 const GRID_POINTS = `
@@ -213,6 +238,12 @@ function runsOf(alphas) {
 }
 
 const argv = process.argv.slice(2);
+let shots = null;
+const flag = argv.indexOf('--screenshots');
+if (flag !== -1) {
+  [, shots = null] = argv.splice(flag, 2);
+  if (!shots) argv.length = 0;
+}
 if (argv.length !== 2) {
   console.error(USAGE);
   process.exit(2);
@@ -236,9 +267,11 @@ try {
   await page.call('Runtime.enable');
 
   // Loads the page afresh at a device pixel ratio. The site's own query
-  // string is kept. Every check reads the WebGL renderer; the parity check
-  // also loads the SVG renderer to compare it with.
-  const open = async (ratio, skin = 'model', wanted = 'webgl') => {
+  // string is kept. Every check reads the WebGL renderer, which the page
+  // chooses by itself; the parity check also loads the SVG renderer to
+  // compare it with, by asking for it as a visitor would. `ask` false
+  // expects the SVG renderer without asking: the page must fall back to it.
+  const open = async (ratio, skin = 'model', wanted = 'webgl', ask = wanted === 'svg') => {
     const [width, height] = VIEWPORT;
     await page.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: ratio, mobile: false });
     // Through a blank page, so the floor is loaded again even when the
@@ -256,7 +289,7 @@ try {
     const url = new URL(site);
     url.searchParams.set('plan', PLAN);
     url.searchParams.set('skin', skin);
-    url.searchParams.set('renderer', wanted);
+    if (ask) url.searchParams.set('renderer', wanted);
     await page.call('Page.navigate', { url: url.href });
     let ready = false;
     for (let i = 0; i < 300 && !ready; i++) {
@@ -269,7 +302,7 @@ try {
     }
     if (!ready) throw new Error(`the floor did not load at ${url.href}`);
     const renderer = await evaluate('floorplan.renderer');
-    if (renderer !== wanted) throw new Error(`the page chose the ${renderer} renderer, not ${wanted}: this Chrome has no WebGL2`);
+    if (renderer !== wanted) throw new Error(`the page chose the ${renderer} renderer, not ${wanted}, at ${url.href}`);
   };
 
   // Sets the page's state and waits for the frame that draws it.
@@ -1279,29 +1312,109 @@ try {
       return read.length === 2 && read.every((one) => one.filter === EFFECTS[one.skin] && one.unfiltered === 0
         && one.draws >= HOVER_ROWS.length && one.frames > 0 && one.longestMs <= HOVER_LONGEST_MS);
     }],
+    // Refused WebGL2 outright, the page chooses the SVG renderer. Given it
+    // for the probe and refused it afterwards, the page tries the WebGL
+    // renderer, says so once in the console and draws with SVG instead. Either
+    // way the floor is there, drawn once, and nothing of a canvas is.
+    ['fallback', async () => {
+      const warnings = [];
+      const stop = page.on('Runtime.consoleAPICalled', ({ type }) => { if (type === 'warning') warnings.push(type); });
+      const read = [];
+      try {
+        for (const [name, source] of REFUSALS) {
+          const { identifier } = await page.call('Page.addScriptToEvaluateOnNewDocument', { source });
+          try {
+            warnings.length = 0;
+            const errors = page.errors.length;
+            await open(1, 'model', 'svg', false);
+            await frames();
+            const got = await evaluate(`({
+              renderer: floorplan.renderer, marked: document.querySelector('.stage-wrap').dataset.renderer,
+              solids: document.querySelectorAll('#stage .solids path').length,
+              canvases: document.querySelectorAll('.stage-gl').length,
+              viewports: document.querySelectorAll('#stage g.viewport').length,
+              defs: document.querySelectorAll('#stage defs').length,
+              targets: document.querySelectorAll('#stage .targets').length,
+              asked: globalThis.webgl2Requests.asked, given: globalThis.webgl2Requests.given,
+            })`);
+            read.push({ name, ...got, warnings: warnings.length, errors: page.errors.length - errors });
+          } finally {
+            // The checks after this one, and a run that fails here, must
+            // meet the browser as it is.
+            await page.call('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+          }
+        }
+      } finally { stop(); }
+      notes.fallback = read;
+      const [none, late] = read;
+      return read.length === 2
+        && read.every((one) => one.renderer === 'svg' && one.marked === 'svg' && one.solids > 0 && one.canvases === 0
+          && one.viewports === 1 && one.defs === 1 && one.targets === 0 && one.errors === 0)
+        // The probe was refused, so the WebGL renderer was never tried.
+        && none.asked === 1 && none.given === 0 && none.warnings === 0
+        // The probe passed and the renderer's own request was refused.
+        && late.asked === 2 && late.given === 1 && late.warnings === 1;
+    }],
   ];
 
-  const results = {};
-  for (const [name, check] of checks) {
-    try {
-      results[name] = (await check()) === true;
-    } catch (err) {
-      // A check that could not run has not passed; the rest still run.
-      results[name] = false;
-      console.error(`${name}: ${err.message}`);
+  if (shots) {
+    // The page as a visitor finds it: its own first view, the build run to
+    // its end, the pointer off the floor, the fonts in.
+    await mkdir(shots, { recursive: true });
+    const saved = [];
+    for (const skin of SKINS) {
+      for (const renderer of ['svg', 'webgl']) {
+        await open(1, skin, renderer);
+        await mouse('mouseMoved', [2, 2]);
+        const at = await evaluate(`(async () => {
+          await document.fonts.ready;
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const { theta, phi, build, moving } = floorplan.state;
+          return {
+            theta, phi, build, moving, ratio: devicePixelRatio, size: [innerWidth, innerHeight],
+            skin: document.querySelector('.stage-wrap').dataset.skin, held: document.querySelector('.stage-wrap').classList.contains('moving'),
+          };
+        })()`);
+        const [width, height] = VIEWPORT;
+        if (at.theta !== PRESETS.iso.theta || at.phi !== PRESETS.iso.phi || at.build !== 1 || at.moving || at.held
+          || at.ratio !== 1 || at.size[0] !== width || at.size[1] !== height || at.skin !== skin) {
+          throw new Error(`the ${skin} page is not at rest at the first view: ${JSON.stringify(at)}`);
+        }
+        const { data } = await page.call('Page.captureScreenshot', { format: 'png' });
+        const name = `${skin}-${renderer}.png`;
+        await writeFile(join(shots, name), Buffer.from(data, 'base64'));
+        saved.push(name);
+      }
     }
-  }
-
-  await mkdir(dirname(output), { recursive: true });
-  await writeFile(output, `${JSON.stringify({ schema: 1, plan: PLAN, renderer: 'webgl', checks: results, notes }, null, 2)}\n`);
-
-  const failed = Object.keys(results).filter((name) => !results[name]);
-  if (!failed.length && !page.errors.length) {
-    console.log(`PASS: ${checks.length} checks`);
+    await mkdir(dirname(output), { recursive: true });
+    await writeFile(output, `${JSON.stringify({ schema: 1, plan: PLAN, viewport: VIEWPORT, ratio: 1, screenshots: saved }, null, 2)}\n`);
+    if (page.errors.length) {
+      for (const error of page.errors) console.log(error);
+      process.exitCode = 1;
+    } else console.log(`SAVED: ${saved.length} screenshots in ${shots}`);
   } else {
-    console.log(`FAIL: ${failed.join(', ')}`);
-    for (const error of page.errors) console.log(error);
-    process.exitCode = 1;
+    const results = {};
+    for (const [name, check] of checks) {
+      try {
+        results[name] = (await check()) === true;
+      } catch (err) {
+        // A check that could not run has not passed; the rest still run.
+        results[name] = false;
+        console.error(`${name}: ${err.message}`);
+      }
+    }
+
+    await mkdir(dirname(output), { recursive: true });
+    await writeFile(output, `${JSON.stringify({ schema: 1, plan: PLAN, renderer: 'webgl', checks: results, notes }, null, 2)}\n`);
+
+    const failed = Object.keys(results).filter((name) => !results[name]);
+    if (!failed.length && !page.errors.length) {
+      console.log(`PASS: ${checks.length} checks`);
+    } else {
+      console.log(`FAIL: ${failed.join(', ')}`);
+      for (const error of page.errors) console.log(error);
+      process.exitCode = 1;
+    }
   }
 } catch (err) {
   console.error(err.message);

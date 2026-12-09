@@ -1,6 +1,13 @@
 #!/usr/bin/env node
 // Attach to an isolated Chrome debugging port; open and close only our own tab.
 // Outputs timings and SVG hashes, never plan coordinates or source drawings.
+//
+// The timings, the full-length build, the released motion and the absence of
+// errors are checked whichever renderer the page chose. The fingerprints, the
+// path count, the position queries and the settled-SVG mutation counts are
+// facts about SVG elements the WebGL renderer does not make, so they are
+// taken only with the SVG renderer (add ?renderer=svg to the site URL); what
+// the WebGL picture shows is tools/gl-trial.mjs's to prove.
 import assert from 'node:assert/strict';
 import { connect } from './browser.mjs';
 import { productApi, listFloorplans } from './product-api.mjs';
@@ -108,13 +115,19 @@ try {
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   assert.ok(ready, 'initial floor must settle');
+  const renderer = await evaluate('floorplan.renderer');
+  const svg = renderer === 'svg';
+  // Said before a minute of measuring, not after: a baseline holds SVG
+  // fingerprints and there are none to compare with it here.
+  assert.ok(svg || !baseline, 'a baseline is compared with the SVG renderer only; add ?renderer=svg');
   const metrics = [], snapshots = [];
   for (const plan of plans) {
     const row = { floor: plan.title, ...await evaluate(`(${measureFloor})(${JSON.stringify(plan.id)})`) };
+    if (!svg) delete row.paths;
     metrics.push(row); console.log(JSON.stringify(row));
     assert.ok(row.settledMs >= 2700, 'keep the complete 2.8-second build');
   }
-  for (const plan of plans) {
+  for (const plan of svg ? plans : []) {
     await evaluate(`(async()=>{await floorplan.loadPlan(${JSON.stringify(plan.id)});d3.timerFlush();d3.select(document.body).interrupt('build')})()`);
     for (const [theta, phi] of [[-45, 35.26], [135, 35.26], [0, 90]]) for (const build of [.35, .65, 1]) {
       const state = { theta, phi, build, moving: build < 1 };
@@ -123,7 +136,7 @@ try {
     }
   }
   // Check the costly native API separately, so the spy does not affect timings.
-  const positionQueries = await evaluate(`(async()=>{
+  const positionQueries = !svg ? null : await evaluate(`(async()=>{
     let calls=0;
     const original=Node.prototype.compareDocumentPosition;
     Node.prototype.compareDocumentPosition=function(other){
@@ -149,18 +162,22 @@ try {
     floorplan.build();d3.select(document.body).interrupt('build');await new Promise(r=>setTimeout(r,40));
     return {unchangedSvgAttributes:attributes,unchangedSvgChildren:children,cancelledMotionSettled:!floorplan.state.moving};
   })()`);
-  checks.furniturePositionQueries = positionQueries;
-  await writeFile(output, JSON.stringify({ browser: version.Browser, viewport: [1440, 1000], skin: 'model', metrics, snapshots, checks }, null, 2)+'\n');
+  if (svg) checks.furniturePositionQueries = positionQueries;
+  else { delete checks.unchangedSvgAttributes; delete checks.unchangedSvgChildren; }
+  await writeFile(output, JSON.stringify({ browser: version.Browser, viewport: [1440, 1000], skin: 'model', renderer, metrics, snapshots, checks }, null, 2)+'\n');
   if (baseline) {
     const before = JSON.parse(await readFile(baseline, 'utf8'));
     assert.deepEqual(snapshots, before.snapshots, 'fixed-stage SVG output must stay identical');
   }
-  assert.equal(checks.unchangedSvgAttributes, 0, 'settled SVG should not be rewritten');
-  assert.equal(checks.unchangedSvgChildren, 0, 'settled SVG should not be reordered');
+  if (svg) {
+    assert.equal(checks.unchangedSvgAttributes, 0, 'settled SVG should not be rewritten');
+    assert.equal(checks.unchangedSvgChildren, 0, 'settled SVG should not be reordered');
+    assert.equal(checks.furniturePositionQueries, 0, 'furniture ordering must avoid document-wide position queries');
+  }
   assert.equal(checks.cancelledMotionSettled, true, 'pending cancellation must release motion');
-  assert.equal(checks.furniturePositionQueries, 0, 'furniture ordering must avoid document-wide position queries');
   assert.deepEqual(page.errors, [], 'no uncaught browser errors');
-  console.log(`PASS: ${snapshots.length} SVG fingerprints, retained animation, unchanged SVG and cancellation`);
+  console.log(svg ? `PASS: ${snapshots.length} SVG fingerprints, retained animation, unchanged SVG and cancellation`
+    : 'PASS: retained animation and cancellation with the WebGL renderer');
 } finally {
   if (targetId) await browser.call('Target.closeTarget', { targetId });
   page?.close(); browser.close();

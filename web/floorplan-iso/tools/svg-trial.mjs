@@ -10,6 +10,12 @@
 // site as it was, it records a hash of everything drawn on the large floor in
 // six states; run against the changed site with the same file, it adds the
 // check svg-fingerprint, which passes when all six hashes are the same.
+//
+// The page draws with WebGL where it can, so this trial has to be given the
+// SVG renderer one of the two ways a visitor gets it: a site URL ending
+// ?renderer=svg, or SPACEWEAVE_NO_WEBGL2=1, which runs the page as a browser
+// without WebGL2 would and so proves the fallback. It stops if the page
+// chose otherwise.
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -49,6 +55,15 @@ if (argv.length !== 2) {
   process.exit(2);
 }
 const [site, output] = argv;
+
+// Run the page as in a browser that has no WebGL2.
+const webgl2Disabled = process.env.SPACEWEAVE_NO_WEBGL2 === '1';
+const NO_WEBGL2 = `(() => {
+  const real = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function getContext(type, ...rest) {
+    return type === 'webgl2' ? null : real.call(this, type, ...rest);
+  };
+})()`;
 
 const debug = `http://127.0.0.1:${process.env.SPACEWEAVE_CHROME_DEBUG_PORT || 9267}`;
 const version = await (await fetch(`${debug}/json/version`)).json();
@@ -109,13 +124,16 @@ try {
   const [width, height] = VIEWPORT;
   await page.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
 
-  // The site's own query string is kept. renderer=svg keeps this trial on the
-  // SVG renderer once the page offers another.
+  // Before any page of ours exists, so the page's own probe meets it.
+  if (webgl2Disabled) await page.call('Page.addScriptToEvaluateOnNewDocument', { source: NO_WEBGL2 });
+
+  // The site's own query string is kept, renderer and all: the trial does not
+  // choose the renderer, it checks which one the page chose.
+  let renderer = null;
   const open = async (plan) => {
     const url = new URL(site);
     url.searchParams.set('plan', plan);
     url.searchParams.set('skin', 'model');
-    url.searchParams.set('renderer', 'svg');
     await page.call('Page.navigate', { url: url.href });
     let ready = false;
     for (let i = 0; i < 300 && !ready; i++) {
@@ -127,6 +145,9 @@ try {
       if (!ready) await new Promise((resolve) => setTimeout(resolve, 100));
     }
     if (!ready) throw new Error(`the floor did not load at ${url.href}`);
+    // Every check below reads SVG elements the other renderer never makes.
+    renderer = await evaluate('floorplan.renderer');
+    if (renderer !== 'svg') throw new Error('svg-trial needs the SVG renderer; add ?renderer=svg');
   };
   await open(PLAN);
 
@@ -511,7 +532,7 @@ try {
   }
 
   await mkdir(dirname(output), { recursive: true });
-  await writeFile(output, `${JSON.stringify({ schema: 1, plan: PLAN, checks: results, notes }, null, 2)}\n`);
+  await writeFile(output, `${JSON.stringify({ schema: 1, plan: PLAN, renderer, webgl2Disabled, checks: results, notes }, null, 2)}\n`);
 
   if (recorded) console.log(`RECORDED: ${FINGERPRINT_STATES.length} states`);
   const failed = Object.keys(results).filter((name) => !results[name]);

@@ -2,7 +2,7 @@
 // change of state sends to the graphics card, and what it must not.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGlRenderer } from '../js/gl/renderer.js';
+import { createGlRenderer, mountGlRenderer } from '../js/gl/renderer.js';
 import { toRgba } from '../js/gl/colours.js';
 import {
   EDGE_BYTES, EDGE_LAYOUT, ENDS, VERTEX_BYTES, VERTEX_LAYOUT, blockMesh, createRefs, edgeRecords,
@@ -14,7 +14,7 @@ import { floorFootprint } from '../js/geometry.js';
 import { clipMatrix, depthRangeOf, pictureMatrix } from '../js/gl/matrix.js';
 import { encodeRef, multiply, pickMatrix } from '../js/gl/picking.js';
 import { EDGE_ATTRIBUTES, EDGE_VERTEX, FACE_ATTRIBUTES, FACE_VERTEX, STATE, STATE_WIDTH } from '../js/gl/shaders.js';
-import { WALL_BUILD_HEIGHT } from '../js/gl/span.js';
+import { WALL_BUILD_HEIGHT, shaderSpan } from '../js/gl/span.js';
 import { RENDERER_API } from '../js/render.js';
 import { createFakeGl } from './fake-gl.mjs';
 import { PALETTE, PLAN, STATE as PAGE, byItem, frameOf, itemBlocks, mixColour, parseColour, sceneBlocks } from './gl-fixture.mjs';
@@ -95,7 +95,7 @@ test('the WebGL renderer has every renderer member', () => {
   assert.equal(renderer.wallBuildHeight, WALL_BUILD_HEIGHT);
   assert.deepEqual(renderer.pick(10, 10), { itemId: null, deskId: null, roomId: null });
   assert.deepEqual(Object.keys(renderer.debug).sort(),
-    ['clientPoint', 'counters', 'coverage', 'itemBytes', 'loseContext', 'only', 'palette', 'passes', 'pixel', 'restoreContext', 'setZoom']);
+    ['clientPoint', 'counters', 'coverage', 'heights', 'itemBytes', 'loseContext', 'only', 'palette', 'passes', 'pixel', 'restoreContext', 'setZoom']);
   assert.equal(renderer.debug.only, null);
   assert.equal(renderer.setPalette(PALETTE), undefined);
   for (const set of ['setEditSelection', 'setDeskSelection', 'setRoomSelection', 'setHoverRoom']) {
@@ -1414,4 +1414,171 @@ test('a pick before the next frame reads the floor as it now is', () => {
   from = gl.calls.length;
   renderer.pick(5, 5);
   assert.equal(named(from, ...UPLOADS).length, 0);
+});
+
+// The fixture's blocks numbered as the scene numbers them: one id a block,
+// walls first.
+function numbered(blocks) {
+  let id = 0;
+  const tag = (list) => list.map((block) => ({ ...block, id: id++ }));
+  const walls = { solids: tag(blocks.walls.solids), leaves: tag(blocks.walls.leaves) };
+  return { walls, furniture: tag(blocks.furniture) };
+}
+
+test('the heights a trial reads are the frame\'s: its numbers, its cut walls and its toggles', () => {
+  const { renderer, blocks: plain } = setup();
+  assert.deepEqual(renderer.debug.heights(), [], 'before the first frame');
+  const blocks = numbered(plain);
+  const all = [...blocks.walls.solids, ...blocks.walls.leaves, ...blocks.furniture];
+  const leafIds = new Set(blocks.walls.leaves.map((block) => block.id));
+  const furnitureIds = new Set(blocks.furniture.map((block) => block.id));
+  const glassIds = new Set(all.filter((block) => block.mat === 'glass').map((block) => block.id));
+  assert.ok(leafIds.size && furnitureIds.size && glassIds.size, 'the fixture has every kind');
+  const byId = (rows) => new Map(rows.map((row) => [row[0], row]));
+
+  renderer.draw(frameOf(blocks));
+  const whole = renderer.debug.heights();
+  // A row for each block the shader draws at a wall height, and no other.
+  const drawnAt = (wallHeight) => all.filter((block) => shaderSpan(block, { wallHeight, cut: false, cutHeight: 0, build: 1 }))
+    .map((block) => block.id);
+  const idsOf = (rows) => rows.map((row) => row[0]).sort((a, b) => a - b);
+  assert.deepEqual(idsOf(whole), drawnAt(PAGE.wallHeight));
+  assert.equal(whole.length, all.length, 'at full height every block is drawn');
+  for (const [id, wallId, z0, z1] of whole) {
+    const block = all[id];
+    assert.equal(wallId, block.wallId ?? null);
+    if (furnitureIds.has(id)) assert.deepEqual([z0, z1], [block.z0, block.z1], 'furniture stands as built');
+    else assert.ok(z1 <= PAGE.wallHeight && z1 > z0, 'a wall block stops at the wall height');
+  }
+  assert.ok(whole.some(([id, , , z1]) => !furnitureIds.has(id) && !leafIds.has(id) && z1 === PAGE.wallHeight), 'a wall reaches the wall height');
+
+  // A lower wall height is a number, not a rebuild: the same blocks, capped.
+  renderer.draw(frameOf(blocks, { ...PAGE, wallHeight: 1.2 }));
+  const low = renderer.debug.heights();
+  assert.deepEqual(idsOf(low), drawnAt(1.2));
+  assert.ok(low.length < whole.length, 'blocks that start above the lower wall are gone');
+  assert.ok(low.every(([id, , , z1]) => furnitureIds.has(id) || z1 <= 1.2));
+  assert.ok(low.some(([id, , , z1]) => leafIds.has(id) && Math.abs(z1 - 0.96 * 1.2) < 1e-12), 'a leaf stops a little short of the wall');
+
+  // Cut walls stop at the cut height; every other block keeps its heights.
+  const cutaway = { ...PAGE, cutaway: true, cutHeight: 0.3 };
+  renderer.draw(frameOf(blocks, cutaway, new Set(['north'])));
+  const cut = byId(renderer.debug.heights());
+  let lowered = 0;
+  for (const row of whole) {
+    const now = cut.get(row[0]);
+    if (row[1] !== 'north') assert.deepEqual(now, row);
+    else if (now) { assert.ok(now[3] <= 0.3); lowered++; }
+    else assert.ok(row[2] >= 0.3, 'only a block that starts at or above the cut is gone');
+  }
+  assert.ok(lowered > 0);
+  renderer.draw(frameOf(blocks, { ...cutaway, cutHeight: 0 }, new Set(['north'])));
+  const hidden = renderer.debug.heights();
+  assert.ok(hidden.every((row) => row[1] !== 'north'), 'at no height the whole wall is gone');
+  assert.equal(hidden.length, whole.filter((row) => row[1] !== 'north').length);
+  renderer.draw(frameOf(blocks));
+  assert.deepEqual(renderer.debug.heights(), whole, 'and comes back exactly');
+
+  // The toggles and the build decide which groups have rows at all.
+  const idsWith = (state) => { renderer.draw(frameOf(blocks, { ...PAGE, ...state })); return new Set(renderer.debug.heights().map((row) => row[0])); };
+  const shown = new Set(whole.map((row) => row[0]));
+  const without = (hiddenIds) => new Set([...shown].filter((id) => !hiddenIds.has(id)));
+  assert.deepEqual(idsWith({ doors: false }), without(leafIds));
+  assert.deepEqual(idsWith({ furniture: false }), without(furnitureIds));
+  assert.deepEqual(idsWith({ glass: false }), without(glassIds));
+  assert.deepEqual(idsWith({ build: 0 }), new Set());
+  const half = idsWith({ build: 0.3 });
+  assert.ok(half.size > 0 && half.size < shown.size, 'half built, the later blocks have no row yet');
+
+  // Furniture is read from what was last sent to the card.
+  const [key, itemBlocksNow] = [...byItem(blocks.furniture)][0];
+  const raised = new Map(byItem(blocks.furniture));
+  raised.set(key, itemBlocksNow.map((block) => ({ ...block, z1: block.z1 + 1 })));
+  const moved = { walls: blocks.walls, furniture: [...raised.values()].flat(), furnitureByItem: raised };
+  renderer.draw(frameOf(moved));
+  assert.deepEqual(renderer.debug.heights(), whole, 'a new Map nobody announced is not yet drawn');
+  renderer.furnitureChanged(new Set([key]));
+  renderer.draw(frameOf(moved));
+  const after = byId(renderer.debug.heights());
+  for (const block of itemBlocksNow) assert.equal(after.get(block.id)[3], block.z1 + 1);
+});
+
+// The least of a page mountGlRenderer touches, recording what is attached
+// to it and taken back. `observer: false` makes the page refuse the resize
+// observer, which is asked for after the canvas has joined the page.
+function fakePage({ gl = createFakeGl(), observer = true } = {}) {
+  const events = [];
+  const canvas = {
+    setAttribute() {},
+    getContext: (...args) => { events.push(`context ${args[0]}`); return gl; },
+    addEventListener: (type) => events.push(`listen ${type}`),
+    removeEventListener: (type) => events.push(`unlisten ${type}`),
+    remove: () => events.push('canvas removed'),
+  };
+  const media = {
+    addEventListener: () => events.push('watch ratio'),
+    removeEventListener: () => events.push('unwatch ratio'),
+  };
+  const view = {
+    devicePixelRatio: 1,
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame() {},
+    matchMedia: () => media,
+    ResizeObserver: class {
+      constructor() { if (!observer) throw new Error('no resize observer'); }
+      observe() { events.push('observe'); }
+      disconnect() { events.push('disconnect'); }
+    },
+  };
+  const stage = {
+    ownerDocument: { defaultView: view, createElement: () => canvas },
+    before: () => events.push('canvas inserted'),
+    getBoundingClientRect: () => ({ width: 1440, height: 1000 }),
+  };
+  return { events, gl, options: { svg: { node: () => stage }, root: { attr() {}, style() {} }, plan: PLAN, hooks: {} } };
+}
+
+test('a WebGL renderer that cannot start leaves the page as it was', () => {
+  // No context at all: nothing was made.
+  const none = fakePage({ gl: null });
+  assert.throws(() => mountGlRenderer(none.options), { message: 'WebGL2 is not available' });
+  assert.deepEqual(none.events, ['context webgl2']);
+
+  // The shaders do not build: the canvas never joined the page, and the
+  // context is given up at once, not left to count against the page's few.
+  const real = createFakeGl();
+  const unbuilt = new Proxy(real, { get: (target, name) => (name === 'getProgramParameter' ? () => false : target[name]) });
+  const broken = fakePage({ gl: unbuilt });
+  assert.throws(() => mountGlRenderer(broken.options), /^Error: the block shaders did not build/);
+  assert.deepEqual(broken.events, ['context webgl2']);
+  assert.equal(real.calls.at(-1).name, 'loseContext');
+
+  // A failure after the canvas joined the page: the canvas is taken out
+  // again, what was made on the card is freed and the context given up.
+  const late = fakePage({ observer: false });
+  assert.throws(() => mountGlRenderer(late.options), { message: 'no resize observer' });
+  assert.deepEqual(late.events, ['context webgl2', 'canvas inserted', 'canvas removed']);
+  const names = late.gl.calls.map((call) => call.name);
+  assert.equal(names.filter((name) => name === 'deleteProgram').length, 3);
+  assert.equal(names.at(-1), 'loseContext');
+  assert.ok(names.lastIndexOf('deleteProgram') < names.lastIndexOf('loseContext'));
+});
+
+test('destroying a mounted WebGL renderer takes back everything it attached', () => {
+  const { events, gl, options } = fakePage();
+  const renderer = mountGlRenderer(options);
+  for (const member of RENDERER_API) assert.ok(member in renderer, member);
+  assert.deepEqual(events, [
+    'context webgl2', 'canvas inserted', 'observe', 'watch ratio', 'listen webglcontextlost', 'listen webglcontextrestored',
+  ]);
+  events.length = 0;
+  renderer.destroy();
+  assert.deepEqual(events, ['unlisten webglcontextlost', 'unlisten webglcontextrestored', 'unwatch ratio', 'disconnect', 'canvas removed']);
+  const names = gl.calls.map((call) => call.name);
+  assert.equal(names.filter((name) => name === 'deleteProgram').length, 3);
+  assert.equal(names.at(-1), 'loseContext');
+  // A second call finds nothing left to take back.
+  renderer.destroy();
+  assert.deepEqual(events.length, 5);
+  assert.equal(gl.calls.length, names.length);
 });

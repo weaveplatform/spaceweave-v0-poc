@@ -235,7 +235,14 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     },
     deskOfItem: (key) => deskIdOf.get(key),
   });
-  renderer.setPalette(palette);
+  // Still before the page is touched: a renderer that started and then cannot
+  // take the skin is taken down again, so the throw leaves nothing behind.
+  try {
+    renderer.setPalette(palette);
+  } catch (err) {
+    renderer.destroy();
+    throw err;
+  }
 
   svgEl.appendChild(root.node());
   const gOverlay = root.append('g').attr('class', 'overlay');

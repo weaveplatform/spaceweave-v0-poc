@@ -2,15 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { IMPLEMENTED, chooseRenderer, knownRenderer } from '../js/renderer-choice.js';
 
-test('the WebGL renderer is chosen only by the URL, where WebGL2 is present', () => {
+test('WebGL is the default where WebGL2 exists and SVG is the fallback', () => {
   assert.deepEqual([...IMPLEMENTED], ['svg', 'webgl']);
-  for (const search of ['?renderer=webgl', '?plan=large-floor&renderer=webgl']) {
-    assert.equal(chooseRenderer({ search, webgl2: true }), 'webgl', search);
-    assert.equal(chooseRenderer({ search, webgl2: false }), 'svg', `${search}, no WebGL2`);
+  // Nothing asked for, or something that is not a renderer's name: the
+  // browser decides.
+  for (const search of ['', '?plan=large-floor', '?renderer=webgl', '?plan=large-floor&renderer=webgl', '?renderer=canvas', '?renderer=', '?renderer=WEBGL', '?renderer=SVG', '?plan=svg']) {
+    assert.equal(chooseRenderer({ search, webgl2: true }), 'webgl', `${search || '(no query)'}, WebGL2`);
+    assert.equal(chooseRenderer({ search, webgl2: false }), 'svg', `${search || '(no query)'}, no WebGL2`);
   }
-  for (const search of ['', '?renderer=svg', '?renderer=canvas', '?renderer=', '?renderer=WEBGL', '?plan=webgl']) {
+  for (const search of ['?renderer=svg', '?plan=large-floor&renderer=svg', '?renderer=svg&skin=neon']) {
     for (const webgl2 of [true, false]) {
-      assert.equal(chooseRenderer({ search, webgl2 }), 'svg', `${search || '(no query)'}, WebGL2 ${webgl2}`);
+      assert.equal(chooseRenderer({ search, webgl2 }), 'svg', `${search}, WebGL2 ${webgl2}`);
     }
   }
   assert.equal(knownRenderer('svg'), 'svg');

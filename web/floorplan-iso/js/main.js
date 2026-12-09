@@ -466,12 +466,11 @@ async function loadPlan(id) {
   const wholeFloor = new Option('Choose a room…', '');
   roomFocus.replaceChildren(wholeFloor, ...plan.rooms.map(room =>
     new Option(`${room.name}${room.number && room.number !== room.name ? ` · ${room.number}` : ''}`, room.id)));
-  scene = createScene({
+  const sceneOptions = {
     styleRoot: stageWrap,
     svg: document.querySelector('#stage'),
     tooltip: document.querySelector('#tooltip'),
     plan,
-    renderer: chooseRenderer({ search: location.search, webgl2: hasWebgl2 }),
     onSelect: value => selectObject(value, true),
     onGesture: (phase) => {
       if (phase === 'start') endGesture ??= beginMotion();
@@ -487,7 +486,20 @@ async function loadPlan(id) {
       const counted = scene.renderer === 'webgl' ? `${prisms} blocks · ${faces} triangles` : `${prisms} prisms · ${faces} faces`;
       stats.textContent = `${counted} · ${ms.toFixed(1)} ms/frame`;
     },
-  });
+  };
+  const renderer = chooseRenderer({ search: location.search, webgl2: hasWebgl2 });
+  try {
+    scene = createScene({ ...sceneOptions, renderer });
+  } catch (err) {
+    if (renderer !== 'webgl') throw err;
+    // The probe can pass and the real context still fail: a page is allowed
+    // only so many contexts, and a graphics card can be blocked after the
+    // first one. A renderer that cannot start throws before the scene has
+    // touched the page and takes back what it added itself, so there is
+    // nothing to clear here and the floor is simply drawn the other way.
+    console.warn('The WebGL renderer could not start; drawing the floor with SVG.', err);
+    scene = createScene({ ...sceneOptions, renderer: 'svg' });
+  }
   stageWrap.dataset.renderer = scene.renderer;
   sourceLink.href = plan.SOURCE.url;
   sourceLink.textContent = plan.SOURCE.credit;

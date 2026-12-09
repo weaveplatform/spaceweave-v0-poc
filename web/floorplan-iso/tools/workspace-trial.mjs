@@ -68,10 +68,21 @@ try {
     const windowsVirtualKeyCode = { Escape: 27, Tab: 9, Enter: 13, ArrowRight: 39 }[code];
     for (const type of ['keyDown', 'keyUp']) await page.call('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode });
   };
-  const visible = selector => evaluate(`(()=>{
-    for(const n of document.querySelectorAll(${JSON.stringify(selector)})){
+  // A room or a desk whose centre a click reaches. Each renderer has an
+  // element per room and per desk to take the centre of: the SVG renderer its
+  // floors and desk faces, the WebGL renderer its focus targets, which are
+  // not painted and take no pointer. So the element is only where to look,
+  // and the scene is asked what is in front there; the stage must also be
+  // what the browser hits, since a control can lie over the picture.
+  const visible = kind => evaluate(`(()=>{
+    const desk=${kind === 'desk'},stage=document.querySelector('#stage');
+    const selector=desk?'[data-desk-target]':floorplan.renderer==='webgl'?'.targets [data-room-id]':'.floors path';
+    for(const n of document.querySelectorAll(selector)){
       const b=n.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;
-      if(document.elementFromPoint(x,y)===n)return{x,y,id:n.dataset.deskId??n.__data__.id};
+      const id=n.dataset.deskId??n.dataset.roomId??n.__data__.id;
+      if(!stage.contains(document.elementFromPoint(x,y)))continue;
+      const hit=floorplan.scene.pick(x,y);
+      if((desk?hit.deskId:hit.roomId)===id)return{x,y,id};
     }throw Error('No visible object');
   })()`);
   const snapshot = async name => {
@@ -118,7 +129,7 @@ try {
   assert.ok(await evaluate('document.querySelector("#review-panel").hidden&&document.querySelector("#wall-height").getBoundingClientRect().bottom<innerHeight'));
   await snapshot('view');
 
-  const room = await visible('.floors path');
+  const room = await visible('room');
   const before = await evaluate('document.querySelector(".viewport").getAttribute("transform")');
   await clickAt(room); await frames();
   assert.equal(await evaluate('floorplan.selection.type'), 'room');
@@ -135,7 +146,7 @@ try {
   await click('#whole-floor'); await evaluate('new Promise(r=>setTimeout(r,650))');
   assert.equal(await evaluate('floorplan.state.activeRoom'), null);
   await change('#cutaway-mode', 'exterior');
-  const desk = await visible('[data-desk-target]'); await clickAt(desk); await frames();
+  const desk = await visible('desk'); await clickAt(desk); await frames();
   assert.equal(await evaluate('floorplan.selection.id'), desk.id);
   await click('#import-open'); assert.ok(await evaluate('document.querySelector("#import-dialog").open'));
   await key('Escape'); await frames();
@@ -230,7 +241,7 @@ try {
   await key('Escape'); await click('#tab-view'); await key('ArrowRight');
   assert.equal(await evaluate('document.body.dataset.workspace'), 'review', 'workspace tabs support keyboard arrows');
   assert.deepEqual(page.errors, [], 'no uncaught browser errors');
-  await writeFile(output, JSON.stringify({ browser: version.Browser, floors: plans.length, desktop: [1440,1000], mobile: [390,844], interceptedWrites: writes.length, checks: 'selection, focus, cutaways, evidence, batch save, failed save, tracer capability, import, responsive layout and keyboard passed' }, null, 2)+'\n');
+  await writeFile(output, JSON.stringify({ browser: version.Browser, floors: plans.length, desktop: [1440,1000], mobile: [390,844], renderer: await evaluate('floorplan.renderer'), interceptedWrites: writes.length, checks: 'selection, focus, cutaways, evidence, batch save, failed save, tracer capability, import, responsive layout and keyboard passed' }, null, 2)+'\n');
   console.log('PASS: consolidated workspace, mocked API writes, desktop/mobile and keyboard');
 } finally {
   if (targetId) await browser.call('Target.closeTarget', { targetId });

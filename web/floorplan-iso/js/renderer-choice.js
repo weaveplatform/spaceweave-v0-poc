@@ -4,11 +4,14 @@
 // The names createScene has a renderer for.
 export const IMPLEMENTED = Object.freeze(['svg', 'webgl']);
 
-// The renderer for this page load. Only the URL can ask for another one, and
-// nothing is stored: an experimental renderer must not stick to a browser.
+// The renderer for this page load: WebGL wherever the browser has WebGL2,
+// SVG where it has not or when the URL asks for it. Only renderer=svg is
+// listened to: nothing in the URL can make a browser without WebGL2 try it,
+// and any other value is a mistyped or outdated link that should still show
+// the floor. Nothing is stored, so the choice never outlives the link.
 export function chooseRenderer({ search, webgl2 }) {
-  const asked = new URLSearchParams(search).get('renderer');
-  return asked === 'webgl' && webgl2 && IMPLEMENTED.includes('webgl') ? 'webgl' : 'svg';
+  if (new URLSearchParams(search).get('renderer') === 'svg') return 'svg';
+  return webgl2 ? 'webgl' : 'svg';
 }
 
 export function knownRenderer(name) {
