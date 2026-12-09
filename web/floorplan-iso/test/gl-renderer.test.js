@@ -9,6 +9,8 @@ import { COLOUR_ROW, colourTable } from '../js/gl/colours.js';
 import { SHADOW_OFFSETS, groundMesh } from '../js/gl/ground.js';
 import { SELECTED_BRIGHTNESS, SELECTED_SATURATION } from '../js/frame.js';
 import { floorFootprint } from '../js/geometry.js';
+import { clipMatrix, depthRangeOf } from '../js/gl/matrix.js';
+import { encodeRef, multiply, pickMatrix } from '../js/gl/picking.js';
 import { EDGE_ATTRIBUTES, EDGE_VERTEX, FACE_ATTRIBUTES, FACE_VERTEX, STATE, STATE_WIDTH } from '../js/gl/shaders.js';
 import { WALL_BUILD_HEIGHT } from '../js/gl/span.js';
 import { RENDERER_API } from '../js/render.js';
@@ -351,6 +353,8 @@ test('a restored context is rebuilt from kept arrays', () => {
   from = gl.calls.length;
   renderer.contextRestored();
   assert.equal(named(from, 'createProgram').length, programs);
+  // The pick target died with the context as well.
+  assert.equal(named(from, 'createFramebuffer').length, 1);
   const again = { buffers: named(from, 'bufferData'), textures: named(from, 'texImage2D') };
   assert.equal(again.buffers.length, 12);
   // The very arrays of the first upload, not copies read back from the card.
@@ -402,7 +406,9 @@ test('the test hooks reach the lost-context extension and destroy frees the card
   assert.equal(named(from, 'deleteBuffer').length, 12);
   assert.equal(named(from, 'deleteVertexArray').length, 4 + 3 * 3);
   assert.equal(named(from, 'deleteTexture').length, 2);
-  assert.equal(named(from, 'deleteProgram').length, 2);
+  assert.equal(named(from, 'deleteProgram').length, 3);
+  assert.equal(named(from, 'deleteFramebuffer').length, 1);
+  assert.equal(named(from, 'deleteRenderbuffer').length, 2);
 });
 
 test('the outline pointers follow the record layout, one record an instance', () => {
@@ -987,4 +993,142 @@ test('the highlighted room is drawn between the ground and the blocks', () => {
   asked[2]();
   assert.deepEqual(renderer.debug.passes, [...GROUND_PASSES, ...BLOCK_PASSES, ...EDGE_PASSES, ...GLASS_PASSES]);
   assert.deepEqual(named(at, ...UPLOADS), []);
+});
+
+test('a pick uses its own target and skips glazing and edges', () => {
+  const desks = new Map([['f-1', 'desk-0']]);
+  const { gl, refs, renderer, blocks, named } = setup({ deskOfItem: (key) => desks.get(key) });
+  // The canvas as the page lays it out, away from the window's corner.
+  gl.canvas.getBoundingClientRect = () => ({ left: 10, top: 20, width: 1440, height: 1000 });
+  // What the graphics card would answer: the number drawn at the pixel.
+  let under = 0;
+  gl.readPixels = (...args) => {
+    gl.calls.push({ name: 'readPixels', args });
+    args[6].set([...encodeRef(under), 255]);
+  };
+  const nothing = { itemId: null, deskId: null, roomId: null };
+  assert.deepEqual(renderer.pick(100, 200), nothing, 'nothing to pick before a frame');
+  assert.equal(named(0, 'readPixels').length, 0);
+  // The target is made with the programs, before any frame.
+  const [made] = named(0, 'bindFramebuffer');
+  const target = made.args[1];
+  assert.ok(target);
+
+  const frame = frameOf(blocks);
+  renderer.draw(frame);
+  const { draws } = renderer.debug.counters;
+  const passes = [...renderer.debug.passes];
+  let from = gl.calls.length;
+  under = refs.item('f-1');
+  assert.deepEqual(renderer.pick(100, 200), { itemId: 'f-1', deskId: 'desk-0', roomId: null });
+
+  // Its own target, one pixel, read once, and the canvas handed back.
+  const calls = gl.calls.slice(from);
+  const at = (name, nth = 0) => calls.indexOf(calls.filter((call) => call.name === name)[nth]);
+  assert.deepEqual(named(from, 'bindFramebuffer').map((call) => call.args), [[gl.FRAMEBUFFER, target], [gl.FRAMEBUFFER, null]]);
+  assert.deepEqual(named(from, 'viewport').map((call) => call.args), [[0, 0, 1, 1], [0, 0, 1440, 1000]]);
+  assert.deepEqual(named(from, 'clearColor').map((call) => call.args), [[0, 0, 0, 0]]);
+  assert.deepEqual(named(from, 'clearDepth').map((call) => call.args), [[1]]);
+  assert.equal(named(from, 'readPixels').length, 1);
+  assert.deepEqual(named(from, 'readPixels')[0].args.slice(0, 6), [0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE]);
+  assert.ok(at('bindFramebuffer') < at('clear') && at('clear') < at('drawElements'));
+  assert.ok(at('drawElements', 3) < at('readPixels') && at('readPixels') < at('bindFramebuffer', 1));
+
+  // The room floors, then the opaque walls, leaves and furniture: no
+  // glazing, no slab or patches, no shadow and no outline of any kind.
+  const sides = (list) => list.filter((block) => block.mat !== 'glass').reduce((n, block) => n + 9 * block.poly.length - 6, 0);
+  assert.deepEqual(named(from, 'drawElements').map((call) => call.args), [
+    [gl.TRIANGLES, GROUND.rooms.count, gl.UNSIGNED_INT, GROUND.rooms.start * BYTES],
+    [gl.TRIANGLES, sides(blocks.walls.solids), gl.UNSIGNED_INT, 0],
+    [gl.TRIANGLES, sides(blocks.walls.leaves), gl.UNSIGNED_INT, 0],
+    [gl.TRIANGLES, sides(blocks.furniture), gl.UNSIGNED_INT, 0],
+  ]);
+  assert.equal(named(from, 'drawArraysInstanced').length, 0);
+  // The floors lie under every block and are drawn untested; the blocks
+  // are tested against one another. Nothing is blended.
+  assert.deepEqual(named(from, 'enable', 'disable').map((call) => [call.name, call.args[0]]),
+    [['disable', gl.BLEND], ['disable', gl.DEPTH_TEST], ['enable', gl.DEPTH_TEST]]);
+  assert.ok(at('disable', 1) < at('drawElements') && at('drawElements') < at('enable') && at('enable') < at('drawElements', 1));
+  assert.deepEqual(named(from, 'depthFunc').map((call) => call.args), [[gl.LEQUAL]]);
+
+  // The pick program, with the frame's own numbers and the frame's matrix
+  // narrowed to the pointer's pixel: 90 across and 180 down from the
+  // canvas's corner.
+  const programs = named(0, 'createProgram').length;
+  assert.equal(programs, 3);
+  assert.equal(named(from, 'useProgram').length, 1);
+  const matrix = named(from, 'uniformMatrix4fv');
+  assert.equal(matrix.length, 1);
+  const whole = clipMatrix(frame.view, { k: 1, x: 0, y: 0 }, [1440, 1000], depthRangeOf(PLAN));
+  assert.deepEqual([...matrix[0].args[2]], [...multiply(pickMatrix(90, 180, 1440, 1000), whole)]);
+  const sent = (name) => calls.find((call) => call.args[0]?.uniform === name)?.args.slice(1);
+  assert.deepEqual(sent('uToViewer'), frame.view.toViewer.slice(0, 2));
+  assert.deepEqual(sent('uWallHeight'), [PAGE.wallHeight]);
+  assert.deepEqual(sent('uCutHeight'), [frame.cutHeight]);
+  assert.deepEqual(sent('uBuild'), [PAGE.build]);
+  assert.deepEqual(sent('uState'), [0]);
+
+  // A pick is not a frame: nothing is uploaded and nothing counted.
+  assert.equal(named(from, ...UPLOADS).length, 0);
+  assert.equal(renderer.debug.counters.draws, draws);
+  assert.deepEqual(renderer.debug.passes, passes);
+
+  // What the number means: an item that is no desk, a room, a wall, nothing.
+  under = refs.item('f-3');
+  assert.deepEqual(renderer.pick(100, 200), { itemId: 'f-3', deskId: null, roomId: null });
+  under = refs.room('hall');
+  assert.deepEqual(renderer.pick(100, 200), { itemId: null, deskId: null, roomId: 'hall' });
+  under = refs.wall('north');
+  assert.ok(under > 0);
+  assert.deepEqual(renderer.pick(100, 200), nothing);
+  under = 0;
+  assert.deepEqual(renderer.pick(100, 200), nothing);
+
+  // A denser display: the pixel is counted in device pixels.
+  renderer.resize(1440, 1000, 2);
+  from = gl.calls.length;
+  renderer.pick(100.4, 200.6);
+  assert.deepEqual([...named(from, 'uniformMatrix4fv')[0].args[2]], [...multiply(pickMatrix(180, 361, 2880, 2000), whole)]);
+  assert.deepEqual(named(from, 'viewport').at(-1).args, [0, 0, 2880, 2000]);
+  renderer.resize(1440, 1000, 1);
+
+  // Outside the canvas nothing is drawn or read.
+  from = gl.calls.length;
+  under = refs.item('f-1');
+  for (const [x, y] of [[9.9, 200], [100, 19.9], [1450, 200], [100, 1020]]) assert.deepEqual(renderer.pick(x, y), nothing);
+  assert.equal(gl.calls.length, from);
+  assert.deepEqual(renderer.pick(1449.9, 1019.9), { itemId: 'f-1', deskId: 'desk-0', roomId: null });
+
+  // The toggles choose the ranges, as they do in the picture.
+  renderer.draw(frameOf(blocks, { ...PAGE, doors: false, furniture: false }));
+  from = gl.calls.length;
+  renderer.pick(100, 200);
+  assert.deepEqual(named(from, 'drawElements').map((call) => call.args[1]), [GROUND.rooms.count, sides(blocks.walls.solids)]);
+
+  // A lost context is not asked anything, and a restored one has a new target.
+  renderer.contextLost();
+  from = gl.calls.length;
+  assert.deepEqual(renderer.pick(100, 200), nothing);
+  assert.equal(gl.calls.length, from);
+  renderer.contextRestored();
+  from = gl.calls.length;
+  renderer.pick(100, 200);
+  const [again] = named(from, 'bindFramebuffer');
+  assert.ok(again.args[1] && again.args[1] !== target);
+});
+
+test('a pick before the next frame reads the floor as it now is', () => {
+  const { gl, renderer, blocks, named } = setup({ itemOfDesk: () => 'f-1' });
+  gl.canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1440, height: 1000 });
+  renderer.draw(frameOf(blocks));
+  // A highlight marks the state texture stale and waits for its frame; the
+  // pick sends it first, and the frame then has nothing left to send.
+  renderer.setDeskHover('desk-0');
+  let from = gl.calls.length;
+  renderer.pick(5, 5);
+  assert.equal(named(from, 'texSubImage2D').length, 1);
+  assert.ok(gl.calls.indexOf(named(from, 'texSubImage2D')[0]) < gl.calls.indexOf(named(from, 'bindFramebuffer')[0]));
+  from = gl.calls.length;
+  renderer.pick(5, 5);
+  assert.equal(named(from, ...UPLOADS).length, 0);
 });

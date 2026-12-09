@@ -8,6 +8,8 @@
 // theme change rewrites that texture and no geometry. Which items are
 // selected and which desk is highlighted are bits of the same small texture
 // the cut walls are in, so a selection of any size is one small upload.
+// What is under the pointer is read from one pixel, drawn again in
+// reference numbers (picking.js), so nothing is tested shape by shape.
 //
 // A frame is painted in this order: the ground (shadow, slab, floors, the
 // highlighted room's tint), which lies under every block and so needs no
@@ -25,8 +27,10 @@ import { EDGE_BYTES, EDGE_LAYOUT, VERTEX_BYTES, VERTEX_LAYOUT, blockMesh, create
 import { COLOUR_ROW, colourTable, toRgba } from './colours.js';
 import { SHADOW_OFFSETS, groundMesh } from './ground.js';
 import { canvasSize, clipMatrix, depthRangeOf } from './matrix.js';
+import { createPicker, decodeRef, multiply, pickMatrix } from './picking.js';
 import {
-  EDGE_ATTRIBUTES, EDGE_FRAGMENT, EDGE_VERTEX, FACE_ATTRIBUTES, FACE_FRAGMENT, FACE_VERTEX, STATE, STATE_WIDTH,
+  EDGE_ATTRIBUTES, EDGE_FRAGMENT, EDGE_VERTEX, FACE_ATTRIBUTES, FACE_FRAGMENT, FACE_VERTEX, PICK_FRAGMENT, PICK_VERTEX,
+  STATE, STATE_WIDTH,
 } from './shaders.js';
 import { WALL_BUILD_HEIGHT } from './span.js';
 
@@ -41,6 +45,9 @@ const EDGE_PASSES = [['wall-edges', 'walls'], ['leaf-edges', 'leaves'], ['furnit
 const PLACING = ['uMatrix', 'uToViewer', 'uMetre', 'uScreenOffset', 'uWallHeight', 'uCutHeight', 'uBuild', 'uState'];
 const FACE_UNIFORMS = [...PLACING, 'uTurn', 'uShade', 'uColours', 'uTileLine', 'uTileWidth', 'uAccent', 'uRoomTint', 'uSelected'];
 const EDGE_UNIFORMS = [...PLACING, 'uViewport', 'uPixelRatio', 'uEdgeWidth', 'uEdgeColour', 'uDash', 'uAccent', 'uAccentOnly'];
+// The pick program places blocks and nothing else: no screen offset, because
+// neither the shadow nor the tint is picked.
+const PICK_UNIFORMS = ['uMatrix', 'uToViewer', 'uWallHeight', 'uCutHeight', 'uBuild', 'uState'];
 
 // The outlines whose strength and width are the same on every skin. The
 // numbers are the stylesheet's, for .base path, .floors path, .floors
@@ -75,15 +82,17 @@ function itemGroups(blocks) {
   return groups;
 }
 
-// hooks is how picking will report to the scene; nothing is picked yet, so
-// it is accepted and not used. parseColour reads a skin's CSS colour and
+// hooks is the scene's and is not called from here: pick only answers what
+// is at a point, and the pointer listeners (pointer.js) decide what that
+// means. parseColour reads a skin's CSS colour and
 // mixColour blends two; left out, they are the page's own, which Node does
 // not have. footprint and rooms are the scene's; left out, they are worked
 // out from the plan as the scene does. itemOfDesk(deskId) is the key of the
-// item a desk is, or null; without it no desk can be marked.
+// item a desk is, or null; without it no desk can be marked. deskOfItem(key)
+// is the other way: the desk an item is, if it is one, so a pick can say so.
 export function createGlRenderer({
   gl, plan, refs, hooks, requestFrame, parseColour, mixColour, footprint = floorFootprint(plan), rooms = plan.rooms,
-  itemOfDesk = () => null,
+  itemOfDesk = () => null, deskOfItem = () => null,
 }) {
   const depthRange = depthRangeOf(plan);
   // Kept from before any loss: a lost context gives out no extensions, and
@@ -155,6 +164,8 @@ export function createGlRenderer({
   // ---- what lives on the graphics card
   let faces = null;
   let edges = null;
+  let picks = null;
+  let picker = null;
   let stateTexture = null;
   let coloursTexture = null;
 
@@ -196,6 +207,9 @@ export function createGlRenderer({
   function createPrograms() {
     faces = createProgram('block', FACE_VERTEX, FACE_FRAGMENT, FACE_UNIFORMS);
     edges = createProgram('outline', EDGE_VERTEX, EDGE_FRAGMENT, EDGE_UNIFORMS);
+    picks = createProgram('pick', PICK_VERTEX, PICK_FRAGMENT, PICK_UNIFORMS);
+    // Made with the programs because it dies with them when a context is lost.
+    picker = createPicker(gl);
     // Constants, so they are given once to each program made.
     gl.useProgram(faces.program);
     gl.uniform2f(faces.uniforms.uSelected, SELECTED_BRIGHTNESS, SELECTED_SATURATION);
@@ -710,6 +724,65 @@ export function createGlRenderer({
     paint();
   }
 
+  // ---- picking
+  const NOTHING = Object.freeze({ itemId: null, deskId: null, roomId: null });
+
+  // What is in front at a point of the window. The floor is drawn in
+  // reference numbers into the one-pixel target, from the frame last drawn:
+  // the room floors first, which lie under every block and so need no depth
+  // test, then the walls, the leaves and the furniture that the frame shows,
+  // against the depth buffer. Walls are drawn so that one in front of a room
+  // or a desk hides it from the pointer; a wall's own number then answers as
+  // nothing. Glazing, outlines, the slab, patches and the shadow are left
+  // out: the pointer reaches what is behind glass and never aims at a line.
+  function pick(clientX, clientY) {
+    if (lost || !inputs) return { ...NOTHING };
+    const box = gl.canvas.getBoundingClientRect();
+    // The pixel grid of the picture: CSS pixels times the ratio it was
+    // sized with, counted from the canvas's corner.
+    const width = size[0] * ratio;
+    const height = size[1] * ratio;
+    const px = Math.floor((clientX - box.left) * ratio);
+    const py = Math.floor((clientY - box.top) * ratio);
+    if (px < 0 || py < 0 || px >= width || py >= height) return { ...NOTHING };
+    // A pick can come before the frame that follows a change (a click
+    // straight after a toggle); it must read the floor as it now is.
+    for (const slot of slots) if (slot.stale) upload(slot);
+    if (stateStale !== null) uploadState();
+
+    const { view } = inputs;
+    const matrix = multiply(pickMatrix(px, py, width, height), clipMatrix(view, transform, size, depthRange));
+    const elements = (slot, { start, count }) => {
+      if (!count) return;
+      gl.bindVertexArray(slot.vao);
+      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, start * Uint32Array.BYTES_PER_ELEMENT);
+    };
+    const [r, g, b] = picker.read(() => {
+      const { uniforms } = picks;
+      gl.useProgram(picks.program);
+      gl.uniformMatrix4fv(uniforms.uMatrix, false, matrix);
+      gl.uniform2f(uniforms.uToViewer, view.toViewer[0], view.toViewer[1]);
+      gl.uniform1f(uniforms.uWallHeight, inputs.wallHeight);
+      gl.uniform1f(uniforms.uCutHeight, inputs.cutHeight);
+      gl.uniform1f(uniforms.uBuild, inputs.build);
+      gl.uniform1i(uniforms.uState, 0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, stateTexture);
+      // A blended number is two numbers averaged, which is a third thing's.
+      gl.disable(gl.BLEND);
+      gl.disable(gl.DEPTH_TEST);
+      elements(ground, ground.mesh.rooms);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      for (const name of BLOCK_PASSES) if (inputs.enabled[name]) elements(meshes[name], meshes[name].mesh.opaque);
+      gl.bindVertexArray(null);
+    });
+    const found = refs.describe(decodeRef(r, g, b));
+    if (found?.type === 'item') return { itemId: found.id, deskId: deskOfItem(found.id) ?? null, roomId: null };
+    if (found?.type === 'room') return { ...NOTHING, roomId: found.id };
+    return { ...NOTHING };
+  }
+
   // ---- test hooks
   // The drawing buffer is cleared once the browser has shown it, so each of
   // these draws before it reads.
@@ -756,6 +829,8 @@ export function createGlRenderer({
     gl.deleteTexture(coloursTexture);
     gl.deleteProgram(faces.program);
     gl.deleteProgram(edges.program);
+    gl.deleteProgram(picks.program);
+    picker.destroy();
     // Nothing may draw after this; a redraw already asked for finds no frame.
     inputs = null;
   }
@@ -771,7 +846,7 @@ export function createGlRenderer({
     setDeskHover(id) { setDesk(STATE.DESK_HOVER, id); },
     setRoomSelection(room) { held.roomSelection = room; },
     setHoverRoom,
-    pick: () => ({ itemId: null, deskId: null, roomId: null }),
+    pick,
     contextLost, contextRestored,
     debug,
     destroy,
@@ -782,7 +857,7 @@ export function createGlRenderer({
 // under the stage, keeps it the stage's size, and hands the context to
 // createGlRenderer. root is the scene's viewport group, which still holds
 // the overlay, outlines and labels and so still follows the zoom.
-export function mountGlRenderer({ svg, root, plan, footprint, rooms, hooks, itemOfDesk }) {
+export function mountGlRenderer({ svg, root, plan, footprint, rooms, hooks, itemOfDesk, deskOfItem }) {
   const svgEl = svg.node();
   const view = svgEl.ownerDocument.defaultView;
   const canvas = svgEl.ownerDocument.createElement('canvas');
@@ -798,7 +873,7 @@ export function mountGlRenderer({ svg, root, plan, footprint, rooms, hooks, item
   };
   // Made before the canvas joins the page: if the shaders do not build, this
   // throws and the page is as it was.
-  const core = createGlRenderer({ gl, plan, refs: createRefs(plan), hooks, requestFrame, footprint, rooms, itemOfDesk });
+  const core = createGlRenderer({ gl, plan, refs: createRefs(plan), hooks, requestFrame, footprint, rooms, itemOfDesk, deskOfItem });
   svgEl.before(canvas);
 
   // The stage's box in CSS pixels, fractions and all: the matrix must use

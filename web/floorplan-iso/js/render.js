@@ -5,7 +5,7 @@
 // numbers in the state.
 
 import { makeView } from './projection.js';
-import { deskTargets } from './desks.js';
+import { createDeskState, deskTargets } from './desks.js';
 import { createRoomCutaway } from './cutaway.js';
 import {
   wallPrisms, balustradePrisms, furniturePrisms, centroid, polygonArea, floorFootprint,
@@ -17,6 +17,7 @@ import { isZone, spaceTip } from './spaces.js';
 import { fmt, pathOf } from './svg/path.js';
 import { createSvgRenderer } from './svg/renderer.js';
 import { mountGlRenderer } from './gl/renderer.js';
+import { attachPointer } from './gl/pointer.js';
 
 // Names that lived here before the renderer was split out; tests and tools
 // import them from this module.
@@ -75,8 +76,9 @@ export const RENDERER_API = Object.freeze([
 ]);
 
 // One factory per name in IMPLEMENTED (renderer-choice.js). Each takes
-// { svg, root, plan, footprint, rooms, hooks, itemOfDesk } and returns a
-// renderer. itemOfDesk(deskId) is the key of the item a desk is, or null.
+// { svg, root, plan, footprint, rooms, hooks, itemOfDesk, deskOfItem } and
+// returns a renderer. itemOfDesk(deskId) is the key of the item a desk is,
+// or null; deskOfItem(key) is the desk an item is, or undefined.
 const RENDERERS = { svg: createSvgRenderer, webgl: mountGlRenderer };
 
 // Skins are CSS custom properties on the stage (see styles.css and skins.js),
@@ -196,34 +198,37 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   // caller can make another. The viewport group is handed over detached for
   // the same reason; the renderer's layers go into it first.
   const root = d3.create('svg:g').attr('class', 'viewport');
+  // How input on the picture reaches the scene, whoever listens for it: the
+  // SVG renderer's own elements, or the pointer listeners further down.
+  const hooks = {
+    // room is null when the pointer leaves one.
+    onRoomHover(room, event) {
+      if (!room) { hovered = null; drawHover(); tip.hide(); return; }
+      if (svgEl.classList.contains('gesturing')) return;
+      if (hovered !== room) { hovered = room; drawHover(); }
+      showTip(event, room);
+    },
+    onRoomSelect(room) { onSelect?.({ type: 'room', id: room.id }); },
+    onDeskShow(event, desk, selected) {
+      // While the layout editor is open, desks are furniture to move, not
+      // desks to book: their review tooltip would only get in the way.
+      if (svgEl.classList.contains('editing')) return;
+      if (hovered) { hovered = null; drawHover(); }
+      showTooltip(event, desk.label, selected ? 'Selected · Click again or Esc to clear' : 'Click to select · Esc clears selection');
+    },
+    onDeskHide() { tip.hide(); },
+    onDeskSelect(desk) { onSelect?.(desk ? { type: 'desk', id: desk.id } : null); },
+    onClear() { onSelect?.(null); },
+  };
   const renderer = createRenderer({
-    svg, root, plan, footprint, rooms,
+    svg, root, plan, footprint, rooms, hooks,
     // deskIdOf runs from item to desk and is made further down; a desk is
     // marked a few times a second at most, so the walk back is not kept.
     itemOfDesk(deskId) {
       for (const [key, id] of deskIdOf) if (id === deskId) return key;
       return null;
     },
-    hooks: {
-      // room is null when the pointer leaves one.
-      onRoomHover(room, event) {
-        if (!room) { hovered = null; drawHover(); tip.hide(); return; }
-        if (svgEl.classList.contains('gesturing')) return;
-        if (hovered !== room) { hovered = room; drawHover(); }
-        showTip(event, room);
-      },
-      onRoomSelect(room) { onSelect?.({ type: 'room', id: room.id }); },
-      onDeskShow(event, desk, selected) {
-        // While the layout editor is open, desks are furniture to move, not
-        // desks to book: their review tooltip would only get in the way.
-        if (svgEl.classList.contains('editing')) return;
-        if (hovered) { hovered = null; drawHover(); }
-        showTooltip(event, desk.label, selected ? 'Selected · Click again or Esc to clear' : 'Click to select · Esc clears selection');
-      },
-      onDeskHide() { tip.hide(); },
-      onDeskSelect(desk) { onSelect?.(desk ? { type: 'desk', id: desk.id } : null); },
-      onClear() { onSelect?.(null); },
-    },
+    deskOfItem: (key) => deskIdOf.get(key),
   });
   renderer.setPalette(palette);
 
@@ -262,7 +267,8 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
       tipHidden = false;
     },
   });
-  const deskByIndex = new Map(deskTargets(plan.furniture).map(desk => [desk.index, desk]));
+  const deskList = deskTargets(plan.furniture);
+  const deskByIndex = new Map(deskList.map(desk => [desk.index, desk]));
 
   // The behaviour is bound to the stage's parent, not the <svg>: d3-zoom
   // measures the pointer against the element it is bound to, and against an
@@ -339,6 +345,157 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   buildFurniture(palette.shape);
   const peopleOf = (list) => list.filter((f) => f.label).map((f) => ({ name: f.label, x: f.x, y: f.y }));
   let people = peopleOf(items);
+
+  // ---- pointer and keyboard on a picture without elements
+  // The WebGL renderer draws no element a room or a desk could listen on or
+  // be focused through. The pointer is answered by asking the renderer what
+  // is at its pixel (gl/pointer.js). The keyboard, and what assistive
+  // technology is told, need real elements, so each room and each desk that
+  // is drawn has a target here: unpainted, deaf to the pointer, there for
+  // Tab order, its label and aria-pressed, with the outline it would have
+  // as an SVG face so its focus ring and its tooltip land on it.
+  let deskState = null;
+  let detachPointer = null;
+  let drawTargets = null;
+  let pressRoom = null;
+  if (rendererName === 'webgl') {
+    const group = root.append('g').attr('class', 'targets').node();
+    const target = (label) => {
+      const node = svgEl.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'path');
+      node.setAttribute('role', 'button');
+      node.setAttribute('tabindex', '0');
+      node.setAttribute('aria-label', label);
+      node.setAttribute('aria-pressed', 'false');
+      return node;
+    };
+    const roomNodes = new Map();
+    const roomOfNode = new Map();
+    for (const room of rooms) {
+      const node = target(room.name);
+      node.dataset.roomId = room.id;
+      roomNodes.set(room.id, node);
+      roomOfNode.set(node, room);
+      group.appendChild(node);
+    }
+    const deskLabels = new Map(deskList.map((desk) => [desk.id, desk.label]));
+    const deskNodes = new Map();
+    const paintTarget = (node, id) => {
+      const chosen = deskState.selected === id;
+      node.classList.toggle('desk-hovered', deskState.hovered === id || deskState.focused === id);
+      node.classList.toggle('desk-selected', chosen);
+      node.setAttribute('aria-pressed', String(chosen));
+    };
+    deskState = createDeskState({
+      targets: deskList,
+      show(event, desk, selected) { hooks.onDeskShow(event, desk, selected); },
+      hide() { hooks.onDeskHide(); },
+      onSelect(desk) { hooks.onDeskSelect(desk); },
+      // The renderer marks one desk as hovered: the one under the pointer,
+      // or else the one in focus.
+      paint(id) {
+        renderer.setDeskHover(deskState.hovered ?? deskState.focused);
+        renderer.setDeskSelection(deskState.selected);
+        const node = deskNodes.get(id);
+        if (node) paintTarget(node, id);
+      },
+    });
+    pressRoom = (before, now) => {
+      roomNodes.get(before?.id)?.setAttribute('aria-pressed', 'false');
+      roomNodes.get(now?.id)?.setAttribute('aria-pressed', 'true');
+    };
+
+    const deskAt = (node) => (node && group.contains(node) ? node.dataset.deskId ?? null : null);
+    group.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      const id = deskAt(event.target);
+      const room = roomOfNode.get(event.target);
+      if (id === null && !room) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (id !== null) { deskState.select(id === deskState.selected ? null : id); return; }
+      deskState.select(null);
+      hooks.onRoomSelect(room);
+    });
+    group.addEventListener('focusin', (event) => deskState.focus(deskAt(event.target), event));
+    group.addEventListener('focusout', (event) => {
+      const id = deskAt(event.relatedTarget);
+      if (id !== deskState.focused) deskState.focus(id, null);
+    });
+
+    // A desk has a target only while it is drawn: furniture shown and the
+    // build far enough for its top, the rule the blocks themselves follow
+    // (blockSpan in frame.js). A hidden desk must be neither focusable nor
+    // marked as selected. Which desks those are is looked at again only
+    // when the furniture, its toggle or the build changed, and the outlines
+    // are written only once the picture is still: nothing reads them while
+    // it moves, and writing thousands of paths would cost the movement its
+    // frames.
+    let membersAt = {};
+    let writtenAt = {};
+    let unwritten = false;
+    let deskItems = null;
+    const woodOf = (key) => prismsOf.get(key)?.find((block) => block.mat === 'wood');
+    // As a desk's faces leaving the SVG do: it can no longer be the desk
+    // the pointer or the focus is on.
+    const release = (id, node) => {
+      deskNodes.delete(id);
+      node.remove();
+      if (deskState.hovered === id) deskState.hover(null, null);
+      if (deskState.focused === id) deskState.focus(null, null);
+    };
+    drawTargets = (state, view) => {
+      if (membersAt.furniture !== furniture || membersAt.shown !== state.furniture || membersAt.build !== state.build) {
+        if (membersAt.furniture !== furniture) {
+          deskItems = [...deskIdOf].filter(([, id]) => id);
+          // A desk deleted in the layout editor is in no list to be looked at.
+          const kept = new Set(deskItems.map(([, id]) => id));
+          for (const [id, node] of deskNodes) if (!kept.has(id)) release(id, node);
+        }
+        membersAt = { furniture, shown: state.furniture, build: state.build };
+        // Backwards, so each new target goes in before the next drawn desk
+        // and Tab order stays the plan's order however the build reveals them.
+        let next = null;
+        for (let i = deskItems.length - 1; i >= 0; i--) {
+          const [key, id] = deskItems[i];
+          const wood = woodOf(key);
+          const drawn = Boolean(state.furniture && wood && growth(state.build, wood.delay) >= 0.002);
+          let node = deskNodes.get(id);
+          if (drawn && !node) {
+            node = target(deskLabels.get(id));
+            node.dataset.deskId = id;
+            node.setAttribute('data-desk-target', '');
+            paintTarget(node, id);
+            group.insertBefore(node, next);
+            deskNodes.set(id, node);
+            unwritten = true;
+          } else if (!drawn && node) {
+            release(id, node);
+          }
+          if (drawn) next = node;
+        }
+      }
+      if (state.moving) return;
+      const turned = writtenAt.theta !== view.theta || writtenAt.phi !== view.phi;
+      if (!turned && !unwritten && writtenAt.furniture === furniture) return;
+      writtenAt = { theta: view.theta, phi: view.phi, furniture };
+      unwritten = false;
+      if (turned) {
+        for (const [node, room] of roomOfNode) node.setAttribute('d', pathOf(room.polygon.map(([x, y]) => view.project(x, y, 0))));
+      }
+      for (const [key, id] of deskItems) {
+        const node = deskNodes.get(id);
+        const wood = node && woodOf(key);
+        if (wood) node.setAttribute('d', pathOf(wood.poly.map(([x, y]) => view.project(x, y, wood.z1))));
+      }
+    };
+
+    detachPointer = attachPointer({
+      svg: svgEl, doc: svgEl.ownerDocument, renderer, deskState, hooks,
+      roomOf: (id) => roomsById.get(id),
+      // The function the SVG renderer gives its desk highlight.
+      paused: () => svgEl.classList.contains('gesturing'),
+    });
+  }
 
   let wallCache = { H: null, solids: [], leaves: [] };
   function wallsFor(H) {
@@ -424,6 +581,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
 
     drawHover();
     drawEdit();
+    drawTargets?.(state, view);
     onStats?.({ prisms: drawn.prisms, faces: drawn.faces, ms: performance.now() - t0 });
   }
 
@@ -502,9 +660,13 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
   function setSelection(selection) {
     const before = selectedRoom;
     selectedRoom = selection?.type === 'room' ? roomsById.get(selection.id) : null;
-    renderer.setDeskSelection(selection?.type === 'desk' ? selection.id : null);
+    const deskId = selection?.type === 'desk' ? selection.id : null;
+    // The desk rules, where they are kept here, tell the renderer themselves.
+    if (deskState) deskState.setSelected(deskId);
+    else renderer.setDeskSelection(deskId);
     if (before !== selectedRoom) {
       renderer.setRoomSelection(selectedRoom ?? null);
+      pressRoom?.(before, selectedRoom);
       drawHover();
     }
   }
@@ -602,6 +764,7 @@ export function createScene({ svg: svgEl, tooltip: tooltipEl, styleRoot, plan, o
     // Settled while the renderer can still write the transform.
     gesture.flush();
     zoomTarget.on('.zoom', null).interrupt('camera');
+    detachPointer?.();
     renderer.destroy();
     svg.selectAll('*').remove();
     tip.hide();

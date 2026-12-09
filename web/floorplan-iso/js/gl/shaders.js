@@ -342,3 +342,44 @@ void main() {
   colour = vec4(ink.rgb * alpha, alpha);
 }
 `;
+
+// The pick program draws each vertex where the block program draws it and
+// hides it by the same rules, so what a pick finds at a pixel is what the
+// picture shows there; the two main functions must be changed together. It
+// leaves out everything about colour and writes the vertex's reference
+// number instead, as encodeRef in picking.js lays it out: low byte in red.
+// The number is flat, and the program is drawn without blending, so a pixel
+// holds one whole number and never a mixture of two.
+export const PICK_VERTEX = `#version 300 es
+${declarations(FACE_ATTRIBUTES)}
+uniform mat4 uMatrix;
+uniform vec2 uToViewer;
+flat out uint vRef;
+${SPAN_GLSL}
+void main() {
+  vec2 drawn;
+  bool visible;
+  if ((aKind & ${KIND.GROUND}u) != 0u) {
+    drawn = (aKind & ${KIND.TILE}u) != 0u ? vec2(0.0) : aSpan;
+    visible = true;
+  } else {
+    visible = blockSpan(aSpan, aDelay, aKind, aRef, drawn);
+  }
+  if (aNormal != vec2(0.0) && dot(aNormal, uToViewer) <= 1e-6) visible = false;
+  vRef = aRef;
+  if (!visible) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+  gl_Position = uMatrix * vec4(aPos, aTop == 1u ? drawn.y : drawn.x, 1.0);
+}
+`;
+
+export const PICK_FRAGMENT = `#version 300 es
+precision highp float;
+flat in uint vRef;
+out vec4 colour;
+void main() {
+  colour = vec4(float(vRef & 255u), float((vRef >> 8) & 255u), float((vRef >> 16) & 255u), 255.0) / 255.0;
+}
+`;

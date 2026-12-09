@@ -153,3 +153,53 @@ export function createDeskHighlight({ container, svg, targets, show, hide, onSel
     },
   };
 }
+
+// The desk rules of createDeskHighlight without its DOM, for a renderer
+// that has no element per desk: which desk is hovered, focused and selected,
+// which of them is presented in the tooltip, and who is told. The caller
+// finds the desk under the pointer or the focus and calls hover and focus;
+// paint(id, { over, chosen }) is called for each desk a change touched, and
+// show(event, desk, selected) or hide() after every change, as present does
+// above. Toggling a selected desk off and Escape are the caller's.
+export function createDeskState({ targets, show, hide, onSelect, paint }) {
+  const desks = new Map(targets.map(desk => [desk.id, desk]));
+  let hovered = null, focused = null, selected = null;
+  let pointerEvent = null, focusEvent = null;
+
+  function repaint(...ids) {
+    for (const id of new Set(ids)) {
+      if (id != null) paint(id, { over: hovered === id || focused === id, chosen: selected === id });
+    }
+  }
+  function present() {
+    const id = hovered ?? focused, event = hovered ? pointerEvent : focusEvent;
+    if (id && event) show(event, desks.get(id), selected === id);
+    else hide();
+  }
+  function hover(id, event) {
+    const before = hovered;
+    hovered = id; pointerEvent = event;
+    if (before !== id) repaint(before, id);
+    present();
+  }
+  function focus(id, event) {
+    const before = focused;
+    focused = id; focusEvent = event;
+    if (before !== id) repaint(before, id);
+    present();
+  }
+  function select(id, notify = true) {
+    const before = selected;
+    selected = id;
+    if (before !== id) repaint(before, id);
+    present();
+    if (before !== id && notify) onSelect?.(desks.get(id) ?? null);
+  }
+  return {
+    hover, focus, select,
+    setSelected(id) { select(id, false); },
+    get hovered() { return hovered; },
+    get focused() { return focused; },
+    get selected() { return selected; },
+  };
+}

@@ -5,8 +5,10 @@
 // their width and show over their own faces, that every skin's colours reach
 // the pixels, that glazing is drawn and can be switched off, that the SVG
 // holds the overlay and nothing of the floor, that the overlay lies where
-// the canvas puts the floor, and that selections and highlights reach the
-// pixels. Which calls a change costs is proven without a browser, in
+// the canvas puts the floor, that selections and highlights reach the
+// pixels, that a pick finds what the SVG renderer's hit test finds, and that
+// the pointer and the keyboard select as they do there. Which calls a change
+// costs is proven without a browser, in
 // test/gl-renderer.test.js; frame rates are the interaction trial's job.
 //
 // Attach to an isolated Chrome debugging port; open and close only our own tab.
@@ -61,6 +63,37 @@ const POINT_TOLERANCE = 0.5;
 // The highlight checks read desks at this scale, where a desk's top is
 // hundreds of pixels across and its centre far from any outline.
 const DESK_ZOOM = 16;
+
+// The parity check's grid over the stage, the states it is read in (each on
+// top of BASE; the fifth also focuses a room, chosen in the page), and the
+// least share of the grid on which the two renderers must agree. The share
+// allows for outlines and anti-aliasing at block edges, where the SVG's hit
+// test and one pixel's centre may fall either side of a line.
+const GRID = [40, 25];
+const PARITY_STATES = [
+  ['iso', { ...PRESETS.iso }],
+  ['theta-135', { theta: 135 }],
+  ['plan', { ...PRESETS.plan }],
+  ['wall-height-2.7', { wallHeight: 2.7 }],
+  ['room-cutaway', { cutaway: true, cutawayMode: 'room' }],
+  ['build-0.5', { build: 0.5 }],
+];
+const PARITY_ROOM_LIMIT = 150;
+const PARITY_SHARE = 0.98;
+
+// Page-side source: the grid's points in client coordinates, row by row.
+const GRID_POINTS = `
+  const gridPoints = () => {
+    const box = document.querySelector('#stage').getBoundingClientRect();
+    const points = [];
+    for (let row = 0; row < ${GRID[1]}; row++) {
+      for (let column = 0; column < ${GRID[0]}; column++) {
+        points.push([box.left + ((column + 0.5) * box.width) / ${GRID[0]}, box.top + ((row + 0.5) * box.height) / ${GRID[1]}]);
+      }
+    }
+    return points;
+  };
+`;
 
 // Page-side source of the alignment check. aligned() selects each of the
 // first rooms in turn and compares the bounding box of the overlay's outline,
@@ -189,8 +222,9 @@ try {
   await page.call('Runtime.enable');
 
   // Loads the page afresh at a device pixel ratio. The site's own query
-  // string is kept.
-  const open = async (ratio, skin = 'model') => {
+  // string is kept. Every check reads the WebGL renderer; the parity check
+  // also loads the SVG renderer to compare it with.
+  const open = async (ratio, skin = 'model', wanted = 'webgl') => {
     const [width, height] = VIEWPORT;
     await page.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: ratio, mobile: false });
     // Through a blank page, so the floor is loaded again even when the
@@ -208,7 +242,7 @@ try {
     const url = new URL(site);
     url.searchParams.set('plan', PLAN);
     url.searchParams.set('skin', skin);
-    url.searchParams.set('renderer', 'webgl');
+    url.searchParams.set('renderer', wanted);
     await page.call('Page.navigate', { url: url.href });
     let ready = false;
     for (let i = 0; i < 300 && !ready; i++) {
@@ -221,7 +255,7 @@ try {
     }
     if (!ready) throw new Error(`the floor did not load at ${url.href}`);
     const renderer = await evaluate('floorplan.renderer');
-    if (renderer !== 'webgl') throw new Error(`the page chose the ${renderer} renderer: this Chrome has no WebGL2`);
+    if (renderer !== wanted) throw new Error(`the page chose the ${renderer} renderer, not ${wanted}: this Chrome has no WebGL2`);
   };
 
   // Sets the page's state and waits for the frame that draws it.
@@ -292,6 +326,19 @@ try {
     return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
   })()`).then((point) => page.call('Input.dispatchMouseEvent', { type: 'mouseWheel', ...point, deltaX: 0, deltaY }));
   const scale = () => evaluate("d3.zoomTransform(document.querySelector('#stage')).k");
+  const mouse = (type, [x, y], extra = {}) => page.call('Input.dispatchMouseEvent', { type, x, y, ...extra });
+  const click = async (point) => {
+    await mouse('mouseMoved', point);
+    await mouse('mousePressed', point, { button: 'left', buttons: 1, clickCount: 1 });
+    await mouse('mouseReleased', point, { button: 'left', clickCount: 1 });
+  };
+  const key = async (name, code = name) => {
+    const windowsVirtualKeyCode = { Tab: 9, Enter: 13, Escape: 27, Space: 32 }[code];
+    await page.call('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code, windowsVirtualKeyCode });
+    await page.call('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code, windowsVirtualKeyCode });
+  };
+  const frames = () => evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  const selection = () => evaluate('floorplan.selection ? { type: floorplan.selection.type, id: floorplan.selection.id } : null');
   // Waits until a wheel zoom has settled and its frame has been drawn.
   const settled = () => evaluate(`new Promise((resolve, reject) => {
     const began = performance.now();
@@ -507,8 +554,8 @@ try {
       notes.glazing = { glassWalls: on.glassWalls, glassOn: on.glass, glassOff: off.glass, solidOn: on.solid, solidOff: off.solid };
       return on.glassWalls >= 20 && !same(on.glass, off.glass) && same(on.solid, off.solid) && on.solid[3] === 255;
     }],
-    // The SVG is the overlay alone: no layer of the floor is left in it for
-    // the canvas to be drawn twice over.
+    // The SVG is the overlay and the unpainted focus targets alone: no layer
+    // of the floor is left in it for the canvas to be drawn twice over.
     ['overlay-only', async () => {
       await open(1);
       const read = await evaluate(`({
@@ -519,7 +566,7 @@ try {
       })`);
       notes['overlay-only'] = read;
       return read.floor === 0 && read.children.join() === 'g.viewport'
-        && read.layers.join() === 'overlay,edit-overlay,labels' && read.labels > 0;
+        && read.layers.join() === 'overlay,edit-overlay,labels,targets' && read.labels > 0;
     }],
     // The highlighted room's outline, drawn by the browser from the SVG, lies
     // where the canvas's own matrix puts that room: at rest at four views and
@@ -699,6 +746,276 @@ try {
         && same(first.before, first.cleared)
         && near(first.all, desks.wanted) && !same(first.all, first.before)
         && desks.outlines === 1 && desks.outlinesAfter === 0 && same(first.before, first.unselected);
+    }],
+    // What is under a point is the same thing whichever renderer is asked:
+    // the SVG renderer's answer is the browser's own hit test of its paths,
+    // the WebGL renderer's is one pixel of reference numbers. Both are read
+    // on the same grid, in the same window, in six states.
+    ['pick-parity', async () => {
+      const record = async (renderer) => {
+        await open(2, 'model', renderer);
+        const states = [];
+        for (const [name, values] of PARITY_STATES) {
+          const room = values.cutawayMode === 'room' ? await evaluate(`(async () => {
+            const { polygonArea } = await import(new URL('js/geometry.js', location.href));
+            const sized = floorplan.plan.rooms.map((room) => ({ id: room.id, area: polygonArea(room.polygon) }))
+              .filter((room) => room.area < ${PARITY_ROOM_LIMIT}).sort((a, b) => b.area - a.area);
+            return sized[0].id;
+          })()`) : null;
+          await set({ ...BASE, ...values, activeRoom: room });
+          await refit();
+          await frames();
+          states.push(await evaluate(`(() => {
+            ${GRID_POINTS}
+            return {
+              renderer: floorplan.renderer, ratio: devicePixelRatio, scale: d3.zoomTransform(document.querySelector('#stage')).k,
+              stage: (({ left, top, width, height }) => [left, top, width, height])(document.querySelector('#stage').getBoundingClientRect()),
+              picks: gridPoints().map(([x, y]) => { const { itemId, deskId, roomId } = floorplan.scene.pick(x, y); return [itemId, deskId, roomId]; }),
+            };
+          })()`));
+        }
+        return states;
+      };
+      const svg = await record('svg');
+      const webgl = await record('webgl');
+      await set({ ...BASE });
+      await refit();
+      const read = PARITY_STATES.map(([name], i) => {
+        const [a, b] = [svg[i], webgl[i]];
+        const differing = a.picks.flatMap((pick, at) => (pick.join('|') === b.picks[at].join('|') ? [] : [at]));
+        // Never written to the output; printed for the report a shortfall asks for.
+        if (1 - differing.length / a.picks.length < PARITY_SHARE) {
+          console.error(`pick-parity ${name}: differing grid points (row:column) ${differing.map((at) => `${Math.floor(at / GRID[0])}:${at % GRID[0]}`).join(' ')}`);
+        }
+        const count = (picks, slot) => picks.filter((pick) => pick[slot] !== null).length;
+        return {
+          state: name, points: a.picks.length, equal: a.picks.length - differing.length,
+          share: 1 - differing.length / a.picks.length,
+          sameWindow: a.renderer === 'svg' && b.renderer === 'webgl' && a.ratio === b.ratio && a.scale === b.scale
+            && a.stage.join() === b.stage.join() && a.picks.length === b.picks.length,
+          svg: { items: count(a.picks, 0), desks: count(a.picks, 1), rooms: count(a.picks, 2) },
+          webgl: { items: count(b.picks, 0), desks: count(b.picks, 1), rooms: count(b.picks, 2) },
+        };
+      });
+      notes['pick-parity'] = read;
+      // The grid must have found something of each kind, or agreement would
+      // be two renderers agreeing on nothing.
+      return read.length === PARITY_STATES.length && read.every((state) => state.points === GRID[0] * GRID[1] && state.sameWindow
+        && state.share >= PARITY_SHARE && state.svg.rooms > 0 && state.webgl.rooms > 0)
+        && read[0].svg.items > 0 && read[0].webgl.items > 0 && read[0].svg.desks > 0 && read[0].webgl.desks > 0;
+    }],
+    // Real pointer input on the stage: a hover tints the room on the canvas
+    // by a frame nobody asked for, clicks select and clear, a pan selects
+    // nothing, and a click lands even while a wheel zoom is still settling.
+    ['pointer', async () => {
+      await open(1);
+      await set({ ...BASE });
+      await refit();
+      await settled();
+      // Points the grid finds, each with the stage itself on top (not a
+      // toolbar) and the same answer one grid step to either side, so a
+      // pointer that lands a pixel off still lands on the same thing. A
+      // desk is too small for that at this scale and is taken as found.
+      const found = await evaluate(`(() => {
+        ${GRID_POINTS}
+        const stage = document.querySelector('#stage');
+        const points = gridPoints();
+        const picks = points.map(([x, y]) => (document.elementFromPoint(x, y) === stage ? floorplan.scene.pick(x, y) : null));
+        const steady = (at, same) => at % ${GRID[0]} > 0 && at % ${GRID[0]} < ${GRID[0] - 1}
+          && [picks[at - 1], picks[at], picks[at + 1]].every((pick) => pick && same(pick));
+        const room = picks.findIndex((pick, at) => pick && pick.roomId !== null && steady(at, (p) => p.roomId === pick.roomId));
+        const empty = picks.findIndex((pick, at) => steady(at, (p) => p.itemId === null && p.roomId === null));
+        const desk = picks.findIndex((pick) => pick && pick.deskId !== null);
+        const box = stage.getBoundingClientRect();
+        return {
+          ratio: devicePixelRatio, room: points[room], empty: points[empty], desk: points[desk],
+          roomId: picks[room]?.roomId, deskId: picks[desk]?.deskId,
+          roomName: floorplan.plan.rooms.find((r) => r.id === picks[room]?.roomId)?.name,
+          outside: [box.right + 40, box.top + box.height / 2],
+        };
+      })()`);
+      if (found.ratio !== 1) throw new Error(`the device pixel ratio is ${found.ratio}, not 1`);
+      if (!found.room || !found.empty || !found.desk) throw new Error('the grid found no room, no desk or no empty point');
+      const read = {};
+      const pixelAt = ([x, y]) => evaluate(`floorplan.scene.debug.pixel(${x}, ${y})`);
+      const shown = () => evaluate(`({
+        draws: floorplan.scene.debug.counters.draws,
+        tooltip: document.querySelector('#tooltip').hidden ? null : document.querySelector('#tooltip strong').textContent,
+        outlines: document.querySelectorAll('#stage .overlay path').length,
+        over: document.querySelector('#stage').dataset.over ?? null,
+      })`);
+
+      // Hover. The pixel reads draw, so the draw count is taken after the
+      // first read and before the second.
+      await mouse('mouseMoved', found.outside);
+      await frames();
+      const before = await pixelAt(found.room);
+      const idle = await shown();
+      await mouse('mouseMoved', found.room);
+      await frames();
+      const over = await shown();
+      const during = await pixelAt(found.room);
+      await mouse('mouseMoved', found.outside);
+      await frames();
+      const left = await shown();
+      const after = await pixelAt(found.room);
+      read.hover = {
+        before, during, after, drawn: over.draws - idle.draws, tooltip: over.tooltip === found.roomName, outlines: over.outlines,
+        over: over.over, tooltipAfter: left.tooltip, outlinesAfter: left.outlines, overAfter: left.over,
+      };
+
+      // Clicks.
+      await click(found.room);
+      read.room = await selection();
+      await click(found.desk);
+      read.desk = await selection();
+      await click(found.desk);
+      read.deskAgain = await selection();
+      await click(found.desk);
+      read.deskOnceMore = await selection();
+      await click(found.empty);
+      read.empty = await selection();
+
+      // A pan that starts on a desk selects nothing: the browser's click at
+      // its end is swallowed by the zoom behaviour before it is picked.
+      const panned = () => evaluate("d3.zoomTransform(document.querySelector('#stage')).x");
+      const from = await panned();
+      await mouse('mouseMoved', found.desk);
+      await mouse('mousePressed', found.desk, { button: 'left', buttons: 1, clickCount: 1 });
+      await mouse('mouseMoved', [found.desk[0] + 30, found.desk[1] + 15], { button: 'left', buttons: 1 });
+      await mouse('mouseReleased', [found.desk[0] + 30, found.desk[1] + 15], { button: 'left', clickCount: 1 });
+      await frames();
+      read.pan = { selection: await selection(), moved: (await panned()) - from };
+
+      // A click straight after a wheel step, while the zoom is still
+      // settling. The wheel is at the desk's own point, which a zoom about
+      // the pointer leaves where it is. It is made twice over. First with
+      // the mouse: the press arrives while the stage is gesturing, and the
+      // zoom behaviour ends the gesture on the release, so the click that
+      // follows finds the class already gone. Then with a click event sent
+      // by itself, which is the only way one arrives while the class is
+      // still set. Both must select the desk. A press that came after the
+      // picture had settled (a stalled machine) proves nothing and is made
+      // again.
+      const [x, y] = found.desk;
+      // The fitted picture again, where the points were found, and nothing selected.
+      const rest = async () => {
+        await refit();
+        await settled();
+        await click(found.empty);
+      };
+      let wheel = null;
+      for (let attempt = 0; attempt < 3 && !wheel?.pressedGesturing; attempt++) {
+        await rest();
+        await evaluate(`(() => {
+          const stage = document.querySelector('#stage');
+          globalThis.__afterWheel = {};
+          for (const type of ['mousedown', 'click']) {
+            document.addEventListener(type, () => { globalThis.__afterWheel[type] = stage.classList.contains('gesturing'); }, { once: true, capture: true });
+          }
+        })()`);
+        await mouse('mouseMoved', found.desk);
+        await page.call('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: -20 });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        await mouse('mousePressed', found.desk, { button: 'left', buttons: 1, clickCount: 1 });
+        await mouse('mouseReleased', found.desk, { button: 'left', clickCount: 1 });
+        const seen = await evaluate('globalThis.__afterWheel');
+        wheel = { pressedGesturing: seen.mousedown, clickedGesturing: seen.click, selection: await selection() };
+        await settled();
+      }
+      read.wheel = wheel;
+      await rest();
+      read.wheelClick = await evaluate(`(async () => {
+        const stage = document.querySelector('#stage');
+        const at = { bubbles: true, cancelable: true, view: window, clientX: ${x}, clientY: ${y} };
+        stage.dispatchEvent(new WheelEvent('wheel', { ...at, deltaY: -20 }));
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        const gesturing = stage.classList.contains('gesturing');
+        stage.dispatchEvent(new MouseEvent('click', at));
+        return { gesturing, selection: floorplan.selection ? { type: floorplan.selection.type, id: floorplan.selection.id } : null };
+      })()`);
+      await settled();
+      await rest();
+      await mouse('mouseMoved', found.outside);
+      notes.pointer = read;
+
+      const same = (a, b) => a.every((channel, i) => channel === b[i]);
+      const { hover } = read;
+      return hover.drawn >= 1 && hover.tooltip && hover.outlines === 1 && hover.over === 'room'
+        && !same(hover.before, hover.during) && same(hover.before, hover.after)
+        && hover.tooltipAfter === null && hover.outlinesAfter === 0 && hover.overAfter === null
+        && read.room?.type === 'room' && read.room.id === found.roomId
+        && read.desk?.type === 'desk' && read.desk.id === found.deskId && read.deskAgain === null
+        && read.deskOnceMore?.type === 'desk' && read.empty === null
+        && read.pan.selection === null && Math.round(read.pan.moved) === 30
+        && wheel.pressedGesturing === true && wheel.selection?.type === 'desk' && wheel.selection.id === found.deskId
+        && read.wheelClick.gesturing === true && read.wheelClick.selection?.type === 'desk' && read.wheelClick.selection.id === found.deskId;
+    }],
+    // The keyboard reaches rooms and desks through the focus targets: one
+    // per desk that is drawn, Tab from one to the next, Enter and Space to
+    // select and clear, and Escape left to an open dialog.
+    ['keyboard', async () => {
+      await open(1);
+      await set({ ...BASE });
+      await refit();
+      await settled();
+      const targets = () => evaluate("document.querySelectorAll('#stage [data-desk-target]').length");
+      const pressed = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)})?.getAttribute('aria-pressed') ?? null`);
+      const read = { desks: await evaluate("floorplan.plan.furniture.filter((item) => item.type === 'desk').length"), shown: await targets() };
+      read.accessible = await evaluate(`[...document.querySelectorAll('#stage .targets path')].every((node) => node.getAttribute('role') === 'button'
+        && node.getAttribute('tabindex') === '0' && node.getAttribute('aria-pressed') === 'false' && node.getAttribute('aria-label')
+        && node.getAttribute('d'))`);
+      read.rooms = await evaluate("document.querySelectorAll('#stage [data-room-id]').length === floorplan.plan.rooms.length");
+      await set({ ...BASE, furniture: false });
+      read.hidden = await targets();
+      await set({ ...BASE });
+      read.shownAgain = await targets();
+
+      const [first, second] = await evaluate("[...document.querySelectorAll('#stage [data-desk-target]')].slice(0, 2).map((node) => node.dataset.deskId)");
+      const target = (id) => `#stage [data-desk-target][data-desk-id="${id}"]`;
+      await evaluate(`document.querySelector(${JSON.stringify(target(first))}).focus()`);
+      await key('Tab');
+      read.tabbed = await evaluate(`document.activeElement === document.querySelector(${JSON.stringify(target(second))})`);
+      await key('Enter');
+      read.enter = { selection: await selection(), pressed: await pressed(target(second)), marked: await evaluate("[...document.querySelectorAll('#stage .desk-selected')].map((node) => node.dataset.deskId)") };
+      await key(' ', 'Space');
+      read.space = { selection: await selection(), pressed: await pressed(target(second)) };
+
+      // Escape belongs to an open dialog, which closes on it; the selection
+      // behind the dialog stays.
+      await key('Enter');
+      await evaluate(`(() => {
+        const dialog = document.createElement('dialog');
+        dialog.id = 'trial-dialog';
+        dialog.append(Object.assign(document.createElement('button'), { textContent: 'Close' }));
+        document.body.append(dialog);
+        dialog.showModal();
+      })()`);
+      await key('Escape');
+      read.dialog = { selection: await selection(), open: await evaluate("document.querySelector('#trial-dialog').open") };
+      await evaluate("(() => { const dialog = document.querySelector('#trial-dialog'); if (dialog.open) dialog.close(); dialog.remove(); })()");
+      await key('Escape');
+      read.escape = { selection: await selection(), pressed: await pressed(target(second)) };
+
+      const room = await evaluate(`(() => {
+        const node = document.querySelector('#stage [data-room-id]');
+        node.focus();
+        return { id: node.dataset.roomId, focused: document.activeElement === node };
+      })()`);
+      await key('Enter');
+      read.room = { focused: room.focused, selection: await selection(), pressed: await pressed('#stage [data-room-id]') };
+      await evaluate('document.activeElement?.blur()');
+      await click(await evaluate("(({ left, top }) => [left + 3, top + 3])(document.querySelector('#stage').getBoundingClientRect())"));
+      notes.keyboard = read;
+
+      return read.desks > 0 && read.shown === read.desks && read.hidden === 0 && read.shownAgain === read.desks
+        && read.accessible && read.rooms && read.tabbed
+        && read.enter.selection?.type === 'desk' && read.enter.selection.id === second && read.enter.pressed === 'true'
+        && read.enter.marked.join() === second
+        && read.space.selection === null && read.space.pressed === 'false'
+        && read.dialog.selection?.type === 'desk' && read.dialog.selection.id === second
+        && read.escape.selection === null && read.escape.pressed === 'false'
+        && room.focused && read.room.selection?.type === 'room' && String(read.room.selection.id) === room.id && read.room.pressed === 'true';
     }],
   ];
 
