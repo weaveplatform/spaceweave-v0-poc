@@ -654,3 +654,23 @@ body.layout-editing #review .actions, body.layout-editing #delete-form, body.lay
 .account-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
 .account-who { margin: 0; padding: 8px 10px; display: grid; gap: 2px; }
 .account-who small { color: var(--muted); }
+
+/* Performance overlay (Alt+Shift+D). Fixed and dark so it reads over every
+   skin; no backdrop blur, which would slow the very frames it measures.
+   Above the floor and panels, below open dialogs. */
+.debug-overlay { position: fixed; left: 16px; bottom: 16px; z-index: 50; width: 360px; padding: 10px 12px 12px; border-radius: 12px;
+  color: #e8edf5; background: #12161ef2; box-shadow: 0 10px 40px #0006; font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.debug-overlay header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.debug-overlay header strong { font: 600 12px system-ui, sans-serif; }
+.debug-overlay .debug-hint { color: #8a94a6; margin-right: auto; }
+.debug-overlay header button { border: 0; padding: 0 4px; font-size: 16px; color: inherit; background: transparent; cursor: pointer; }
+.debug-overlay section + section { margin-top: 10px; }
+.debug-values { display: flex; gap: 18px; margin-bottom: 4px; }
+.debug-values span { display: flex; flex-direction: column; color: #8a94a6; }
+.debug-values b { font-size: 16px; font-weight: 600; }
+.debug-overlay canvas { display: block; width: 100%; height: 64px; border-radius: 4px; background: #ffffff0d; }
+.debug-note { margin: 4px 0 0; color: #8a94a6; }
+.debug-over { color: #ff5d5d; font-weight: 600; }
+.debug-facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 10px 0 0; padding-top: 8px; border-top: 1px solid #ffffff1a; }
+.debug-facts dt { color: #8a94a6; }
+.debug-facts dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
