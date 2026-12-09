@@ -482,6 +482,9 @@ performance overlay. It graphs the last minute while you use the page:
   GPU shows n/a on the SVG renderer or where the browser hides timer queries.
 - **JS heap** and **Long tasks**: the page's JavaScript memory and the main
   thread time lost to tasks of 50 ms or more. Only Chrome reports these.
+- **Server** (switch, off by default): the server's memory in RAM and CPU,
+  streamed once a second while on, plus container memory, data memory,
+  clean-ups and tasks. Needs the See runtime diagnostics permission.
 - The renderer, block and triangle (or face) counts, DOM nodes and pixel ratio.
 
 The overlay measures only while it is open. Its own cost is one animation
