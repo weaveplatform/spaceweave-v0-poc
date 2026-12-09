@@ -34,6 +34,7 @@ import {
 import { COLOUR_ROW, colourTable, toRgba } from './colours.js';
 import { SHADOW_OFFSETS, groundMesh } from './ground.js';
 import { canvasSize, clipMatrix, depthRangeOf, pictureMatrix } from './matrix.js';
+import { createGpuTimer } from './gpu-timer.js';
 import { createPicker, decodeRef, multiply, pickMatrix } from './picking.js';
 import {
   EDGE_ATTRIBUTES, EDGE_FRAGMENT, EDGE_VERTEX, FACE_ATTRIBUTES, FACE_FRAGMENT, FACE_VERTEX, PICK_FRAGMENT, PICK_VERTEX,
@@ -92,9 +93,10 @@ const ALL = 'all';
 // out from the plan as the scene does. itemOfDesk(deskId) is the key of the
 // item a desk is, or null; without it no desk can be marked. deskOfItem(key)
 // is the other way: the desk an item is, if it is one, so a pick can say so.
+// gpu is a timer from gpu-timer.js, or null when nobody measures GPU time.
 export function createGlRenderer({
   gl, plan, refs, hooks, requestFrame, parseColour, mixColour, footprint = floorFootprint(plan), rooms = plan.rooms,
-  itemOfDesk = () => null, deskOfItem = () => null,
+  itemOfDesk = () => null, deskOfItem = () => null, gpu = null,
 }) {
   const depthRange = depthRangeOf(plan);
   // Kept from before any loss: a lost context gives out no extensions, and
@@ -508,6 +510,24 @@ export function createGlRenderer({
     for (const slot of slots) flush(slot);
     if (stateStale !== null) uploadState();
 
+    // Collected before this paint's own query starts. The query starts after
+    // the uploads, so it times the drawing alone, and ends however the
+    // drawing ends: a query left running would break the next beginQuery.
+    gpu?.poll();
+    gpu?.begin();
+    try {
+      drawFrame(drawn);
+    } finally {
+      gpu?.end();
+    }
+    pending = false;
+    debug.counters.draws += 1;
+    return drawn;
+  }
+
+  // Everything one paint sends after its uploads: the clear and every draw
+  // call, adding what it drew to drawn.
+  function drawFrame(drawn) {
     gl.clearColor(0, 0, 0, 0);
     gl.clearDepth(1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -697,9 +717,6 @@ export function createGlRenderer({
       gl.depthMask(true);
     }
     gl.bindVertexArray(null);
-    pending = false;
-    debug.counters.draws += 1;
-    return drawn;
   }
 
   // A redraw can be asked for several times a frame and is often followed
@@ -781,6 +798,7 @@ export function createGlRenderer({
   // The old handles died with the context; using one on the new context is
   // an error, so they are dropped rather than deleted.
   function contextRestored() {
+    gpu?.reset();
     lost = false;
     stateTexture = null;
     stateStale = 'all';
@@ -935,6 +953,7 @@ export function createGlRenderer({
     gl.deleteProgram(edges.program);
     gl.deleteProgram(picks.program);
     picker.destroy();
+    gpu?.destroy();
     // Nothing may draw after this; a redraw already asked for finds no frame.
     inputs = null;
   }
@@ -943,6 +962,9 @@ export function createGlRenderer({
 
   return {
     wallBuildHeight: WALL_BUILD_HEIGHT,
+    // Fixed at creation: whether the browser offers timer queries does not
+    // change while the context lives.
+    get gpuTimed() { return gpu !== null; },
     draw, setZoom, resize, setPalette,
     // changed is a Set of item keys, or undefined when any may have changed.
     furnitureChanged(changed) {
@@ -970,7 +992,9 @@ export function createGlRenderer({
 // under the stage, keeps it the stage's size, and hands the context to
 // createGlRenderer. root is the scene's viewport group, which still holds
 // the overlay, outlines and labels and so still follows the zoom.
-export function mountGlRenderer({ svg, root, plan, footprint, rooms, hooks, itemOfDesk, deskOfItem }) {
+// onGpu(ms) is given the graphics card's time for each paint while
+// gpuActive() is true; see gpu-timer.js.
+export function mountGlRenderer({ svg, root, plan, footprint, rooms, hooks, itemOfDesk, deskOfItem, onGpu, gpuActive }) {
   const svgEl = svg.node();
   const view = svgEl.ownerDocument.defaultView;
   const canvas = svgEl.ownerDocument.createElement('canvas');
@@ -998,7 +1022,10 @@ export function mountGlRenderer({ svg, root, plan, footprint, rooms, hooks, item
   try {
     // Made before the canvas joins the page: if the shaders do not build,
     // nothing of it was ever there.
-    core = createGlRenderer({ gl, plan, refs: createRefs(plan), hooks, requestFrame, footprint, rooms, itemOfDesk, deskOfItem });
+    core = createGlRenderer({
+      gl, plan, refs: createRefs(plan), hooks, requestFrame, footprint, rooms, itemOfDesk, deskOfItem,
+      gpu: createGpuTimer(gl, { onGpu, active: gpuActive }),
+    });
     attached.push(() => core.destroy());
     attached.push(() => { if (waiting) view.cancelAnimationFrame(waiting); });
     svgEl.before(canvas);

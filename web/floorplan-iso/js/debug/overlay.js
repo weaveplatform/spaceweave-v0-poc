@@ -1,6 +1,6 @@
 // The performance overlay: Alt+Shift+D (or ?debug=1) opens a panel over the
-// floor that graphs the last minute of frame time, render time, JavaScript
-// heap and long tasks. It measures only while open, so a closed overlay costs
+// floor that graphs the last minute of frame time, render time, the graphics
+// card's time, JavaScript heap and long tasks. It measures only while open, so a closed overlay costs
 // the page one function call per render and nothing per frame.
 import { BUCKETS, BUCKET_MS, createTimeline, summary } from './timeline.js';
 
@@ -10,6 +10,7 @@ const REDRAW_MS = 250; // one redraw per bucket; faster would only cost frames
 const BLUE = '#4f8cff';
 const ORANGE = '#ff9433';
 const RED = '#ff5d5d';
+const GREEN = '#3ecf8e';
 
 // The shortcut reads event.code, not event.key: on a Mac, Option turns the D
 // into "∂", and on other layouts the letter may move.
@@ -17,9 +18,14 @@ export const isToggle = (event) => event.code === 'KeyD' && event.altKey && even
 
 const fmt = (v, digits = 1) => (v === null ? '–' : v.toFixed(digits));
 
-export function createDebugOverlay({ host = document.body, info = () => ({}), search = location.search } = {}) {
+// gpuTimed() says whether the page's renderer reports GPU time at all; a
+// renderer that cannot shows n/a rather than a value that never comes.
+export function createDebugOverlay({
+  host = document.body, info = () => ({}), search = location.search, gpuTimed = () => false,
+} = {}) {
   const frames = createTimeline({ fold: 'max' });
   const renders = createTimeline({ fold: 'sum' });
+  const gpus = createTimeline({ fold: 'sum' });
   const heap = createTimeline({ fold: 'last' });
   const longTasks = createTimeline({ fold: 'sum' });
   let panel = null, frameId = 0, redrawId = 0, lastFrame = null, observer = null;
@@ -30,7 +36,7 @@ export function createDebugOverlay({ host = document.body, info = () => ({}), se
     panel.setAttribute('aria-label', 'Performance');
     panel.innerHTML = `
       <header><strong>Performance</strong><span class="debug-hint">Alt+Shift+D</span><button type="button" aria-label="Close performance overlay">×</button></header>
-      <section data-graph="frame"><div class="debug-values"><span><b style="color:${BLUE}"></b>Frame</span><span><b style="color:${ORANGE}"></b>Render</span></div><canvas></canvas><p class="debug-note"></p></section>
+      <section data-graph="frame"><div class="debug-values"><span><b style="color:${BLUE}"></b>Frame</span><span><b style="color:${ORANGE}"></b>Render</span><span><b style="color:${GREEN}"></b>GPU</span></div><canvas></canvas><p class="debug-note"></p></section>
       <section data-graph="heap"><div class="debug-values"><span><b style="color:${BLUE}"></b>JS heap</span><span><b style="color:${ORANGE}"></b>Long tasks</span></div><canvas></canvas><p class="debug-note"></p></section>
       <dl class="debug-facts"></dl>`;
     panel.querySelector('button').addEventListener('click', close);
@@ -38,8 +44,10 @@ export function createDebugOverlay({ host = document.body, info = () => ({}), se
   }
 
   // One graph: two series on their own scales, filled like a system monitor,
-  // with the peak in the corner and an optional dashed limit on the first.
-  function plot(canvas, [a, b], { limit = null, floorA = 1, floorB = 1 } = {}) {
+  // with the peak in the corner and an optional dashed limit on the first. An
+  // optional third series shares the second's scale, so the two can be
+  // compared by height (Render's JavaScript time against the GPU's).
+  function plot(canvas, [a, b, c = null], { limit = null, floorA = 1, floorB = 1 } = {}) {
     const dpr = devicePixelRatio || 1;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
@@ -50,7 +58,7 @@ export function createDebugOverlay({ host = document.body, info = () => ({}), se
     g.clearRect(0, 0, w, h);
     const step = w / (BUCKETS - 1);
     const scaleA = Math.max(floorA, limit ? limit * 1.25 : 0, summary(a).peak ?? 0);
-    const scaleB = Math.max(floorB, summary(b).peak ?? 0);
+    const scaleB = Math.max(floorB, summary(b).peak ?? 0, c ? summary(c).peak ?? 0 : 0);
     const line = (series, scale, colour) => {
       g.beginPath();
       let open = false;
@@ -68,6 +76,7 @@ export function createDebugOverlay({ host = document.body, info = () => ({}), se
       });
     };
     line(b, scaleB, ORANGE);
+    if (c) line(c, scaleB, GREEN);
     line(a, scaleA, BLUE);
     if (limit) {
       const y = h - (limit / scaleA) * (h - 2);
@@ -80,15 +89,19 @@ export function createDebugOverlay({ host = document.body, info = () => ({}), se
   function redraw() {
     const now = performance.now();
     sampleHeap();
-    for (const t of [frames, renders, heap, longTasks]) t.tick(now);
+    for (const t of [frames, renders, gpus, heap, longTasks]) t.tick(now);
     const f = frames.series(), r = renders.series(), m = heap.series(), l = longTasks.series();
+    const gs = gpus.series();
     const fs = summary(f), rs = summary(r), ms = summary(m);
 
     const [frameGraph, heapGraph] = panel.querySelectorAll('section');
-    const [fv, rv] = frameGraph.querySelectorAll('b');
+    const [fv, rv, gv] = frameGraph.querySelectorAll('b');
     fv.textContent = `${fmt(fs.latest)} ms`;
     rv.textContent = `${fmt(rs.latest)} ms`;
-    plot(frameGraph.querySelector('canvas'), [f, r], { limit: FRAME_BUDGET_MS, floorA: 20, floorB: 5 });
+    // fmt shows – until the first result, which arrives a few frames after
+    // the paint it measured.
+    gv.textContent = gpuTimed() ? `${fmt(summary(gs).latest)} ms` : 'n/a';
+    plot(frameGraph.querySelector('canvas'), [f, r, gs], { limit: FRAME_BUDGET_MS, floorA: 20, floorB: 5 });
     const over = fs.p95 !== null && fs.p95 > FRAME_BUDGET_MS;
     frameGraph.querySelector('.debug-note').innerHTML =
       `p95 <span class="${over ? 'debug-over' : ''}">${fmt(fs.p95)} ms</span> · peak ${fmt(fs.peak)} ms · ` +
@@ -168,5 +181,9 @@ export function createDebugOverlay({ host = document.body, info = () => ({}), se
     // Called after each render with its JavaScript time. Kept only while
     // open, like everything else the overlay measures.
     render(ms) { if (panel) renders.add(performance.now(), ms); },
+    // Called with the graphics card's time for a paint, frames after it.
+    // Stamped on arrival: the paint's own time is not known here, and a few
+    // frames' shift is well inside one bucket's width or two.
+    gpu(ms) { if (panel) gpus.add(performance.now(), ms); },
   };
 }

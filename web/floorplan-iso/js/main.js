@@ -87,7 +87,9 @@ const debug = createDebugOverlay({
     [scene?.renderer === 'webgl' ? 'Triangles' : 'Faces']: renderStats.faces,
     Moving: state.moving ? 'yes' : 'no',
     Plan: loadedPlan?.SOURCE?.title ?? '–',
+    'GPU timing': scene?.renderer === 'webgl' && scene.gpuTimed ? 'yes' : 'no',
   }),
+  gpuTimed: () => Boolean(scene?.gpuTimed),
 });
 const awaitingTrace = new Set();
 
@@ -498,6 +500,9 @@ async function loadPlan(id) {
       const counted = scene.renderer === 'webgl' ? `${prisms} blocks · ${faces} triangles` : `${prisms} prisms · ${faces} faces`;
       stats.textContent = `${counted} · ${ms.toFixed(1)} ms/frame`;
     },
+    onGpu: (ms) => debug.gpu(ms),
+    // The overlay measures only while open, so a closed one costs no query.
+    gpuActive: () => debug.isOpen,
   };
   const renderer = chooseRenderer({ search: location.search, webgl2: hasWebgl2 });
   try {

@@ -477,8 +477,9 @@ performance overlay. It graphs the last minute while you use the page:
 - **Frame**: the worst gap between animation frames in each quarter second,
   against a dashed line at the 34 ms budget from ADR 0016, with the p95,
   the peak and the frame rate.
-- **Render**: the JavaScript time the scene spent drawing in each quarter
-  second.
+- **Render** and **GPU**: the JavaScript time the scene spent drawing, and the
+  time the graphics card spent drawing, in each quarter second, on one scale.
+  GPU shows n/a on the SVG renderer or where the browser hides timer queries.
 - **JS heap** and **Long tasks**: the page's JavaScript memory and the main
   thread time lost to tasks of 50 ms or more. Only Chrome reports these.
 - The renderer, block and triangle (or face) counts, DOM nodes and pixel ratio.

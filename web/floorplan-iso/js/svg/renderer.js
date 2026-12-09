@@ -546,6 +546,8 @@ export function createSvgRenderer({ svg, root, plan, footprint, rooms, hooks }) 
 
   return {
     wallBuildHeight: null,
+    // The browser draws SVG itself, so there are no draw calls to time.
+    gpuTimed: false,
     draw, setZoom, setPalette,
     // Every frame reads the furniture blocks it is handed, so there is
     // nothing to bring up to date between frames.
