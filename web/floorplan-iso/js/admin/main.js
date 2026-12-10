@@ -16,11 +16,12 @@ import { createThemePicker } from '../brand/picker.js';
 import { BUILTIN_THEMES } from '../brand/tokens.js';
 import { applyIdentity, identityView, loadBrand, themesFor } from '../brand/identity.js';
 import { createAdminClient } from './client.js';
+import { createDashboard } from './dashboard.js';
 import { icon } from './icons.js';
 import {
   MAX_NAME, MAX_ADDRESS, MIN_ORDINAL, MAX_ORDINAL, STATUS_GROUPS, SITE_STEPS,
   indexPlaces, trail, floorsOfPlans, unassigned, revisions, nextOrdinal, statusGroup, placePath,
-  summarise, searchPlaces, planFacets, filterPlans, checkSiteStep,
+  searchPlaces, planFacets, filterPlans, checkSiteStep,
   checkOrganisation, checkSite, checkBuilding, checkFloor, siteInput, explain,
   initials, sectionsFor, homeFor, may, detailOf, detailHref, parseRoute, routeHash, candidates, memberCountText, activeMembers, advisorRows, DETAIL_PAGES, policyStarter, checkPolicyName, jsonProblem, prettyPolicy,
   FINDING_TONES, FINDING_LABELS, blocking, OUTCOMES, reasonText, viaText, POLICY_TYPES, POLICY_KINDS, filterPolicies,
@@ -37,6 +38,9 @@ const $ = (sel) => document.querySelector(sel);
 // A session that ends while the page is open sends the browser to sign in,
 // and back here afterwards.
 const toSignIn = () => location.assign(signInUrl(location));
+let dashboard;
+let showingDashboard = false;
+let refreshGeneration = 0;
 const api = createApi(globalThis.fetch, { onSignedOut: toSignIn });
 const WORKING = new Set(['queued', 'converting', 'tracing']);
 const KIND_ICON = { site: 'site', building: 'building', floor: 'floor' };
@@ -62,7 +66,8 @@ const state = {
   info: null,
   route: { id: 'overview', tab: '' },
   filters: { query: '', groups: new Set(), placement: new Set() },
-  placesOpen: true,
+  placesOpen: false,
+  toolsOpen: false,
   poll: 0,
 };
 
@@ -77,7 +82,7 @@ loadBrand().then((brand) => {
     // The identity's tagline describes the product; this page is its admin.
     const tagline = block.querySelector('p');
     tagline.hidden = false;
-    tagline.textContent = block.closest('.adm-side') ? (state.places?.organisation.name ?? 'Administration') : 'Administration';
+    tagline.textContent = sectionOrg();
   }
   document.title = `${view.name} · Admin`;
   themePicker.setThemes(themesFor(brand));
@@ -171,13 +176,21 @@ async function start() {
     return;
   }
   state.client = createAdminClient(globalThis.fetch, { onSignedOut: toSignIn });
+  dashboard = createDashboard({ client: state.client, h, btn, linkFor: dashboardResource, notify: toast });
   paintAccount();
+  $('#shell').hidden = false;
   try {
     await refresh();
   } catch (err) {
     toast(explain(err).message, true);
   }
-  $('#shell').hidden = false;
+}
+
+function dashboardResource(kind, id) {
+  if (kind === 'plan') return openPlan(id);
+  if (KIND_ICON[kind] && state.index.has(id)) return routeHash(id);
+  if (['user', 'group', 'policy'].includes(kind) && sectionsFor(state.me).includes(DETAIL_PAGES[kind])) return detailHref(kind, id);
+  return null;
 }
 
 // ---- data
@@ -197,18 +210,32 @@ async function listPlans() {
 }
 
 async function refresh() {
+  const generation = ++refreshGeneration;
+  const requested = parseRoute(location.hash).id || homeFor(state.me);
+  const loadingDashboard = requested === 'overview';
   const placing = may(state.me, 'places:ListSites');
+  if (loadingDashboard) {
+    readRoute();
+    render();
+    clearTimeout(state.poll);
+  }
   const [places, plans, info] = await Promise.all([
     placing ? state.client.places() : Promise.resolve(null),
-    placing ? listPlans().catch(() => []) : Promise.resolve([]),
-    state.info || !placing ? Promise.resolve(state.info) : api.info().catch(() => null),
+    placing && !loadingDashboard ? listPlans().catch(() => []) : Promise.resolve(state.plans),
+    state.info || !placing || loadingDashboard ? Promise.resolve(state.info) : api.info().catch(() => null),
   ]);
+  if (generation !== refreshGeneration) return;
   state.places = places;
   state.index = places ? indexPlaces(places) : new Map();
   state.plans = plans;
   state.info = info;
   readRoute();
+  if (loadingDashboard) {
+    renderSidebar();
+    return;
+  }
   await loadSection();
+  if (generation !== refreshGeneration) return;
   render();
   schedulePoll();
 }
@@ -261,7 +288,7 @@ async function loadSection() {
 // while any is, as the floor plans page does.
 function schedulePoll() {
   clearTimeout(state.poll);
-  if (!state.client || !state.plans.some((p) => WORKING.has(p.status))) return;
+  if (!state.client || state.route.id === 'overview' || !state.plans.some((p) => WORKING.has(p.status))) return;
   state.poll = setTimeout(() => {
     if (document.hidden) return schedulePoll();
     refresh().catch(() => schedulePoll());
@@ -315,13 +342,20 @@ function go(id, tab = '') {
 
 window.addEventListener('hashchange', async () => {
   if (!state.client) return;
-  readRoute();
+  setSideMenu(false);
   try {
-    await loadSection();
+    const requested = parseRoute(location.hash).id || homeFor(state.me);
+    if (showingDashboard || requested === 'overview') {
+      await refresh();
+    } else {
+      const generation = ++refreshGeneration;
+      readRoute();
+      await loadSection();
+      if (generation === refreshGeneration) render();
+    }
   } catch (err) {
     toast(explain(err).message, true);
   }
-  render();
   $('#page').scrollTop = 0;
 });
 
@@ -333,19 +367,40 @@ const ACCESS_VIEWS = {
   sso: () => ssoPage(), 'sign-in': () => signInPage(), audit: () => auditPage(), webhooks: () => webhooksPage(), tokens: () => myTokensPage(),
 };
 
+function renderSidebar() {
+  const sideOrg = $('#side-org');
+  if (sideOrg) sideOrg.textContent = sectionOrg();
+  renderNav();
+}
+
+function sectionOrg() {
+  const name = state.places?.organisation.name;
+  return name && name.toLowerCase() !== $('.adm-side .brand h1').textContent.toLowerCase() ? name : 'Administration';
+}
+
 function render() {
   if (!state.me) return;
-  const sideOrg = $('#side-org');
-  if (sideOrg && state.places) sideOrg.textContent = state.places.organisation.name;
-  renderNav();
   const { id } = state.route;
+  const nextDashboard = id === 'overview';
+  document.body.classList.toggle('admin-dashboard', nextDashboard);
+  renderSidebar();
+  if (nextDashboard) {
+    if (!showingDashboard) {
+      showingDashboard = true;
+      paint({ title: 'Dashboard', body: [dashboard.element] });
+      dashboard.activate();
+    }
+    return;
+  }
+  if (showingDashboard) dashboard.leave();
+  showingDashboard = false;
   const detail = detailOf(id);
   const view = id === 'none' ? nothingPage()
     : detail ? detailPage(detail)
     : ACCESS_VIEWS[id] ? ACCESS_VIEWS[id]()
-      : id === 'overview' ? overviewPage()
-        : id === 'organisation' ? organisationPage()
-          : id === 'plans' ? plansPage()
+      : id === 'organisation' && state.places ? organisationPage()
+        : id === 'plans' ? plansPage()
+          : id === 'organisation' ? nothingPage()
             : { site: sitePage, building: buildingPage, floor: floorPage }[state.index.get(id).kind](state.index.get(id).record);
   // A place's page says its SRN, the name a policy's Resource matches.
   if (view.srn === undefined) view.srn = id === 'organisation' ? state.places?.organisation.srn : state.index.get(id)?.record.srn;
@@ -358,6 +413,7 @@ function paint({ title, srn, crumbs = [], actions = [], tabs = [], tab, body, sp
   const srnLine = $('#page-srn');
   srnLine.hidden = !srn;
   srnLine.replaceChildren(...(srn ? ['SRN ', h('code', { text: srn })] : []));
+  $('#crumbs').hidden = crumbs.length === 0;
   $('#crumbs').replaceChildren(...crumbs.flatMap(([label, href], i) => [
     i ? icon('chevronRight', { size: 12 }) : null, h('a', { href, text: label })]).filter(Boolean));
   $('#page-actions').replaceChildren(...actions);
@@ -378,6 +434,18 @@ function pickTab(tabs) {
 
 // ---- sidebar
 
+const sideToggle = $('#side-toggle');
+$('.adm-skip-link').addEventListener('click', (event) => {
+  event.preventDefault();
+  $('#page').focus();
+});
+function setSideMenu(open) {
+  $('#shell').dataset.menuOpen = String(open);
+  sideToggle.setAttribute('aria-expanded', String(open));
+}
+sideToggle.prepend(icon('overview', { size: 16 }));
+sideToggle.addEventListener('click', () => setSideMenu(sideToggle.getAttribute('aria-expanded') !== 'true'));
+
 function renderNav() {
   const { id } = state.route;
   const current = (target) => (id === target ? 'page' : null);
@@ -392,34 +460,40 @@ function renderNav() {
     (state.places?.sites ?? []).map((s) => leaf({ ...s, kind: 'site' },
       (s.buildings ?? []).map((b) => leaf({ ...b, kind: 'building' },
         (b.floors ?? []).map((f) => leaf({ ...f, kind: 'floor' })))))),
-    h('li', {}, h('button', { type: 'button', class: 'adm-nav-item adm-tree-add', onclick: createSiteWizard },
-      icon('plus', { size: 15 }), h('span', { class: 'name', text: 'Create site' }))));
+    may(state.me, 'places:CreateSite') ? h('li', {}, h('button', { type: 'button', class: 'adm-nav-item adm-tree-add', onclick: createSiteWizard },
+      icon('plus', { size: 15 }), h('span', { class: 'name', text: 'Create site' }))) : null);
   const group = h('div', { class: 'adm-nav-group', 'data-open': String(state.placesOpen) },
     h('button', {
       type: 'button', 'aria-expanded': String(state.placesOpen),
       onclick: () => { state.placesOpen = !state.placesOpen; renderNav(); },
     }, icon('places', { size: 18 }), 'Places', icon('chevronDown', { size: 16 })), tree);
   const allowed = new Set(sectionsFor(state.me));
-  const loose = unassigned(state.plans, state.index).length;
+  const loose = id === 'overview' ? 0 : unassigned(state.plans, state.index).length;
+  const access = ['users', 'groups', 'api-tokens', 'policies', 'guardrails', 'sso', 'sign-in', 'audit', 'webhooks'];
+  const tools = ['simulator', 'actions'];
   $('#side-nav').replaceChildren(...[
-    allowed.has('overview') && item('overview', 'Overview', 'overview'),
+    allowed.has('overview') && item('overview', 'Dashboard', 'overview'),
+    (allowed.has('places') || allowed.has('plans')) && h('p', { class: 'adm-nav-label', text: 'Workplace' }),
     allowed.has('places') && group,
     allowed.has('plans') && item('plans', 'Floor plans', 'plans', loose ? h('span', { class: 'adm-count attention', title: `${loose} not on a floor`, text: String(loose) }) : null),
-    ['users', 'groups', 'api-tokens', 'policies'].some((x) => allowed.has(x)) && h('p', { class: 'adm-nav-label', text: 'Access management' }),
+    access.some((x) => allowed.has(x)) && h('p', { class: 'adm-nav-label', text: 'Access management' }),
     allowed.has('users') && item('users', 'Users', 'users'),
     allowed.has('groups') && item('groups', 'User groups', 'shield'),
     allowed.has('api-tokens') && item('api-tokens', 'Application tokens', 'key'),
     allowed.has('policies') && item('policies', 'Policies', 'doc'),
     allowed.has('guardrails') && item('guardrails', 'Guardrails', 'lock'),
-    allowed.has('simulator') && item('simulator', 'Policy simulator', 'check'),
     allowed.has('sso') && item('sso', 'Single sign-on', 'signIn'),
     allowed.has('sign-in') && item('sign-in', 'Sign-in settings', 'lock'),
     allowed.has('audit') && item('audit', 'Audit log', 'history'),
     allowed.has('webhooks') && item('webhooks', 'Event subscriptions', 'send'),
-    h('p', { class: 'adm-nav-label', text: 'Settings' }),
+    (allowed.has('organisation') || allowed.has('tokens')) && h('p', { class: 'adm-nav-label', text: 'Settings' }),
     allowed.has('organisation') && item('organisation', 'Organisation', 'organisation'),
     allowed.has('tokens') && item('tokens', 'Your tokens', 'key'),
-    allowed.has('actions') && item('actions', 'Actions reference', 'info'),
+    (allowed.has('simulator') || allowed.has('organisation')) && h('details', { class: 'adm-nav-tools',
+      open: state.toolsOpen || tools.includes(id), ontoggle: (event) => { if (event.target.isConnected) state.toolsOpen = event.target.open; } },
+      h('summary', { class: 'adm-nav-item' }, icon('settings', { size: 18 }), 'Tools', icon('chevronDown', { size: 15 })),
+      allowed.has('simulator') ? item('simulator', 'Policy simulator', 'check') : null,
+      allowed.has('actions') ? item('actions', 'Actions reference', 'info') : null),
   ].filter(Boolean));
 }
 
@@ -646,56 +720,6 @@ const checkSiteForm = (v) => {
   const s = siteInput(v);
   return checkSite({ ...s, address: s.address ?? '', latitude: s.latitude ?? null, longitude: s.longitude ?? null });
 };
-
-// ---- overview
-
-function overviewPage() {
-  const s = summarise(state.index, state.plans);
-  const actions = [btn('Create site', { kind: 'primary', icon: 'plus', onclick: createSiteWizard })];
-  if (s.sites === 0) {
-    return {
-      title: 'Overview', actions,
-      body: [card({}, empty({
-        icon: 'places', title: 'Lay out your organisation',
-        text: 'Create a site, add its buildings and floors, then put a floor plan on each floor. People browsing floor plans see each floor\'s current plan.',
-        actions: [linkBtn('Open floor plans', './', 'external'), btn('Create site', { kind: 'primary', icon: 'plus', onclick: createSiteWizard })],
-        bare: true,
-      }))],
-    };
-  }
-  const tile = (label, value, { name, dot, href, onclick }) => h(href ? 'a' : 'button', { class: 'adm-tile', href, onclick, type: href ? null : 'button' },
-    h('span', { class: 'adm-tile-label' }, dot ? h('span', { class: `dot ${dot}` }) : icon(name, { size: 16 }), label),
-    h('span', { class: 'adm-tile-value', text: String(value) }));
-  const showPlans = (groups, placement = []) => () => {
-    state.filters = { query: '', groups: new Set(groups), placement: new Set(placement) };
-    go('plans');
-  };
-  const attention = [
-    ...s.floorsWithoutCurrent.map((f) => h('li', {}, h('span', { class: 'dot hollow' }),
-      h('div', {}, h('a', { href: `#${f.id}`, text: f.name }), h('small', { text: `${f.path} · no current floor plan` })),
-      btn('Add floor plan', { small: true, onclick: () => addPlanDialog(state.index.get(f.id).record) }))),
-    s.unassigned.length ? h('li', {}, h('span', { class: 'dot warn' }),
-      h('div', {}, h('strong', { text: plural(s.unassigned.length, 'floor plan') }), h('small', { text: 'imported but on no floor' })),
-      btn('Review', { small: true, onclick: showPlans([], ['unassigned']) })) : null,
-    s.byGroup.failed ? h('li', {}, h('span', { class: 'dot bad' }),
-      h('div', {}, h('strong', { text: `${plural(s.byGroup.failed, 'floor plan')} failed` }), h('small', { text: 'tracing did not finish' })),
-      btn('Review', { small: true, onclick: showPlans(['failed']) })) : null,
-  ].filter(Boolean);
-  return {
-    title: 'Overview', actions,
-    body: [h('div', { class: 'adm-grid-wide' },
-      h('div', { style: 'display:grid;gap:20px' },
-        card({ title: 'Places', icon: 'places' }, h('div', { class: 'adm-tiles' },
-          tile('Sites', s.sites, { name: 'site', href: '#organisation' }),
-          tile('Buildings', s.buildings, { name: 'building', href: '#organisation' }),
-          tile('Floors', s.floors, { name: 'floor', href: '#organisation' }))),
-        card({ title: 'Floor plans', icon: 'plans', actions: [linkBtn('View all', '#plans')] }, h('div', { class: 'adm-tiles' },
-          STATUS_GROUPS.map((g) => tile(g.label, s.byGroup[g.id], { dot: g.tone, onclick: showPlans([g.id]) }))))),
-      card({ title: 'Needs attention', icon: 'info' }, attention.length
-        ? h('ul', { class: 'adm-attention' }, attention)
-        : empty({ icon: 'check', title: 'Everything is in place', text: 'Every floor has a current floor plan, and every plan is on a floor.', bare: true })))],
-  };
-}
 
 // ---- organisation
 

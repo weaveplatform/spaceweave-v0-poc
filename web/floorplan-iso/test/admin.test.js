@@ -232,14 +232,14 @@ test('sections follow the actions some policy allows', () => {
   assert.equal(can({ capabilities: ['plans.view'] }, 'plans.view'), true);
   assert.deepEqual(sectionsFor(ADMIN), ['overview', 'places', 'plans', 'organisation', 'users', 'groups', 'api-tokens', 'policies',
     'guardrails', 'simulator', 'sso', 'sign-in', 'audit', 'webhooks', 'tokens', 'actions']);
-  assert.deepEqual(sectionsFor({ actions: ['identity:ListPolicies'] }), ['policies', 'actions']);
-  assert.deepEqual(sectionsFor({ actions: ['events:ListEvents'] }), ['audit', 'actions']);
-  assert.equal(homeFor({ actions: ['events:ListSubscriptions'] }), 'webhooks');
+  assert.deepEqual(sectionsFor({ actions: ['identity:ListPolicies'] }), ['overview', 'policies', 'actions']);
+  assert.deepEqual(sectionsFor({ actions: ['events:ListEvents'] }), ['overview', 'audit', 'actions']);
+  assert.equal(homeFor({ actions: ['events:ListSubscriptions'] }), 'overview');
   assert.deepEqual(sectionsFor(null), []);
   assert.equal(homeFor(ADMIN), 'overview');
-  assert.equal(homeFor({ actions: ['identity:ListUsers'] }), 'users');
-  assert.equal(homeFor({ actions: ['floorplans:GetFloorPlan', 'identity:ListPersonalTokens'] }), 'tokens');
-  assert.equal(homeFor({ actions: ['floorplans:GetFloorPlan'] }), 'none');
+  assert.equal(homeFor({ actions: ['identity:ListUsers'] }), 'overview');
+  assert.equal(homeFor({ actions: ['floorplans:GetFloorPlan', 'identity:ListPersonalTokens'] }), 'overview');
+  assert.equal(homeFor({ actions: ['floorplans:GetFloorPlan'] }), 'overview');
 });
 
 test('detail pages are addressed by kind and id', () => {

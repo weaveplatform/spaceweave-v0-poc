@@ -78,8 +78,9 @@ export async function startAccount(doc = document, api = createApi()) {
   open.title = me.name;
   $('#account-name').textContent = me.name;
   $('#account-email').textContent = me.email ?? '';
-  // Administration opens on anything beyond the actions reference.
-  $('#account-admin').hidden = !sectionsFor(me).some((s) => s !== 'actions' && s !== 'tokens');
+  // The dashboard can explain an empty scope to a signed-in person. Keep
+  // the viewer's admin entry tied to an actual administrative section.
+  $('#account-admin').hidden = !sectionsFor(me).some((section) => !['overview', 'actions', 'tokens'].includes(section));
   $('#account-tokens').hidden = !may(me, 'identity:ListPersonalTokens');
   const menu = $('#account-menu');
   const close = () => { menu.hidden = true; open.setAttribute('aria-expanded', 'false'); };

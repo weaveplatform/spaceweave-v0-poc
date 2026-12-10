@@ -291,7 +291,7 @@ export const may = (me, action) => Boolean(me?.actions?.includes(action));
  * SRN, as IAM's console lists only what the caller may see.
  */
 export const SECTIONS = [
-  ['overview', 'places:ListSites'], ['places', 'places:ListSites'], ['plans', 'places:ListSites'],
+  ['overview', null], ['places', 'places:ListSites'], ['plans', 'places:ListSites'],
   ['organisation', 'places:UpdateOrganisation'],
   ['users', 'identity:ListUsers'], ['groups', 'identity:ListGroups'], ['api-tokens', 'identity:ListApplicationTokens'],
   ['policies', 'identity:ListPolicies'], ['guardrails', 'identity:ListGuardrails'],
@@ -301,7 +301,7 @@ export const SECTIONS = [
   ['tokens', 'identity:ListPersonalTokens'], ['actions', null],
 ];
 
-/** The sections me may open; the actions reference is everyone's. */
+/** The dashboard opens for a signed-in person and applies scope on the server. */
 export function sectionsFor(me) {
   if (!me) return [];
   return SECTIONS.filter(([, action]) => action === null || may(me, action)).map(([id]) => id);
