@@ -31,6 +31,12 @@ export function createAdminClient(fetchImpl = globalThis.fetch, { onSignedOut } 
     return reply;
   }
   return {
+    dashboard: (siteId) => call('dashboard', { query: { siteId } }),
+    dashboardItems: (cardId, { bucket, siteId, cursor } = {}) => call(`dashboard/cards/${seg(cardId)}/items`, { query: { bucket, siteId, cursor } }),
+    dashboardView: () => call('dashboard/view'),
+    saveDashboardView: (basedOn, layout) => call('dashboard/view', { method: 'PUT', basedOn, body: layout }),
+    resetDashboardView: (basedOn) => call('dashboard/view', { method: 'DELETE', basedOn }),
+
     places: () => call('places'),
     updateOrganisation: (basedOn, input) => call('organisation', { method: 'PUT', basedOn, body: input }),
     createSite: (input) => call('sites', { method: 'POST', body: input }),

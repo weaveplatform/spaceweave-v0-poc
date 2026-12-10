@@ -12,13 +12,16 @@
   <meta name="referrer" content="no-referrer">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="dashboard.css">
   <link rel="stylesheet" href="/api/v1/branding/theme.css">
   <link rel="icon" href="/api/v1/branding/favicon">
   <script type="module" src="js/admin/main.js"></script>
 </head>
 <body class="admin">
-  <div id="shell" class="adm-shell" hidden>
-    <aside class="adm-side" aria-label="Administration">
+  <div id="shell" class="adm-shell" data-menu-open="false" hidden>
+    <a href="#page" class="adm-skip-link">Skip to page content</a>
+    <button type="button" id="side-toggle" class="adm-btn adm-side-toggle" aria-expanded="false" aria-controls="admin-side">Menu</button>
+    <aside id="admin-side" class="adm-side" aria-label="Administration">
       <div class="adm-side-head">
         <a class="brand" href="#overview"><span class="mark" aria-hidden="true"></span><div><h1>Spaceweave</h1><p id="side-org">Administration</p></div></a>
         <div class="appearance">
@@ -52,7 +55,7 @@
       </div>
     </aside>
 
-    <div class="adm-main">
+    <main class="adm-main">
       <header class="adm-header">
         <div class="adm-header-row">
           <div class="adm-title">
@@ -64,8 +67,8 @@
         </div>
         <div id="page-tabs" class="adm-tabs" role="tablist" hidden></div>
       </header>
-      <section id="page" class="adm-page" aria-labelledby="page-title"></section>
-    </div>
+      <section id="page" class="adm-page" aria-labelledby="page-title" tabindex="-1"></section>
+    </main>
   </div>
 
   <dialog id="dialog" class="adm-dialog"></dialog>
