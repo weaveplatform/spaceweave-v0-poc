@@ -393,6 +393,11 @@ func serveCmd(app App, f *flags) *cobra.Command {
 				return err //nolint:wrapcheck // names the setup code's problem
 			}
 
+			dashboard, err := application.NewAdminDashboard(places, d.module.Plans(), people, ev.Module)
+			if err != nil {
+				return fmt.Errorf("prepare operator dashboard: %w", err)
+			}
+
 			ln, err := (&net.ListenConfig{}).Listen(cmd.Context(), "tcp", s.Addr)
 			if err != nil {
 				return fmt.Errorf("listen: %w", err)
@@ -440,6 +445,7 @@ func serveCmd(app App, f *flags) *cobra.Command {
 				Identity:  people,
 				Access:    people,
 				Events:    ev.Module,
+				Dashboard: dashboard,
 				RateLimit: limit,
 				Resources: resources.NewSampler(
 					resources.NewSource(os.DirFS("/")).Read,

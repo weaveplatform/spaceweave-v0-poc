@@ -170,6 +170,8 @@ var placeActions = map[kernel.PlaceKind][3]kernel.Action{
 func operatorAccess(method, path string) idhttp.Rule {
 	first, id, sub := segment(path, 0), segment(path, 1), segment(path, 2)
 	switch first {
+	case "dashboard":
+		return idhttp.Rule{Need: idhttp.Person}
 	case "runtime":
 		return actsOn(kernel.GetRuntimeDiagnostics, kernel.RuntimeSRN)
 	case "events", "event-types", "event-subscriptions":

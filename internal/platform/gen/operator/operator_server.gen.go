@@ -58,6 +58,21 @@ type ServerInterface interface {
 	// (POST /buildings/{buildingId}/floors)
 	CreateFloor(w http.ResponseWriter, r *http.Request, buildingId string)
 
+	// (GET /dashboard)
+	GetAdminDashboard(w http.ResponseWriter, r *http.Request, params GetAdminDashboardParams)
+
+	// (GET /dashboard/cards/{cardId}/items)
+	ListAdminDashboardCardItems(w http.ResponseWriter, r *http.Request, cardId DashboardCardPath, params ListAdminDashboardCardItemsParams)
+
+	// (DELETE /dashboard/view)
+	ResetMyAdminDashboardView(w http.ResponseWriter, r *http.Request, params ResetMyAdminDashboardViewParams)
+
+	// (GET /dashboard/view)
+	GetMyAdminDashboardView(w http.ResponseWriter, r *http.Request)
+
+	// (PUT /dashboard/view)
+	UpdateMyAdminDashboardView(w http.ResponseWriter, r *http.Request, params UpdateMyAdminDashboardViewParams)
+
 	// (GET /event-subscriptions)
 	ListEventSubscriptions(w http.ResponseWriter, r *http.Request)
 
@@ -314,6 +329,31 @@ func (_ Unimplemented) UpdateBuilding(w http.ResponseWriter, r *http.Request, bu
 
 // (POST /buildings/{buildingId}/floors)
 func (_ Unimplemented) CreateFloor(w http.ResponseWriter, r *http.Request, buildingId string) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /dashboard)
+func (_ Unimplemented) GetAdminDashboard(w http.ResponseWriter, r *http.Request, params GetAdminDashboardParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /dashboard/cards/{cardId}/items)
+func (_ Unimplemented) ListAdminDashboardCardItems(w http.ResponseWriter, r *http.Request, cardId DashboardCardPath, params ListAdminDashboardCardItemsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /dashboard/view)
+func (_ Unimplemented) ResetMyAdminDashboardView(w http.ResponseWriter, r *http.Request, params ResetMyAdminDashboardViewParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /dashboard/view)
+func (_ Unimplemented) GetMyAdminDashboardView(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /dashboard/view)
+func (_ Unimplemented) UpdateMyAdminDashboardView(w http.ResponseWriter, r *http.Request, params UpdateMyAdminDashboardViewParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -969,6 +1009,242 @@ func (siw *ServerInterfaceWrapper) CreateFloor(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateFloor(w, r, buildingId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminDashboard operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminDashboard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAdminDashboardParams
+
+	// ------------- Optional query parameter "siteId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "siteId", r.URL.Query(), &params.SiteId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "siteId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "siteId", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminDashboard(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAdminDashboardCardItems operation middleware
+func (siw *ServerInterfaceWrapper) ListAdminDashboardCardItems(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "cardId" -------------
+	var cardId DashboardCardPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "cardId", chi.URLParam(r, "cardId"), &cardId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cardId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAdminDashboardCardItemsParams
+
+	// ------------- Optional query parameter "siteId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "siteId", r.URL.Query(), &params.SiteId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "siteId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "siteId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "bucket" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "bucket", r.URL.Query(), &params.Bucket, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bucket"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bucket", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAdminDashboardCardItems(w, r, cardId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResetMyAdminDashboardView operation middleware
+func (siw *ServerInterfaceWrapper) ResetMyAdminDashboardView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ResetMyAdminDashboardViewParams
+
+	// ------------- Required query parameter "basedOn" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "basedOn", r.URL.Query(), &params.BasedOn, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "basedOn"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "basedOn", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-Spaceweave" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Spaceweave")]; found {
+		var XSpaceweave ResetMyAdminDashboardViewParamsXSpaceweave
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Spaceweave", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Spaceweave", valueList[0], &XSpaceweave, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Spaceweave", Err: err})
+			return
+		}
+
+		params.XSpaceweave = &XSpaceweave
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResetMyAdminDashboardView(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyAdminDashboardView operation middleware
+func (siw *ServerInterfaceWrapper) GetMyAdminDashboardView(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyAdminDashboardView(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateMyAdminDashboardView operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMyAdminDashboardView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateMyAdminDashboardViewParams
+
+	// ------------- Required query parameter "basedOn" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "basedOn", r.URL.Query(), &params.BasedOn, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "basedOn"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "basedOn", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "X-Spaceweave" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Spaceweave")]; found {
+		var XSpaceweave UpdateMyAdminDashboardViewParamsXSpaceweave
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Spaceweave", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Spaceweave", valueList[0], &XSpaceweave, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Spaceweave", Err: err})
+			return
+		}
+
+		params.XSpaceweave = &XSpaceweave
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateMyAdminDashboardView(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3118,6 +3394,21 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/buildings/{buildingId}/floors", wrapper.CreateFloor)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/dashboard", wrapper.GetAdminDashboard)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/dashboard/cards/{cardId}/items", wrapper.ListAdminDashboardCardItems)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/dashboard/view", wrapper.ResetMyAdminDashboardView)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/dashboard/view", wrapper.GetMyAdminDashboardView)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/dashboard/view", wrapper.UpdateMyAdminDashboardView)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/event-subscriptions", wrapper.ListEventSubscriptions)
 	})
 	r.Group(func(r chi.Router) {
@@ -3308,6 +3599,87 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 
 	return r
+}
+
+type DashboardProblem400ResponseHeaders struct {
+	CacheControl *string
+}
+type DashboardProblem400ApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers DashboardProblem400ResponseHeaders
+}
+
+type DashboardProblem401ResponseHeaders struct {
+	CacheControl *string
+}
+type DashboardProblem401ApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers DashboardProblem401ResponseHeaders
+}
+
+type DashboardProblem403ResponseHeaders struct {
+	CacheControl *string
+}
+type DashboardProblem403ApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers DashboardProblem403ResponseHeaders
+}
+
+type DashboardProblem404ResponseHeaders struct {
+	CacheControl *string
+}
+type DashboardProblem404ApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers DashboardProblem404ResponseHeaders
+}
+
+type DashboardProblem409ResponseHeaders struct {
+	CacheControl *string
+}
+type DashboardProblem409ApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers DashboardProblem409ResponseHeaders
+}
+
+type DashboardProblem413ResponseHeaders struct {
+	CacheControl *string
+}
+type DashboardProblem413ApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers DashboardProblem413ResponseHeaders
+}
+
+type DashboardProblem422ResponseHeaders struct {
+	CacheControl *string
+}
+type DashboardProblem422ApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers DashboardProblem422ResponseHeaders
+}
+
+type DashboardProblem500ResponseHeaders struct {
+	CacheControl *string
+}
+type DashboardProblem500ApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers DashboardProblem500ResponseHeaders
+}
+
+type DashboardProblem503ResponseHeaders struct {
+	CacheControl *string
+}
+type DashboardProblem503ApplicationProblemPlusJSONResponse struct {
+	Body Problem
+
+	Headers DashboardProblem503ResponseHeaders
 }
 
 type RateLimitedResponseHeaders struct {
@@ -5739,6 +6111,1014 @@ func (response CreateFloor503ApplicationProblemPlusJSONResponse) VisitCreateFloo
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminDashboardRequestObject struct {
+	Params GetAdminDashboardParams
+}
+
+type GetAdminDashboardResponseObject interface {
+	VisitGetAdminDashboardResponse(w http.ResponseWriter) error
+}
+
+type GetAdminDashboard200ResponseHeaders struct {
+	CacheControl *string
+}
+
+type GetAdminDashboard200JSONResponse struct {
+	Body    AdminDashboardSnapshot
+	Headers GetAdminDashboard200ResponseHeaders
+}
+
+func (response GetAdminDashboard200JSONResponse) VisitGetAdminDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminDashboard400ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem400ApplicationProblemPlusJSONResponse
+}
+
+func (response GetAdminDashboard400ApplicationProblemPlusJSONResponse) VisitGetAdminDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminDashboard401ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem401ApplicationProblemPlusJSONResponse
+}
+
+func (response GetAdminDashboard401ApplicationProblemPlusJSONResponse) VisitGetAdminDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminDashboard403ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem403ApplicationProblemPlusJSONResponse
+}
+
+func (response GetAdminDashboard403ApplicationProblemPlusJSONResponse) VisitGetAdminDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminDashboard404ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem404ApplicationProblemPlusJSONResponse
+}
+
+func (response GetAdminDashboard404ApplicationProblemPlusJSONResponse) VisitGetAdminDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminDashboard422ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem422ApplicationProblemPlusJSONResponse
+}
+
+func (response GetAdminDashboard422ApplicationProblemPlusJSONResponse) VisitGetAdminDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminDashboard429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response GetAdminDashboard429ApplicationProblemPlusJSONResponse) VisitGetAdminDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		w.Header().Set("RateLimit", fmt.Sprint(*response.Headers.RateLimit))
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		w.Header().Set("RateLimit-Policy", fmt.Sprint(*response.Headers.RateLimitPolicy))
+	}
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminDashboard500ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem500ApplicationProblemPlusJSONResponse
+}
+
+func (response GetAdminDashboard500ApplicationProblemPlusJSONResponse) VisitGetAdminDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminDashboard503ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem503ApplicationProblemPlusJSONResponse
+}
+
+func (response GetAdminDashboard503ApplicationProblemPlusJSONResponse) VisitGetAdminDashboardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminDashboardCardItemsRequestObject struct {
+	CardId DashboardCardPath `json:"cardId"`
+	Params ListAdminDashboardCardItemsParams
+}
+
+type ListAdminDashboardCardItemsResponseObject interface {
+	VisitListAdminDashboardCardItemsResponse(w http.ResponseWriter) error
+}
+
+type ListAdminDashboardCardItems200ResponseHeaders struct {
+	CacheControl *string
+}
+
+type ListAdminDashboardCardItems200JSONResponse struct {
+	Body    AdminDashboardItemsPage
+	Headers ListAdminDashboardCardItems200ResponseHeaders
+}
+
+func (response ListAdminDashboardCardItems200JSONResponse) VisitListAdminDashboardCardItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminDashboardCardItems400ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem400ApplicationProblemPlusJSONResponse
+}
+
+func (response ListAdminDashboardCardItems400ApplicationProblemPlusJSONResponse) VisitListAdminDashboardCardItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminDashboardCardItems401ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem401ApplicationProblemPlusJSONResponse
+}
+
+func (response ListAdminDashboardCardItems401ApplicationProblemPlusJSONResponse) VisitListAdminDashboardCardItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminDashboardCardItems403ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem403ApplicationProblemPlusJSONResponse
+}
+
+func (response ListAdminDashboardCardItems403ApplicationProblemPlusJSONResponse) VisitListAdminDashboardCardItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminDashboardCardItems404ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem404ApplicationProblemPlusJSONResponse
+}
+
+func (response ListAdminDashboardCardItems404ApplicationProblemPlusJSONResponse) VisitListAdminDashboardCardItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminDashboardCardItems422ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem422ApplicationProblemPlusJSONResponse
+}
+
+func (response ListAdminDashboardCardItems422ApplicationProblemPlusJSONResponse) VisitListAdminDashboardCardItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminDashboardCardItems429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response ListAdminDashboardCardItems429ApplicationProblemPlusJSONResponse) VisitListAdminDashboardCardItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		w.Header().Set("RateLimit", fmt.Sprint(*response.Headers.RateLimit))
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		w.Header().Set("RateLimit-Policy", fmt.Sprint(*response.Headers.RateLimitPolicy))
+	}
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminDashboardCardItems500ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem500ApplicationProblemPlusJSONResponse
+}
+
+func (response ListAdminDashboardCardItems500ApplicationProblemPlusJSONResponse) VisitListAdminDashboardCardItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminDashboardCardItems503ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem503ApplicationProblemPlusJSONResponse
+}
+
+func (response ListAdminDashboardCardItems503ApplicationProblemPlusJSONResponse) VisitListAdminDashboardCardItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetMyAdminDashboardViewRequestObject struct {
+	Params ResetMyAdminDashboardViewParams
+}
+
+type ResetMyAdminDashboardViewResponseObject interface {
+	VisitResetMyAdminDashboardViewResponse(w http.ResponseWriter) error
+}
+
+type ResetMyAdminDashboardView200ResponseHeaders struct {
+	CacheControl *string
+}
+
+type ResetMyAdminDashboardView200JSONResponse struct {
+	Body    AdminDashboardView
+	Headers ResetMyAdminDashboardView200ResponseHeaders
+}
+
+func (response ResetMyAdminDashboardView200JSONResponse) VisitResetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetMyAdminDashboardView400ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem400ApplicationProblemPlusJSONResponse
+}
+
+func (response ResetMyAdminDashboardView400ApplicationProblemPlusJSONResponse) VisitResetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetMyAdminDashboardView401ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem401ApplicationProblemPlusJSONResponse
+}
+
+func (response ResetMyAdminDashboardView401ApplicationProblemPlusJSONResponse) VisitResetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetMyAdminDashboardView403ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem403ApplicationProblemPlusJSONResponse
+}
+
+func (response ResetMyAdminDashboardView403ApplicationProblemPlusJSONResponse) VisitResetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetMyAdminDashboardView404ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem404ApplicationProblemPlusJSONResponse
+}
+
+func (response ResetMyAdminDashboardView404ApplicationProblemPlusJSONResponse) VisitResetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetMyAdminDashboardView409ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem409ApplicationProblemPlusJSONResponse
+}
+
+func (response ResetMyAdminDashboardView409ApplicationProblemPlusJSONResponse) VisitResetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetMyAdminDashboardView422ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem422ApplicationProblemPlusJSONResponse
+}
+
+func (response ResetMyAdminDashboardView422ApplicationProblemPlusJSONResponse) VisitResetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetMyAdminDashboardView429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response ResetMyAdminDashboardView429ApplicationProblemPlusJSONResponse) VisitResetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		w.Header().Set("RateLimit", fmt.Sprint(*response.Headers.RateLimit))
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		w.Header().Set("RateLimit-Policy", fmt.Sprint(*response.Headers.RateLimitPolicy))
+	}
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetMyAdminDashboardView500ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem500ApplicationProblemPlusJSONResponse
+}
+
+func (response ResetMyAdminDashboardView500ApplicationProblemPlusJSONResponse) VisitResetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetMyAdminDashboardView503ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem503ApplicationProblemPlusJSONResponse
+}
+
+func (response ResetMyAdminDashboardView503ApplicationProblemPlusJSONResponse) VisitResetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyAdminDashboardViewRequestObject struct {
+}
+
+type GetMyAdminDashboardViewResponseObject interface {
+	VisitGetMyAdminDashboardViewResponse(w http.ResponseWriter) error
+}
+
+type GetMyAdminDashboardView200ResponseHeaders struct {
+	CacheControl *string
+}
+
+type GetMyAdminDashboardView200JSONResponse struct {
+	Body    AdminDashboardView
+	Headers GetMyAdminDashboardView200ResponseHeaders
+}
+
+func (response GetMyAdminDashboardView200JSONResponse) VisitGetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyAdminDashboardView400ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem400ApplicationProblemPlusJSONResponse
+}
+
+func (response GetMyAdminDashboardView400ApplicationProblemPlusJSONResponse) VisitGetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyAdminDashboardView401ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem401ApplicationProblemPlusJSONResponse
+}
+
+func (response GetMyAdminDashboardView401ApplicationProblemPlusJSONResponse) VisitGetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyAdminDashboardView403ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem403ApplicationProblemPlusJSONResponse
+}
+
+func (response GetMyAdminDashboardView403ApplicationProblemPlusJSONResponse) VisitGetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyAdminDashboardView404ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem404ApplicationProblemPlusJSONResponse
+}
+
+func (response GetMyAdminDashboardView404ApplicationProblemPlusJSONResponse) VisitGetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyAdminDashboardView422ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem422ApplicationProblemPlusJSONResponse
+}
+
+func (response GetMyAdminDashboardView422ApplicationProblemPlusJSONResponse) VisitGetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyAdminDashboardView429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response GetMyAdminDashboardView429ApplicationProblemPlusJSONResponse) VisitGetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		w.Header().Set("RateLimit", fmt.Sprint(*response.Headers.RateLimit))
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		w.Header().Set("RateLimit-Policy", fmt.Sprint(*response.Headers.RateLimitPolicy))
+	}
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyAdminDashboardView500ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem500ApplicationProblemPlusJSONResponse
+}
+
+func (response GetMyAdminDashboardView500ApplicationProblemPlusJSONResponse) VisitGetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyAdminDashboardView503ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem503ApplicationProblemPlusJSONResponse
+}
+
+func (response GetMyAdminDashboardView503ApplicationProblemPlusJSONResponse) VisitGetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyAdminDashboardViewRequestObject struct {
+	Params UpdateMyAdminDashboardViewParams
+	Body   *UpdateMyAdminDashboardViewJSONRequestBody
+}
+
+type UpdateMyAdminDashboardViewResponseObject interface {
+	VisitUpdateMyAdminDashboardViewResponse(w http.ResponseWriter) error
+}
+
+type UpdateMyAdminDashboardView200ResponseHeaders struct {
+	CacheControl *string
+}
+
+type UpdateMyAdminDashboardView200JSONResponse struct {
+	Body    AdminDashboardView
+	Headers UpdateMyAdminDashboardView200ResponseHeaders
+}
+
+func (response UpdateMyAdminDashboardView200JSONResponse) VisitUpdateMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyAdminDashboardView400ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem400ApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMyAdminDashboardView400ApplicationProblemPlusJSONResponse) VisitUpdateMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyAdminDashboardView401ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem401ApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMyAdminDashboardView401ApplicationProblemPlusJSONResponse) VisitUpdateMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyAdminDashboardView403ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem403ApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMyAdminDashboardView403ApplicationProblemPlusJSONResponse) VisitUpdateMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyAdminDashboardView404ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem404ApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMyAdminDashboardView404ApplicationProblemPlusJSONResponse) VisitUpdateMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyAdminDashboardView409ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem409ApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMyAdminDashboardView409ApplicationProblemPlusJSONResponse) VisitUpdateMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyAdminDashboardView413ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem413ApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMyAdminDashboardView413ApplicationProblemPlusJSONResponse) VisitUpdateMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyAdminDashboardView422ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem422ApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMyAdminDashboardView422ApplicationProblemPlusJSONResponse) VisitUpdateMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyAdminDashboardView429ApplicationProblemPlusJSONResponse struct {
+	RateLimitedApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMyAdminDashboardView429ApplicationProblemPlusJSONResponse) VisitUpdateMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimit != nil {
+		w.Header().Set("RateLimit", fmt.Sprint(*response.Headers.RateLimit))
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		w.Header().Set("RateLimit-Policy", fmt.Sprint(*response.Headers.RateLimitPolicy))
+	}
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyAdminDashboardView500ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem500ApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMyAdminDashboardView500ApplicationProblemPlusJSONResponse) VisitUpdateMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMyAdminDashboardView503ApplicationProblemPlusJSONResponse struct {
+	DashboardProblem503ApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateMyAdminDashboardView503ApplicationProblemPlusJSONResponse) VisitUpdateMyAdminDashboardViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.CacheControl != nil {
+		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	}
 	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
@@ -17548,6 +18928,21 @@ type StrictServerInterface interface {
 	// (POST /buildings/{buildingId}/floors)
 	CreateFloor(ctx context.Context, request CreateFloorRequestObject) (CreateFloorResponseObject, error)
 
+	// (GET /dashboard)
+	GetAdminDashboard(ctx context.Context, request GetAdminDashboardRequestObject) (GetAdminDashboardResponseObject, error)
+
+	// (GET /dashboard/cards/{cardId}/items)
+	ListAdminDashboardCardItems(ctx context.Context, request ListAdminDashboardCardItemsRequestObject) (ListAdminDashboardCardItemsResponseObject, error)
+
+	// (DELETE /dashboard/view)
+	ResetMyAdminDashboardView(ctx context.Context, request ResetMyAdminDashboardViewRequestObject) (ResetMyAdminDashboardViewResponseObject, error)
+
+	// (GET /dashboard/view)
+	GetMyAdminDashboardView(ctx context.Context, request GetMyAdminDashboardViewRequestObject) (GetMyAdminDashboardViewResponseObject, error)
+
+	// (PUT /dashboard/view)
+	UpdateMyAdminDashboardView(ctx context.Context, request UpdateMyAdminDashboardViewRequestObject) (UpdateMyAdminDashboardViewResponseObject, error)
+
 	// (GET /event-subscriptions)
 	ListEventSubscriptions(ctx context.Context, request ListEventSubscriptionsRequestObject) (ListEventSubscriptionsResponseObject, error)
 
@@ -18137,6 +19532,142 @@ func (sh *strictHandler) CreateFloor(w http.ResponseWriter, r *http.Request, bui
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateFloorResponseObject); ok {
 		if err := validResponse.VisitCreateFloorResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminDashboard operation middleware
+func (sh *strictHandler) GetAdminDashboard(w http.ResponseWriter, r *http.Request, params GetAdminDashboardParams) {
+	var request GetAdminDashboardRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdminDashboard(ctx, request.(GetAdminDashboardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminDashboard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminDashboardResponseObject); ok {
+		if err := validResponse.VisitGetAdminDashboardResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAdminDashboardCardItems operation middleware
+func (sh *strictHandler) ListAdminDashboardCardItems(w http.ResponseWriter, r *http.Request, cardId DashboardCardPath, params ListAdminDashboardCardItemsParams) {
+	var request ListAdminDashboardCardItemsRequestObject
+
+	request.CardId = cardId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListAdminDashboardCardItems(ctx, request.(ListAdminDashboardCardItemsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAdminDashboardCardItems")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAdminDashboardCardItemsResponseObject); ok {
+		if err := validResponse.VisitListAdminDashboardCardItemsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResetMyAdminDashboardView operation middleware
+func (sh *strictHandler) ResetMyAdminDashboardView(w http.ResponseWriter, r *http.Request, params ResetMyAdminDashboardViewParams) {
+	var request ResetMyAdminDashboardViewRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResetMyAdminDashboardView(ctx, request.(ResetMyAdminDashboardViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResetMyAdminDashboardView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResetMyAdminDashboardViewResponseObject); ok {
+		if err := validResponse.VisitResetMyAdminDashboardViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyAdminDashboardView operation middleware
+func (sh *strictHandler) GetMyAdminDashboardView(w http.ResponseWriter, r *http.Request) {
+	var request GetMyAdminDashboardViewRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyAdminDashboardView(ctx, request.(GetMyAdminDashboardViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyAdminDashboardView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyAdminDashboardViewResponseObject); ok {
+		if err := validResponse.VisitGetMyAdminDashboardViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateMyAdminDashboardView operation middleware
+func (sh *strictHandler) UpdateMyAdminDashboardView(w http.ResponseWriter, r *http.Request, params UpdateMyAdminDashboardViewParams) {
+	var request UpdateMyAdminDashboardViewRequestObject
+
+	request.Params = params
+
+	var body UpdateMyAdminDashboardViewJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateMyAdminDashboardView(ctx, request.(UpdateMyAdminDashboardViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateMyAdminDashboardView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateMyAdminDashboardViewResponseObject); ok {
+		if err := validResponse.VisitUpdateMyAdminDashboardViewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
