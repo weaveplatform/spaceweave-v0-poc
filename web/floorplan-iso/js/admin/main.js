@@ -176,7 +176,10 @@ async function start() {
     return;
   }
   state.client = createAdminClient(globalThis.fetch, { onSignedOut: toSignIn });
-  dashboard = createDashboard({ client: state.client, h, btn, linkFor: dashboardResource, notify: toast });
+  dashboard = createDashboard({
+    client: state.client, personId: state.me.id, h, btn, linkFor: dashboardResource, notify: toast,
+    collectionHref: (id) => routeHash('overview', id === 'overview' ? '' : id),
+  });
   paintAccount();
   $('#shell').hidden = false;
   try {
@@ -342,6 +345,13 @@ function go(id, tab = '') {
 
 window.addEventListener('hashchange', async () => {
   if (!state.client) return;
+  if (showingDashboard && ['', 'overview'].includes(parseRoute(location.hash).id)) {
+    setSideMenu(false);
+    readRoute();
+    dashboard.selectCollection(state.route.tab);
+    $('#page').scrollTop = 0;
+    return;
+  }
   setSideMenu(false);
   try {
     const requested = parseRoute(location.hash).id || homeFor(state.me);
@@ -388,7 +398,7 @@ function render() {
     if (!showingDashboard) {
       showingDashboard = true;
       paint({ title: 'Dashboard', body: [dashboard.element] });
-      dashboard.activate();
+      dashboard.activate(state.route.tab);
     }
     return;
   }
