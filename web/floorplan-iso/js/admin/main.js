@@ -17,11 +17,14 @@ import { BUILTIN_THEMES } from '../brand/tokens.js';
 import { applyIdentity, identityView, loadBrand, themesFor } from '../brand/identity.js';
 import { createAdminClient } from './client.js';
 import { createDashboard } from './dashboard.js';
+import { createAccessLayout } from './access-layout.js';
+import { PEOPLE_PAGE_SIZE, readAccessSection, readPeople } from './access-data.js';
+import { accessHome, accessLabel, accessSection, drawAdminNav, isAccessSection, isManagedSection, searchAdmin } from './navigation.js';
 import { icon } from './icons.js';
 import {
   MAX_NAME, MAX_ADDRESS, MIN_ORDINAL, MAX_ORDINAL, STATUS_GROUPS, SITE_STEPS,
   indexPlaces, trail, floorsOfPlans, unassigned, revisions, nextOrdinal, statusGroup, placePath,
-  searchPlaces, planFacets, filterPlans, checkSiteStep,
+  planFacets, filterPlans, checkSiteStep,
   checkOrganisation, checkSite, checkBuilding, checkFloor, siteInput, explain,
   initials, sectionsFor, homeFor, may, detailOf, detailHref, parseRoute, routeHash, candidates, memberCountText, activeMembers, advisorRows, DETAIL_PAGES, policyStarter, checkPolicyName, jsonProblem, prettyPolicy,
   FINDING_TONES, FINDING_LABELS, blocking, OUTCOMES, reasonText, viaText, POLICY_TYPES, POLICY_KINDS, filterPolicies,
@@ -48,12 +51,12 @@ const KIND_ICON = { site: 'site', building: 'building', floor: 'floor' };
 const state = {
   client: null,
   me: null,
-  access: { users: null, roles: null, tokens: null, settings: null, mine: null, query: '', status: '' },
+  access: { users: null, roles: null, tokens: null, settings: null, mine: null, query: '', status: '', start: 0, groupQuery: '', applicationQuery: '', personalQuery: '', subscriptionQuery: '' },
   // The audit log keeps its filters, the pages loaded so far and which rows
   // are open; the subscriptions pages keep which deliveries are open.
   events: {
     filters: { type: '', actor: '', subject: '', range: 'week', since: '', until: '' },
-    items: null, next: null, types: null, open: new Set(),
+    items: null, next: null, types: null, open: new Set(), auditUsers: [], auditTokens: [], queryTicket: 0, error: null, loading: false,
     subscriptions: null, subscription: null, deliveries: null, openDeliveries: new Set(),
   },
   iam: {
@@ -63,11 +66,12 @@ const state = {
   places: null,
   index: new Map(),
   plans: [],
+  workbenchLoaded: false,
   info: null,
   route: { id: 'overview', tab: '' },
   filters: { query: '', groups: new Set(), placement: new Set() },
-  placesOpen: false,
-  toolsOpen: false,
+  navOpen: {},
+  sectionRead: null,
   poll: 0,
 };
 
@@ -136,6 +140,8 @@ function statusBadge(status) {
   return h('span', { class: 'adm-badge' }, h('span', { class: `dot ${tone}` }), label);
 }
 
+const accessUI = createAccessLayout({ h, btn, empty });
+
 const when = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
 const plural = (n, noun) => (n === 1 ? `1 ${noun}` : `${n} ${noun}s`);
 const planTitle = (p) => p?.title || p?.id || '';
@@ -158,8 +164,6 @@ function paintAccount() {
   $('#account-name').textContent = me.name;
   $('#account-email').textContent = me.email ?? '';
   $('#menu-tokens').hidden = !may(me, 'identity:ListPersonalTokens');
-  // The place search only finds places, which only a places manager sees.
-  $('.adm-search').hidden = !may(me, 'places:ListSites');
 }
 
 $('#sign-out').addEventListener('click', async () => {
@@ -213,14 +217,28 @@ async function refresh() {
   const generation = ++refreshGeneration;
   const requested = parseRoute(location.hash).id || homeFor(state.me);
   const loadingDashboard = requested === 'overview';
+  const loadingAccess = isManagedSection(requested) || requested === 'access' && accessHome(state.me);
   const placing = may(state.me, 'places:ListSites');
   if (loadingDashboard) {
     readRoute();
     render();
     clearTimeout(state.poll);
   }
+  if (loadingAccess) {
+    readRoute();
+    const [places] = await Promise.all([
+      placing ? state.client.places().catch(() => state.places) : null,
+      loadSection({ showLoading: state.sectionRead?.id !== state.route.id }),
+    ]);
+    if (generation !== refreshGeneration) return;
+    state.places = places;
+    state.index = places ? indexPlaces(places) : new Map();
+    clearTimeout(state.poll);
+    render();
+    return;
+  }
   const [places, plans, info] = await Promise.all([
-    placing ? state.client.places() : Promise.resolve(null),
+    placing ? state.client.places().catch((err) => { if (loadingDashboard) return state.places; throw err; }) : Promise.resolve(null),
     placing && !loadingDashboard ? listPlans().catch(() => []) : Promise.resolve(state.plans),
     state.info || !placing || loadingDashboard ? Promise.resolve(state.info) : api.info().catch(() => null),
   ]);
@@ -228,67 +246,88 @@ async function refresh() {
   state.places = places;
   state.index = places ? indexPlaces(places) : new Map();
   state.plans = plans;
+  if (placing && !loadingDashboard) state.workbenchLoaded = true;
   state.info = info;
   readRoute();
   if (loadingDashboard) {
     renderSidebar();
     return;
   }
-  await loadSection();
+  await loadSection({ showLoading: state.sectionRead?.id !== state.route.id });
   if (generation !== refreshGeneration) return;
   render();
   schedulePoll();
 }
 
-// The access sections read what they show when opened, and again after a
-// change, rather than all of it on every refresh.
-async function loadSection() {
-  const a = state.access;
-  const id = state.route.id;
-  const roles = () => state.client.groups().then((r) => { a.roles = r; });
-  const iam = state.iam;
-  const detail = detailOf(id);
-  if (detail) {
-    await loadDetail(detail);
+// A route owns its read result. A late request from another route or a
+// previous filter cannot overwrite the visible record.
+async function loadSection({ showLoading = false } = {}) {
+  const { id, tab } = state.route;
+  if (isManagedSection(id)) {
+    const read = { id, tab, status: 'loading' };
+    state.sectionRead = read;
+    if (id === 'users') state.access.peopleTicket = (state.access.peopleTicket ?? 0) + 1;
+    if (id === 'audit') state.events.queryTicket += 1;
+    if (showLoading) render();
+    try {
+      const data = await readAccessSection({ id, tab }, {
+        client: state.client, api, person: state.me,
+        access: { ...state.access }, events: { ...state.events, filters: { ...state.events.filters } },
+      });
+      if (state.sectionRead !== read || state.route.id !== id || state.route.tab !== tab) return;
+      for (const key of ['access', 'iam', 'events']) Object.assign(state[key], data?.[key]);
+      if (id === 'users') {
+        state.access.peopleBusy = false;
+        state.access.peopleError = null;
+      }
+      if (id === 'audit') {
+        state.events.error = null;
+        state.events.loading = false;
+      }
+      read.status = 'ready';
+    } catch (err) {
+      if (state.sectionRead !== read || state.route.id !== id || state.route.tab !== tab) return;
+      read.status = 'error';
+      read.error = err;
+    }
     return;
   }
-  if (id === 'policies') iam.policies = (await state.client.policies()).policies;
-  else if (id === 'guardrails') {
-    const [g, p] = await Promise.all([state.client.guardrails(), state.client.policies({ kind: 'guardrail' })]);
-    iam.guardrails = g.guardrails;
-    iam.policies = p.policies;
-  } else if (id === 'simulator') {
+
+  state.sectionRead = null;
+  if (id === 'simulator') {
+    const optional = (load) => load().catch(() => {});
     await Promise.all([
-      state.client.users({ count: 200 }).then((p) => { a.users = p; }).catch(() => {}),
-      roles().catch(() => {}),
-      state.client.applicationTokens().then((t) => { a.tokens = t.tokens; }).catch(() => {}),
+      optional(async () => { state.access.simulatorUsers = await state.client.users({ count: 200 }); }),
+      optional(async () => { state.access.roles = await state.client.groups(); }),
+      optional(async () => { state.access.tokens = (await state.client.applicationTokens()).tokens; }),
     ]);
-  } else if (id === 'actions') iam.catalogue ??= (await api.actions()).actions;
-  else if (id === 'users') await Promise.all([state.client.users({ q: a.query, status: a.status, count: 200 }).then((p) => { a.users = p; }), roles()]);
-  else if (id === 'groups') await roles();
-  else if (id === 'api-tokens') await Promise.all([state.client.applicationTokens().then((t) => { a.tokens = t.tokens; }), roles()]);
-  else if (id === 'sso') await Promise.all([state.client.providers().then((p) => { a.providers = p.providers; }), roles()]);
-  else if (id === 'sign-in') a.settings = await state.client.accessSettings();
-  else if (id === 'audit') {
-    // People and tokens fill the "who" picker; without the right to list
-    // them it still takes an actor typed in.
-    await Promise.all([
-      loadEvents(),
-      eventCatalogue(),
-      state.client.users({ count: 200 }).then((p) => { a.users = p; }).catch(() => {}),
-      state.client.applicationTokens().then((t) => { a.tokens = t.tokens; }).catch(() => {}),
-    ]);
-  } else if (id === 'webhooks') {
-    await Promise.all([state.client.eventSubscriptions().then((r) => { state.events.subscriptions = r.subscriptions; }), eventCatalogue()]);
-  }
-  else if (id === 'tokens') a.mine = (await api.myTokens()).tokens;
+  } else if (id === 'actions') state.iam.catalogue ??= (await api.actions()).actions;
+}
+
+async function reloadAccess() {
+  await loadSection({ showLoading: true });
+  render();
+}
+
+function accessReadPage(id) {
+  if (!isManagedSection(id)) return null;
+  const read = state.sectionRead;
+  if (read?.id === id && read.tab === state.route.tab && read.status === 'ready') return null;
+  const error = read?.id === id && read.tab === state.route.tab ? read.error : null;
+  const heading = error?.status === 403 ? 'Access denied' : error?.status === 404 ? 'Item unavailable' : error ? 'Could not load this page' : 'Loading…';
+  return {
+    title: accessLabel(id),
+    body: [accessUI.status({ heading, loading: !error, text: error ? explain(error).message : null, retry: error ? reloadAccess : null })],
+  };
 }
 
 // Plans being traced change status on their own; keep the page in step
 // while any is, as the floor plans page does.
 function schedulePoll() {
   clearTimeout(state.poll);
-  if (!state.client || state.route.id === 'overview' || !state.plans.some((p) => WORKING.has(p.status))) return;
+  const { id } = state.route;
+  const workbench = id !== 'overview' && (PLACE_PAGES.has(id) || state.index.has(id));
+  if (!state.client || !workbench || !state.plans.some((p) => WORKING.has(p.status))) return;
   state.poll = setTimeout(() => {
     if (document.hidden) return schedulePoll();
     refresh().catch(() => schedulePoll());
@@ -320,7 +359,7 @@ function readRoute() {
   const { id, tab } = parseRoute(location.hash);
   const allowed = new Set(sectionsFor(state.me));
   const home = homeFor(state.me);
-  let target = id || home;
+  let target = id === 'access' ? accessHome(state.me) || home : id || home;
   if (state.places && target === state.places.organisation.id) target = 'organisation';
   const detail = detailOf(target);
   const known = detail ? allowed.has(DETAIL_PAGES[detail.kind])
@@ -343,15 +382,21 @@ function go(id, tab = '') {
 window.addEventListener('hashchange', async () => {
   if (!state.client) return;
   setSideMenu(false);
+  const previous = state.route.id;
+  const hadTabFocus = document.activeElement?.matches('#page-tabs [role="tab"]');
   try {
     const requested = parseRoute(location.hash).id || homeFor(state.me);
-    if (showingDashboard || requested === 'overview') {
+    const openingWorkbench = requested === 'plans' || requested === 'organisation' || state.index.has(requested);
+    if (showingDashboard || requested === 'overview' || openingWorkbench && !state.workbenchLoaded) {
       await refresh();
     } else {
       const generation = ++refreshGeneration;
       readRoute();
-      await loadSection();
-      if (generation === refreshGeneration) render();
+      await loadSection({ showLoading: true });
+      if (generation === refreshGeneration) {
+        render();
+        if (hadTabFocus && state.route.id === previous) $('#page-tabs [aria-selected="true"]')?.focus({ preventScroll: true });
+      }
     }
   } catch (err) {
     toast(explain(err).message, true);
@@ -383,6 +428,16 @@ function render() {
   const { id } = state.route;
   const nextDashboard = id === 'overview';
   document.body.classList.toggle('admin-dashboard', nextDashboard);
+  document.body.classList.toggle('admin-access', isManagedSection(id));
+  const rail = $('#access-navigation');
+  const inAccess = isAccessSection(id);
+  rail.hidden = !inAccess;
+  $('#admin-main').classList.toggle('with-access-nav', inAccess);
+  const key = inAccess ? accessSection(id) : '';
+  if (rail.dataset.active !== key) {
+    rail.dataset.active = key;
+    rail.replaceChildren(...accessUI.nav(state.me, id, go));
+  }
   renderSidebar();
   if (nextDashboard) {
     if (!showingDashboard) {
@@ -396,12 +451,12 @@ function render() {
   showingDashboard = false;
   const detail = detailOf(id);
   const view = id === 'none' ? nothingPage()
-    : detail ? detailPage(detail)
+    : accessReadPage(id) ?? (detail ? detailPage(detail)
     : ACCESS_VIEWS[id] ? ACCESS_VIEWS[id]()
       : id === 'organisation' && state.places ? organisationPage()
         : id === 'plans' ? plansPage()
           : id === 'organisation' ? nothingPage()
-            : { site: sitePage, building: buildingPage, floor: floorPage }[state.index.get(id).kind](state.index.get(id).record);
+            : { site: sitePage, building: buildingPage, floor: floorPage }[state.index.get(id).kind](state.index.get(id).record));
   // A place's page says its SRN, the name a policy's Resource matches.
   if (view.srn === undefined) view.srn = id === 'organisation' ? state.places?.organisation.srn : state.index.get(id)?.record.srn;
   paint(view);
@@ -409,6 +464,8 @@ function render() {
 
 /** paint puts a page description on the page: header, tabs and body. */
 function paint({ title, srn, crumbs = [], actions = [], tabs = [], tab, body, split = false }) {
+  closeMenu();
+  const focus = document.activeElement?.dataset.accessFocus;
   $('#page-title').textContent = title;
   const srnLine = $('#page-srn');
   srnLine.hidden = !srn;
@@ -416,17 +473,34 @@ function paint({ title, srn, crumbs = [], actions = [], tabs = [], tab, body, sp
   $('#crumbs').hidden = crumbs.length === 0;
   $('#crumbs').replaceChildren(...crumbs.flatMap(([label, href], i) => [
     i ? icon('chevronRight', { size: 12 }) : null, h('a', { href, text: label })]).filter(Boolean));
-  $('#page-actions').replaceChildren(...actions);
+  $('#page-actions').replaceChildren(...actions.filter(Boolean));
   const strip = $('#page-tabs');
   strip.hidden = tabs.length === 0;
   strip.replaceChildren(...tabs.map(([id, label]) => h('button', {
-    type: 'button', role: 'tab', class: 'adm-tab', 'aria-selected': String(id === tab),
-    onclick: () => go(state.route.id, id),
+    type: 'button', role: 'tab', class: 'adm-tab', 'aria-selected': String(id === tab), 'aria-controls': 'page',
+    tabindex: id === tab ? 0 : -1,
+    onclick: (event) => { event.currentTarget.focus(); go(state.route.id, id); },
   }, label)));
   const page = $('#page');
   page.classList.toggle('split', split);
-  page.replaceChildren(...body);
+  if (tabs.length) page.setAttribute('role', 'tabpanel');
+  else page.removeAttribute('role');
+  page.replaceChildren(...body.filter(Boolean));
+  if (focus) [...page.querySelectorAll('[data-access-focus]')].find((el) => el.dataset.accessFocus === focus)?.focus({ preventScroll: true });
 }
+
+$('#page-tabs').addEventListener('keydown', (event) => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  const tabs = [...event.currentTarget.querySelectorAll('[role="tab"]')];
+  const at = tabs.indexOf(document.activeElement);
+  if (at < 0) return;
+  event.preventDefault();
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+    : (at + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+  tabs[at].tabIndex = -1;
+  tabs[next].tabIndex = 0;
+  tabs[next].focus();
+});
 
 function pickTab(tabs) {
   return tabs.some(([id]) => id === state.route.tab) ? state.route.tab : tabs[0][0];
@@ -443,89 +517,53 @@ function setSideMenu(open) {
   $('#shell').dataset.menuOpen = String(open);
   sideToggle.setAttribute('aria-expanded', String(open));
 }
-sideToggle.prepend(icon('overview', { size: 16 }));
+sideToggle.prepend(icon('menu', { size: 16 }));
 sideToggle.addEventListener('click', () => setSideMenu(sideToggle.getAttribute('aria-expanded') !== 'true'));
 
 function renderNav() {
-  const { id } = state.route;
-  const current = (target) => (id === target ? 'page' : null);
-  const item = (target, label, name, extra) => h('a', { class: 'adm-nav-item', href: `#${target}`, 'aria-current': current(target) },
-    icon(name, { size: 18 }), h('span', { class: 'name', text: label }), extra);
-  const leaf = (node, children = []) => h('li', {},
-    h('a', { class: 'adm-nav-item', href: `#${node.id}`, 'aria-current': current(node.id), title: node.name },
-      icon(KIND_ICON[node.kind], { size: 15 }), h('span', { class: 'name', text: node.name }),
-      node.kind === 'floor' ? h('span', { class: `dot ${node.current ? 'ok' : 'hollow'}`, title: node.current ? 'Has a current floor plan' : 'No current floor plan' }) : null),
-    children.length ? h('ul', {}, children) : null);
-  const tree = h('ul', { class: 'adm-tree' },
-    (state.places?.sites ?? []).map((s) => leaf({ ...s, kind: 'site' },
-      (s.buildings ?? []).map((b) => leaf({ ...b, kind: 'building' },
-        (b.floors ?? []).map((f) => leaf({ ...f, kind: 'floor' })))))),
-    may(state.me, 'places:CreateSite') ? h('li', {}, h('button', { type: 'button', class: 'adm-nav-item adm-tree-add', onclick: createSiteWizard },
-      icon('plus', { size: 15 }), h('span', { class: 'name', text: 'Create site' }))) : null);
-  const group = h('div', { class: 'adm-nav-group', 'data-open': String(state.placesOpen) },
-    h('button', {
-      type: 'button', 'aria-expanded': String(state.placesOpen),
-      onclick: () => { state.placesOpen = !state.placesOpen; renderNav(); },
-    }, icon('places', { size: 18 }), 'Places', icon('chevronDown', { size: 16 })), tree);
-  const allowed = new Set(sectionsFor(state.me));
-  const loose = id === 'overview' ? 0 : unassigned(state.plans, state.index).length;
-  const access = ['users', 'groups', 'api-tokens', 'policies', 'guardrails', 'sso', 'sign-in', 'audit', 'webhooks'];
-  const tools = ['simulator', 'actions'];
-  $('#side-nav').replaceChildren(...[
-    allowed.has('overview') && item('overview', 'Dashboard', 'overview'),
-    (allowed.has('places') || allowed.has('plans')) && h('p', { class: 'adm-nav-label', text: 'Workplace' }),
-    allowed.has('places') && group,
-    allowed.has('plans') && item('plans', 'Floor plans', 'plans', loose ? h('span', { class: 'adm-count attention', title: `${loose} not on a floor`, text: String(loose) }) : null),
-    access.some((x) => allowed.has(x)) && h('p', { class: 'adm-nav-label', text: 'Access management' }),
-    allowed.has('users') && item('users', 'Users', 'users'),
-    allowed.has('groups') && item('groups', 'User groups', 'shield'),
-    allowed.has('api-tokens') && item('api-tokens', 'Application tokens', 'key'),
-    allowed.has('policies') && item('policies', 'Policies', 'doc'),
-    allowed.has('guardrails') && item('guardrails', 'Guardrails', 'lock'),
-    allowed.has('sso') && item('sso', 'Single sign-on', 'signIn'),
-    allowed.has('sign-in') && item('sign-in', 'Sign-in settings', 'lock'),
-    allowed.has('audit') && item('audit', 'Audit log', 'history'),
-    allowed.has('webhooks') && item('webhooks', 'Event subscriptions', 'send'),
-    (allowed.has('organisation') || allowed.has('tokens')) && h('p', { class: 'adm-nav-label', text: 'Settings' }),
-    allowed.has('organisation') && item('organisation', 'Organisation', 'organisation'),
-    allowed.has('tokens') && item('tokens', 'Your tokens', 'key'),
-    (allowed.has('simulator') || allowed.has('organisation')) && h('details', { class: 'adm-nav-tools',
-      open: state.toolsOpen || tools.includes(id), ontoggle: (event) => { if (event.target.isConnected) state.toolsOpen = event.target.open; } },
-      h('summary', { class: 'adm-nav-item' }, icon('settings', { size: 18 }), 'Tools', icon('chevronDown', { size: 15 })),
-      allowed.has('simulator') ? item('simulator', 'Policy simulator', 'check') : null,
-      allowed.has('actions') ? item('actions', 'Actions reference', 'info') : null),
-  ].filter(Boolean));
+  drawAdminNav($('#side-nav'), state, { h, icon, createSite: createSiteWizard, may, routeHash });
 }
 
-// The place search: type to filter, arrows to move, Enter to open.
-(function placeSearch() {
+// Search permitted destinations and places, using the same index as the sidebar.
+(function adminSearch() {
   const input = $('#place-search');
   const list = $('#search-results');
   $('#search-icon').replaceWith(icon('search', { size: 16 }));
   let results = [];
   let active = 0;
-  const close = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); };
+  const close = () => {
+    list.hidden = true;
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+  };
   const show = () => {
     const q = input.value;
-    results = searchPlaces(state.index, q);
+    results = searchAdmin(state.me, state.index, q);
     active = Math.min(active, Math.max(0, results.length - 1));
     if (!q.trim()) return close();
     list.replaceChildren(...(results.length ? results.map((r, i) => h('li', {
-      role: 'option', 'aria-selected': String(i === active),
-      onmousedown: (e) => { e.preventDefault(); choose(i); },
-    }, icon(KIND_ICON[r.kind], { size: 16 }), h('span', { text: r.name }), h('small', { text: r.path || 'Site' })))
-      : [h('li', { class: 'empty', text: 'No places match.' })]));
+      id: `nav-result-${i}`, role: 'option', 'aria-selected': String(i === active),
+      onmousedown: (e) => e.preventDefault(), onclick: () => choose(i),
+    }, icon(r.icon, { size: 16 }), h('span', { text: r.name }), h('small', { text: r.path || 'Place' })))
+      : [h('li', { class: 'empty', text: 'No destinations match.' })]));
     list.hidden = false;
     input.setAttribute('aria-expanded', 'true');
+    if (results.length) {
+      input.setAttribute('aria-activedescendant', `nav-result-${active}`);
+      if (active > 0) list.children[active].scrollIntoView({ block: 'nearest' });
+    } else input.removeAttribute('aria-activedescendant');
   };
   const choose = (i) => {
     const r = results[i];
     if (!r) return;
     input.value = '';
     close();
+    setSideMenu(false);
+    $('#page').focus({ preventScroll: true });
     go(r.id);
   };
   input.addEventListener('input', () => { active = 0; show(); });
+  input.addEventListener('focus', show);
   input.addEventListener('blur', close);
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -541,8 +579,9 @@ function renderNav() {
     }
   });
   document.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !$('#shell').hidden) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !$('#shell').hidden && !document.querySelector('dialog[open]')) {
       e.preventDefault();
+      setSideMenu(true);
       input.focus();
       input.select();
     }
@@ -553,31 +592,66 @@ function renderNav() {
 // One menu is open at a time, so one pair of document listeners serves all
 // of them however often the page is drawn again.
 let openMenu = null;
-function closeMenu() {
+function closeMenu(restore = false) {
   if (!openMenu) return;
-  openMenu.panel.hidden = true;
-  openMenu.button.setAttribute('aria-expanded', 'false');
+  const { button, panel, home } = openMenu;
   openMenu = null;
+  panel.hidden = true;
+  button.setAttribute('aria-expanded', 'false');
+  if (home) {
+    panel.classList.remove('adm-menu-floating');
+    if (home.isConnected) home.append(panel);
+    else panel.remove();
+  }
+  if (restore) button.focus({ preventScroll: true });
 }
 document.addEventListener('click', (e) => { if (openMenu && !openMenu.panel.contains(e.target)) closeMenu(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && openMenu) {
+    event.preventDefault();
+    closeMenu(true);
+  }
+});
+document.addEventListener('scroll', () => { if (openMenu?.home) closeMenu(); }, true);
+window.addEventListener('resize', () => { if (openMenu?.home) closeMenu(); });
 function menu(button, panel) {
   button.addEventListener('click', (e) => {
     e.stopPropagation();
     const wasOpen = openMenu?.panel === panel;
     closeMenu();
     if (wasOpen) return;
+    const home = panel.classList.contains('adm-menu-down') && isManagedSection(state.route.id) ? panel.parentElement : null;
     panel.hidden = false;
+    if (home) {
+      const anchor = button.getBoundingClientRect();
+      document.body.append(panel);
+      panel.classList.add('adm-menu-floating');
+      const { width, height } = panel.getBoundingClientRect();
+      panel.style.left = `${Math.max(8, anchor.right - width)}px`;
+      panel.style.top = `${Math.max(8, anchor.bottom + height + 8 > innerHeight ? anchor.top - height - 4 : anchor.bottom + 4)}px`;
+    }
     button.setAttribute('aria-expanded', 'true');
-    openMenu = { button, panel };
+    openMenu = { button, panel, home };
+    panel.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
   });
-  panel.addEventListener('click', () => closeMenu());
+  panel.addEventListener('keydown', (event) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const items = [...panel.querySelectorAll('[role="menuitem"]:not([hidden])')];
+    if (!items.length) return;
+    event.preventDefault();
+    const at = items.indexOf(document.activeElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+      : (at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+    items[next].focus({ preventScroll: true });
+  });
+  panel.addEventListener('click', () => closeMenu(!document.querySelector('dialog[open]')));
 }
 menu($('#account-open'), $('#account-menu'));
 for (const el of document.querySelectorAll('[data-icon]')) el.replaceWith(icon(el.dataset.icon, { size: 18 }));
 
 /** A "more" button whose menu holds actions such as Delete. */
 function moreMenu(items) {
+  if (!items.length) return null;
   const button = h('button', { type: 'button', class: 'adm-btn', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-label': 'More actions', title: 'More actions' }, icon('more', { size: 18 }));
   const panel = h('div', { class: 'adm-menu adm-menu-down', role: 'menu', hidden: true },
     items.map(({ label, onclick, danger, icon: name }) => h('button', { type: 'button', role: 'menuitem', class: danger ? 'adm-menu-danger' : null, onclick },
@@ -592,6 +666,7 @@ function closeDialog() {
   const d = $('#dialog');
   if (d.open) d.close();
   d.className = 'adm-dialog';
+  d.removeAttribute('aria-labelledby');
   d.replaceChildren();
 }
 // The close event comes a task after close(): by then a follow-on dialog,
@@ -608,7 +683,7 @@ function dialog({ title, body, submit, kind = 'primary', cancel = 'Cancel', onSu
   const problems = h('ul', { class: 'adm-problems', role: 'alert' });
   const sending = btn(submit ?? '', { kind, type: 'submit' });
   const form = h('form', { method: 'dialog', novalidate: true },
-    h('header', { class: 'adm-dialog-head' }, h('h2', { text: title }),
+    h('header', { class: 'adm-dialog-head' }, h('h2', { id: 'admin-dialog-title', text: title }),
       h('button', { type: 'button', class: 'adm-icon-btn', 'aria-label': 'Close', onclick: closeDialog }, icon('close', { size: 18 }))),
     h('div', { class: 'adm-dialog-body' }, body, problems),
     h('footer', { class: 'adm-dialog-foot' }, btn(cancel, { onclick: closeDialog }), submit ? sending : null));
@@ -626,7 +701,8 @@ function dialog({ title, body, submit, kind = 'primary', cancel = 'Cancel', onSu
       sending.disabled = false;
     }
   });
-  d.className = 'adm-dialog';
+  d.className = isManagedSection(state.route.id) && submit && kind !== 'danger' ? 'adm-dialog access-drawer' : 'adm-dialog';
+  d.setAttribute('aria-labelledby', 'admin-dialog-title');
   d.replaceChildren(form);
   // One dialog can lead to the next, such as choosing a provider.
   if (!d.open) d.showModal();
@@ -754,10 +830,10 @@ function table(heads, rows) {
     h('tbody', {}, rows));
 }
 const num = (n) => h('span', { class: 'num-cell', text: String(n) });
-function row(id, cells, { href = routeHash(id), cls = '' } = {}) {
-  const tr = h('tr', { class: `link ${cls}`.trim(), onclick: (e) => { if (!e.target.closest('a,button')) location.assign(href); } },
-    cells.map((c) => h('td', { class: c?.classList?.contains('num-cell') ? 'num' : null }, c)));
-  return tr;
+function row(id, cells, { href = id ? routeHash(id) : null, cls = '' } = {}) {
+  return h('tr', { class: [href && 'link', cls].filter(Boolean).join(' '),
+    onclick: href ? (e) => { if (!e.target.closest('a,button')) location.assign(href); } : null,
+  }, cells.map((c) => h('td', { class: c?.classList?.contains('num-cell') ? 'num' : null }, c)));
 }
 const named = (kind, name, sub, href) => h('div', { class: 'adm-name' },
   h('span', { class: 'adm-name-icon' }, icon(KIND_ICON[kind] ?? kind, { size: 16 })),
@@ -1138,13 +1214,21 @@ function createSiteWizard() {
 
 // ---- access: people, roles, tokens, sign-in settings and the audit log
 
+const accessAction = (action, label, options) => may(state.me, action) ? btn(label, options) : null;
+const matchesAccess = (query, ...values) => values.some((value) => String(value ?? '').toLowerCase().includes(query.toLowerCase()));
+const listCount = (shown, total, noun) => shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`;
+const accessSearch = (key, label) => accessUI.search(label, state.access[key], (query) => { state.access[key] = query; render(); });
+
 const capitalised = (p) => p[0].toUpperCase() + p.slice(1);
 const badge = (label, tone) => h('span', { class: 'adm-badge' }, h('span', { class: `dot ${tone}` }), label);
 const chips = (items) => h('div', { class: 'adm-chips' }, items.map((t) => h('span', { class: 'adm-chip', text: t })));
 
 function roleChoices(checked = [], { name = 'roles', legend = 'Groups' } = {}) {
+  const visible = state.access.roles?.groups;
+  const groups = visible ?? checked.map((id) => ({ id, name: id === 'viewer' ? 'Viewer' : id }));
   return h('fieldset', { class: 'adm-checks' }, h('legend', { text: legend }),
-    (state.access.roles?.groups ?? []).map((r) => h('label', { class: 'adm-check' },
+    visible ? null : h('small', { class: 'hint', text: 'The group directory is unavailable. Existing selections are kept.' }),
+    groups.map((r) => h('label', { class: 'adm-check' },
       h('input', { type: 'checkbox', name, value: r.id, checked: checked.includes(r.id) ? true : null }),
       h('span', {}, h('strong', { text: r.name, style: 'font-weight:500' }), r.description ? h('small', { text: r.description }) : null))));
 }
@@ -1177,38 +1261,72 @@ function secretDialog({ title, lead, secret, label, extra = [] }) {
 
 // People
 
+async function filterPeople(change) {
+  const a = state.access;
+  const route = state.route;
+  const ticket = a.peopleTicket = (a.peopleTicket ?? 0) + 1;
+  Object.assign(a, change);
+  a.peopleBusy = true;
+  a.peopleError = null;
+  render();
+  try {
+    const next = await readPeople(state.client, a);
+    if (state.route === route && a.peopleTicket === ticket) Object.assign(a, next);
+  } catch (err) {
+    if (state.route === route && a.peopleTicket === ticket) a.peopleError = err;
+  } finally {
+    if (state.route === route && a.peopleTicket === ticket) {
+      a.peopleBusy = false;
+      render();
+    }
+  }
+}
+
 function usersPage() {
   const a = state.access;
   const page = a.users ?? { users: [], total: 0 };
   const roles = a.roles?.groups ?? [];
-  const reload = async () => { try { await loadSection(); } catch (err) { toast(explain(err).message, true); } render(); };
-  const search = h('label', { class: 'adm-search-box adm-header-search' }, icon('search', { size: 16 }),
-    h('input', {
-      type: 'search', placeholder: 'Search by name or email', value: a.query, 'aria-label': 'Search people',
-      onchange: (e) => { a.query = e.target.value.trim(); reload(); },
-    }));
-  const status = h('select', { 'aria-label': 'Status', class: 'adm-select', onchange: (e) => { a.status = e.target.value; reload(); } },
-    [['', 'Everyone'], ['active', 'Active'], ['invited', 'Invited'], ['disabled', 'Disabled']].map(([v, t]) => h('option', { value: v, text: t, selected: a.status === v ? true : null })));
+  const filtered = Boolean(a.query || a.status);
+  const filters = [
+    accessUI.search('Search people', a.query, (query) => filterPeople({ query, start: 0 }), 'Search by name or email'),
+    accessUI.select('Status', a.status, [['', 'All statuses'], ['active', 'Active'], ['invited', 'Invited'], ['disabled', 'Disabled']],
+      (status) => filterPeople({ status, start: 0 })),
+  ];
   const self = (u) => u.id === state.me.id;
+  const editable = may(state.me, 'identity:UpdateUser');
   const actions = (u) => moreMenu([
-    { label: 'Change groups', icon: 'shield', onclick: () => userRolesDialog(u) },
-    u.status !== 'invited' && { label: 'Reset password', icon: 'lock', onclick: () => resetDialog(u) },
-    u.status === 'disabled'
+    editable && a.roles && { label: 'Change groups', icon: 'shield', onclick: () => userRolesDialog(u) },
+    may(state.me, 'identity:ResetUserPassword') && u.status !== 'invited' && { label: 'Reset password', icon: 'lock', onclick: () => resetDialog(u) },
+    editable && (u.status === 'disabled'
       ? { label: 'Enable', icon: 'check', onclick: () => run(() => state.client.updateUser(u.id, u.version, { status: 'active' }), `${u.name} can sign in again.`) }
-      : !self(u) && { label: 'Disable', icon: 'close', danger: true, onclick: () => confirmDialog(u.name, 'person', () => run(() => state.client.updateUser(u.id, u.version, { status: 'disabled' }), `${u.name} can't sign in now.`), null, `${u.name} is signed out everywhere and can't sign in until enabled again. Their tokens stop working.`, 'Disable') },
+      : !self(u) && { label: 'Disable', icon: 'close', danger: true, onclick: () => confirmDialog(u.name, 'person', () => run(() => state.client.updateUser(u.id, u.version, { status: 'disabled' }), `${u.name} can't sign in now.`), null, `${u.name} is signed out everywhere and can't sign in until enabled again. Their tokens stop working.`, 'Disable') }),
   ].filter(Boolean));
+  const personName = (u) => {
+    const name = u.name + (self(u) ? ' (you)' : '');
+    return may(state.me, 'identity:GetUser') ? h('a', { href: detailHref('user', u.id), text: name }) : h('strong', { text: name });
+  };
   const list = page.users.length
-    ? table(['User', 'Groups', 'Status', 'Last signed in', ''], page.users.map((u) => h('tr', {},
+    ? table(['Person', 'Groups', 'Status', 'Last signed in', ''], page.users.map((u) => h('tr', {},
       h('td', {}, h('div', { class: 'adm-name' }, h('span', { class: 'adm-avatar sm', 'aria-hidden': 'true', text: initials(u.name || u.email) }),
-        h('div', {}, h('a', { href: detailHref('user', u.id), text: u.name + (self(u) ? ' (you)' : '') }), h('span', { class: 'sub', text: u.email })))),
+        h('div', {}, personName(u), h('span', { class: 'sub', text: u.email })))),
       h('td', {}, groupLinks(u.roles, roles)),
       h('td', {}, badge(capitalised(u.status), USER_TONES[u.status] ?? '')),
       h('td', { text: u.lastSignInAt ? when(u.lastSignInAt) : 'Never' }),
       h('td', {}, h('div', { class: 'row-actions' }, actions(u))))))
-    : empty({ icon: 'users', title: a.query || a.status ? 'No one matches' : 'No one else yet', text: a.query || a.status ? 'Clear the search or the status.' : 'Invite the people who will use Spaceweave, and choose what each may do.', bare: true });
+    : empty({ icon: 'users', title: filtered ? 'No people match' : 'No people yet',
+      text: filtered ? 'Try another name or clear the status filter.' : 'Invite someone to give them access to Spaceweave.', bare: true });
+  const count = !a.peopleBusy && !a.peopleError && (page.total
+    ? `${a.start + 1}–${a.start + page.users.length} of ${page.total} people` : '0 people');
+  const pager = !a.peopleBusy && !a.peopleError && page.total > PEOPLE_PAGE_SIZE ? [
+    btn('Previous', { disabled: a.start === 0, onclick: () => filterPeople({ start: a.start - PEOPLE_PAGE_SIZE }) }),
+    btn('Next', { disabled: a.start + page.users.length >= page.total, onclick: () => filterPeople({ start: a.start + PEOPLE_PAGE_SIZE }) }),
+  ] : null;
+  const body = a.peopleBusy ? accessUI.status({ heading: 'Loading people…', loading: true })
+    : a.peopleError ? accessUI.status({ heading: 'Could not load people', text: explain(a.peopleError).message, retry: () => filterPeople({}) })
+      : list;
   return {
-    title: 'People', actions: [search, status, btn('Invite person', { kind: 'primary', icon: 'plus', onclick: inviteDialog })],
-    body: [card({ title: page.total === page.users.length ? plural(page.total, 'person').replace('persons', 'people') : `${page.users.length} of ${page.total} people` }, list)],
+    title: 'People', actions: [accessAction('identity:CreateUser', 'Invite person', { kind: 'primary', icon: 'plus', onclick: inviteDialog })],
+    body: [accessUI.results({ label: 'People', filters, count, pager, body })],
   };
 }
 
@@ -1216,7 +1334,9 @@ function usersPage() {
 function groupLinks(ids, roles) {
   if (!ids?.length) return 'None';
   return h('span', { class: 'adm-links' }, ids.flatMap((g, i) => [i ? ', ' : null,
-    h('a', { href: detailHref('group', g), text: roleNames([g], roles)[0] ?? g })]).filter(Boolean));
+    may(state.me, 'identity:ListGroups') && may(state.me, 'identity:GetGroup')
+      ? h('a', { href: detailHref('group', g), text: roleNames([g], roles)[0] ?? g })
+      : h('span', { text: roleNames([g], roles)[0] ?? g })]).filter(Boolean));
 }
 
 function inviteDialog() {
@@ -1277,17 +1397,21 @@ function userRolesDialog(u) {
 // User groups
 
 function groupsPage() {
-  const list = state.access.roles?.groups ?? [];
+  const all = state.access.roles?.groups ?? [];
+  const query = state.access.groupQuery;
+  const list = all.filter((group) => matchesAccess(query, group.name, group.description));
+  const rows = list.length ? table(['Group', 'Description', 'Members', 'Policies'], list.map((group) => h('tr', {},
+    h('td', {}, h('div', { class: 'access-row-title' },
+      may(state.me, 'identity:GetGroup') ? h('a', { href: detailHref('group', group.id), text: group.name }) : h('strong', { text: group.name }),
+      group.builtIn ? badge('Built-in', 'info') : null)),
+    h('td', { text: group.description || '—' }), h('td', { text: memberCountText(group.memberCount) }),
+    h('td', {}, group.policies?.length ? chips(group.policies) : 'None'))))
+    : empty({ icon: 'users', title: query ? 'No groups match' : 'No groups yet', bare: true });
   return {
-    title: 'User groups', actions: [btn('Create group', { kind: 'primary', icon: 'plus', onclick: () => roleDialog() })],
-    body: [h('p', { class: 'adm-muted adm-lead', text: 'Everyone in a group holds the policies attached to it. Open a group to manage its members and permissions. The built-in groups can\'t be renamed or deleted.' }),
-      h('div', { class: 'adm-role-grid' }, list.map((r) => h('a', { class: 'adm-card adm-group-card', href: detailHref('group', r.id) },
-        h('header', { class: 'adm-card-head' }, h('h2', {}, icon('users', { size: 18 }), r.name),
-          r.builtIn ? h('span', { class: 'adm-badge', text: 'Built-in' }) : null),
-        h('div', { class: 'adm-card-body' },
-          r.description ? h('p', { class: 'adm-muted', style: 'margin:0', text: r.description }) : null,
-          h('p', { class: 'adm-group-count', style: 'margin:0' }, icon('users', { size: 14 }), memberCountText(r.memberCount)),
-          r.policies?.length ? chips(r.policies) : h('p', { class: 'adm-muted', style: 'margin:0', text: 'No policies attached' })))))],
+    title: 'User groups',
+    actions: [accessAction('identity:CreateGroup', 'Create group', { kind: 'primary', icon: 'plus', onclick: () => roleDialog() })],
+    body: [accessUI.results({ label: 'User groups', filters: [accessSearch('groupQuery', 'Search groups')],
+      count: listCount(list.length, all.length, 'groups'), body: rows })],
   };
 }
 
@@ -1317,11 +1441,12 @@ function tokenTable(tokens, revoke, { application = false } = {}) {
     const st = tokenState(t);
     return h('tr', {},
       h('td', {}, h('div', { class: 'adm-name' }, h('span', { class: 'adm-name-icon' }, icon('key', { size: 16 })),
-        h('div', {}, application ? h('a', { href: detailHref('token', t.id), text: t.name }) : h('strong', { text: t.name, style: 'font-weight:500' }), h('span', { class: 'sub' }, h('code', { text: `${t.hint}…` }))))),
+        h('div', {}, application && may(state.me, 'identity:ListPrincipalPolicies') ? h('a', { href: detailHref('token', t.id), text: t.name }) : h('strong', { text: t.name, style: 'font-weight:500' }), h('span', { class: 'sub' }, h('code', { text: `${t.hint}…` }))))),
       h('td', {}, when(t.createdAt)),
       h('td', {}, t.lastUsedAt ? when(t.lastUsedAt) : badge(st.label, st.tone)),
       h('td', {}, t.expiresAt ? (st.label === 'Expired' ? badge('Expired', 'bad') : when(t.expiresAt)) : 'Never'),
-      h('td', {}, h('div', { class: 'row-actions' }, btn('Revoke', { small: true, kind: 'ghost-danger', onclick: () => revoke(t) }))));
+      h('td', {}, h('div', { class: 'row-actions' }, accessAction(application ? 'identity:RevokeApplicationToken' : 'identity:RevokePersonalToken',
+        'Revoke', { small: true, kind: 'ghost-danger', onclick: () => revoke(t) }))));
   }));
 }
 
@@ -1349,29 +1474,36 @@ function revokeToken(t, revoke) {
   confirmDialog(t.name, 'token', () => run(() => revoke(t.id), `${t.name} is revoked.`), null, 'Anything using it stops working at once. This can\'t be undone.', 'Revoke');
 }
 
-function appTokensPage() {
-  const tokens = state.access.tokens ?? [];
-  const create = () => tokenDialog({
-    title: 'New API token', application: true, create: (b) => state.client.createApplicationToken(b),
-    lead: 'An application token acts as itself, not as any person. It can do nothing until you attach policies to it on its page.',
-  });
-  return {
-    title: 'Application tokens', actions: [btn('New API token', { kind: 'primary', icon: 'plus', onclick: create })],
-    body: [card({}, tokens.length ? tokenTable(tokens, (t) => revokeToken(t, (id) => state.client.revokeApplicationToken(id)), { application: true })
-      : empty({ icon: 'key', title: 'No API tokens', text: 'Scripts and integrations use an API token, with only the permissions they need.', actions: [btn('New API token', { kind: 'primary', icon: 'plus', onclick: create })], bare: true }))],
-  };
-}
+function appTokensPage() { return tokensPage(true); }
+function myTokensPage() { return tokensPage(false); }
 
-function myTokensPage() {
-  const tokens = state.access.mine ?? [];
+function tokensPage(application) {
+  const all = (application ? state.access.tokens : state.access.mine) ?? [];
+  const key = application ? 'applicationQuery' : 'personalQuery';
+  const query = state.access[key];
+  const list = all.filter((token) => matchesAccess(query, token.name, token.hint));
+  const kind = application ? 'application' : 'personal';
+  const title = application ? 'Application tokens' : 'Personal tokens';
   const create = () => tokenDialog({
-    title: 'New personal token', create: (b) => api.createMyToken(b),
-    lead: 'A personal token acts as you, with your permissions, for spaceweavectl and your own scripts. It stops working if you are disabled.',
+    title: `New ${kind} token`,
+    application,
+    create: (body) => application ? state.client.createApplicationToken(body) : api.createMyToken(body),
+    lead: application
+      ? 'An application token acts as itself. Attach policies to give it access.'
+      : 'A personal token acts as you and uses your current permissions.',
   });
+  const action = application ? 'identity:CreateApplicationToken' : 'identity:CreatePersonalToken';
+  const revoke = (token) => revokeToken(token, (id) => application ? state.client.revokeApplicationToken(id) : api.revokeMyToken(id));
   return {
-    title: 'Your tokens', actions: [btn('New token', { kind: 'primary', icon: 'plus', onclick: create })],
-    body: [card({}, tokens.length ? tokenTable(tokens, (t) => revokeToken(t, (id) => api.revokeMyToken(id)))
-      : empty({ icon: 'key', title: 'No personal tokens', text: 'Make one to use spaceweavectl or a script as yourself.', actions: [btn('New token', { kind: 'primary', icon: 'plus', onclick: create })], bare: true }))],
+    title,
+    actions: [accessAction(action, `New ${kind} token`, { kind: 'primary', icon: 'plus', onclick: create })],
+    body: [accessUI.results({
+      label: title, filters: [accessSearch(key, 'Search tokens')], count: listCount(list.length, all.length, 'tokens'),
+      body: list.length ? tokenTable(list, revoke, { application }) : empty({
+        icon: 'key', title: query ? 'No tokens match' : `No ${kind} tokens`,
+        text: query ? 'Try another name.' : application ? 'Issue a token for a script or integration.' : 'Issue a token for your own tools.', bare: true,
+      }),
+    })],
   };
 }
 
@@ -1416,7 +1548,7 @@ const loopbackIP = () => /^(127\.|\[::1\])/.test(location.hostname);
 function ssoPage() {
   const list = state.access.providers ?? [];
   const roles = state.access.roles?.groups ?? [];
-  const add = btn('Add provider', { kind: 'primary', icon: 'plus', onclick: () => vendorPicker() });
+  const add = accessAction('identity:CreateIdentityProvider', 'Add provider', { kind: 'primary', icon: 'plus', onclick: () => vendorPicker() });
   const yes = (b) => (b ? 'Yes' : 'No');
   const cards = list.map((p) => {
     const st = providerState(p);
@@ -1424,14 +1556,14 @@ function ssoPage() {
     return card({
       title: p.name, icon: 'signIn',
       actions: [badge(st.label, st.tone), moreMenu([
-        { label: 'Edit', icon: 'pencil', onclick: () => providerDialog(p) },
-        { label: 'Check connection', icon: 'check', onclick: () => checkConnection(p) },
-        {
+        may(state.me, 'identity:UpdateIdentityProvider') && { label: 'Edit', icon: 'pencil', onclick: () => providerDialog(p) },
+        may(state.me, 'identity:CheckIdentityProvider') && { label: 'Check connection', icon: 'check', onclick: () => checkConnection(p) },
+        may(state.me, 'identity:UpdateIdentityProvider') && {
           label: p.enabled ? 'Turn off' : 'Turn on', icon: 'signIn',
           onclick: () => run(() => state.client.updateProvider(p.id, p.version, asInput(p, { enabled: !p.enabled })),
             `${p.name} is ${p.enabled ? 'off' : 'on'}.`),
         },
-        {
+        may(state.me, 'identity:DeleteIdentityProvider') && {
           label: 'Remove', icon: 'trash', danger: true,
           onclick: () => confirmDialog(p.name, 'provider', () => run(() => state.client.deleteProvider(p.id, p.version), `${p.name} is removed.`),
             null, 'People who signed in through it keep their accounts, but can\'t sign in this way again. This can\'t be undone.', 'Remove'),
@@ -1453,16 +1585,16 @@ function ssoPage() {
         ? p.groupRoles.map((g) => `${g.group} → ${roleNames([g.role], roles)[0]}`).join('; ') : 'None' })));
   });
   return {
-    title: 'Single sign-on', actions: list.length ? [add] : [],
-    body: [h('p', { class: 'adm-muted adm-lead', text: 'Let people sign in with their organisation account from Microsoft Entra ID, Google Workspace, Okta or another OpenID Connect provider, instead of a password here. Their roles can follow the groups they are in.' }),
-      card({ title: 'Redirect URI', icon: 'info' },
-        h('p', { class: 'adm-muted', style: 'margin:0', text: 'Register this with your identity provider as the redirect URI for a web application. Adding a provider shows where.' }),
-        copyRow(redirectURI(), 'Redirect URI'),
-        loopbackIP() ? h('p', { class: 'adm-muted', style: 'margin:0', text: `Microsoft Entra ID won't take a plain http address with an IP: open this page at http://localhost:${location.port || '80'} and copy the redirect URI from there.` }) : null),
-      ...(cards.length ? cards : [card({}, empty({
-        icon: 'signIn', title: 'No single sign-on yet', bare: true, actions: [btn('Add provider', { kind: 'primary', icon: 'plus', onclick: () => vendorPicker() })],
-        text: 'Choose your organisation\'s identity provider and people can sign in with their work account.',
-      }))])],
+    title: 'Single sign-on', actions: [add],
+    body: [card({ title: 'Redirect URI', icon: 'info' },
+      h('p', { class: 'adm-muted', text: 'Register this URI with your identity provider.' }),
+      copyRow(redirectURI(), 'Redirect URI'),
+      loopbackIP() ? h('p', { class: 'adm-muted', text: `For Microsoft Entra ID, open this page at http://localhost:${location.port || '80'} to copy the redirect URI.` }) : null),
+      ...cards,
+      !cards.length ? accessUI.results({ label: 'Identity providers', body: empty({
+        icon: 'signIn', title: 'No identity providers', bare: true,
+        text: 'Add your organisation’s identity provider to let people sign in with their work account.',
+      }) }) : null],
   };
 }
 
@@ -1520,7 +1652,8 @@ const GROUP_HINTS = {
 
 /** One group-to-role row of the provider form. */
 function mappingRow(group = '', role = '', placeholder = 'Group') {
-  const roles = state.access.roles?.groups ?? [];
+  const roles = [...(state.access.roles?.groups ?? [])];
+  if (role && !roles.some((candidate) => candidate.id === role)) roles.push({ id: role, name: role });
   const row = h('div', { class: 'adm-mapping' },
     h('input', { name: 'groups', value: group, type: 'text', autocomplete: 'off', placeholder, 'aria-label': 'Group', maxlength: MAX_GROUP }),
     h('select', { name: 'groupRoles', class: 'adm-select', 'aria-label': 'Role' },
@@ -1629,7 +1762,7 @@ function providerDialog(p, chosen) {
       const body = providerInput(values);
       const saved = await run(() => (p ? state.client.updateProvider(p.id, p.version, body) : state.client.createProvider(body)), `${body.name} is saved.`);
       if (!saved) return false;
-      if (!p) setTimeout(() => checkConnection(saved), 0);
+      if (!p && may(state.me, 'identity:CheckIdentityProvider')) setTimeout(() => checkConnection(saved), 0);
       return [];
     },
   });
@@ -1638,59 +1771,64 @@ function providerDialog(p, chosen) {
 // Sign-in settings
 
 function signInPage() {
-  const s = state.access.settings;
-  if (!s) return { title: 'Sign-in settings', body: [] };
-  const anon = checkbox('anonymousViewing', s.anonymousViewing, 'Let anyone view floor plans without signing in',
-    'They can look, but not import, edit or review. Administration still needs sign-in.');
-  const local = checkbox('localSignIn', s.localSignIn, 'Let people sign in with a password',
-    'Turned off, only administrators can, so you can always get back in. Needs single sign-on to be on first.');
+  const settings = state.access.settings;
+  const editable = may(state.me, 'identity:UpdateAccessSettings');
+  const anon = checkbox('anonymousViewing', settings.anonymousViewing, 'Allow anonymous floor-plan viewing',
+    'Anonymous viewers can open floor plans. Administration requires sign-in.');
+  const local = checkbox('localSignIn', settings.localSignIn, 'Allow password sign-in',
+    'When disabled, administrators retain password access. Single sign-on must be configured first.');
+  const session = h('fieldset', { class: 'access-settings-group' }, h('legend', { text: 'Session duration' }),
+    h('div', { class: 'adm-row' },
+      field('Idle timeout (minutes)', input('sessionIdleMinutes', settings.sessionIdleMinutes, { type: 'number', min: 5, step: 1, required: true })),
+      field('Maximum duration (hours)', input('sessionMaxHours', settings.sessionMaxHours, { type: 'number', min: 1, step: 1, required: true }))));
+  const readOnly = card({ title: 'Access and sessions', icon: 'lock' }, h('dl', { class: 'adm-provider-meta' },
+    h('dt', { text: 'Password sign-in' }), h('dd', { text: settings.localSignIn ? 'Allowed' : 'Administrators only' }),
+    h('dt', { text: 'Anonymous floor-plan viewing' }), h('dd', { text: settings.anonymousViewing ? 'Allowed' : 'Disabled' }),
+    h('dt', { text: 'Idle timeout' }), h('dd', { text: `${settings.sessionIdleMinutes} minutes` }),
+    h('dt', { text: 'Maximum duration' }), h('dd', { text: `${settings.sessionMaxHours} hours` })));
   return {
     title: 'Sign-in settings',
-    body: [h('div', { class: 'adm-narrow' }, editCard('Signing in', [
-      local,
-      anon,
-      h('div', { class: 'adm-row' },
-        field('Sign out when idle for (minutes)', input('sessionIdleMinutes', s.sessionIdleMinutes, { type: 'number', min: 5, step: 1, required: true })),
-        field('Sign out after (hours) in all', input('sessionMaxHours', s.sessionMaxHours, { type: 'number', min: 1, step: 1, required: true }))),
-    ], {
-      check: checkSettings,
-      send: (v) => state.client.updateAccessSettings(s.version, {
-        anonymousViewing: v.anonymousViewing === 'on', localSignIn: v.localSignIn === 'on',
-        sessionIdleMinutes: Number(v.sessionIdleMinutes), sessionMaxHours: Number(v.sessionMaxHours),
-      }),
-      done: 'The sign-in settings are saved. New sessions use them.',
-    }))],
+    body: [h('div', { class: 'adm-narrow' }, editable
+      ? editCard('Access and sessions', [
+        h('fieldset', { class: 'access-settings-group' }, h('legend', { text: 'Sign-in and viewing' }), local, anon),
+        session,
+      ], {
+        check: checkSettings,
+        send: (v) => state.client.updateAccessSettings(settings.version, {
+          anonymousViewing: v.anonymousViewing === 'on', localSignIn: v.localSignIn === 'on',
+          sessionIdleMinutes: Number(v.sessionIdleMinutes), sessionMaxHours: Number(v.sessionMaxHours),
+        }),
+        done: 'The sign-in settings are saved. New sessions use them.',
+      }) : readOnly)],
   };
 }
 
 // Audit log
 
-/** eventCatalogue reads the event types once: they change only with a new release. */
-async function eventCatalogue() {
-  if (state.events.types) return;
-  try {
-    state.events.types = (await state.client.eventTypes()).eventTypes;
-  } catch {
-    // Without the catalogue the pickers offer areas and typed-in types only.
-  }
-}
-
-/** loadEvents reads the first page for the filters, or with more the page after those shown. */
-async function loadEvents(more = false) {
-  const ev = state.events;
-  const page = await state.client.events(eventQuery(ev.filters, { cursor: more ? ev.next : undefined }));
-  ev.items = more ? [...(ev.items ?? []), ...page.events] : page.events;
-  ev.next = page.next ?? null;
-}
-
 async function showEvents(more = false) {
-  try {
-    await loadEvents(more);
-  } catch (err) {
-    const { message, signedOut } = explain(err);
-    if (!signedOut) toast(message, true);
-  }
+  const ev = state.events;
+  if (more && (ev.loading || !ev.next)) return;
+  const request = ++ev.queryTicket;
+  const route = state.route;
+  const cursor = more ? ev.next : undefined;
+  ev.loading = true;
+  ev.error = null;
+  if (!more) { ev.items = []; ev.next = null; }
   render();
+  try {
+    const page = await state.client.events(eventQuery(ev.filters, { cursor }));
+    if (request !== ev.queryTicket || state.route !== route) return;
+    ev.items = more ? [...(ev.items ?? []), ...page.events] : page.events;
+    ev.next = page.next ?? null;
+  } catch (err) {
+    if (request !== ev.queryTicket || state.route !== route) return;
+    ev.error = { err, more };
+  } finally {
+    if (request === ev.queryTicket && state.route === route) {
+      ev.loading = false;
+      render();
+    }
+  }
 }
 
 /** filterEvents narrows the log to one value, such as one person's events, from an open row. */
@@ -1713,8 +1851,8 @@ function eventTypeOptions(chosen) {
 }
 
 function actorOptions(chosen) {
-  const a = state.access;
-  const choices = actorChoices({ users: a.users?.users ?? [], tokens: a.tokens ?? [] });
+  const { auditUsers, auditTokens } = state.events;
+  const choices = actorChoices({ users: auditUsers ?? [], tokens: auditTokens ?? [] });
   const groups = [...new Set(choices.map((c) => c.group))];
   return [option('', 'Anyone', chosen),
     chosen && !choices.some((c) => c.ref === chosen) ? option(chosen, chosen, chosen) : null,
@@ -1729,7 +1867,7 @@ function eventFilters() {
     field('Until', input('until', f.until, { type: 'datetime-local' }), { optional: true }));
   const places = [...state.index.values()].filter((n) => n.record.srn);
   const problems = h('ul', { class: 'adm-problems', role: 'alert' });
-  const form = h('form', { class: 'adm-card', novalidate: true },
+  const form = h('form', { class: 'adm-card access-event-filter', novalidate: true, 'aria-label': 'Filter audit events' },
     h('div', { class: 'adm-card-body adm-form' },
       h('div', { class: 'adm-event-filters' },
         field('What happened', h('select', { name: 'type', class: 'adm-select' }, eventTypeOptions(f.type))),
@@ -1790,41 +1928,26 @@ function auditPage() {
   const ev = state.events;
   const items = ev.items ?? [];
   const f = ev.filters;
-  const filtered = Boolean(f.type || f.actor || f.subject);
-  const more = ev.next ? btn('Load more', {
-    onclick: async (e) => {
-      e.currentTarget.disabled = true;
-      await showEvents(true);
-    },
-  }) : null;
+  const filtered = Boolean(f.type || f.actor || f.subject || f.range !== 'all');
+  const status = ev.loading ? accessUI.status({ heading: 'Loading events…', loading: true })
+    : ev.error ? accessUI.status({ heading: 'Could not load events', text: explain(ev.error.err).message, retry: () => showEvents(ev.error.more) }) : null;
+  const pager = ev.next && !status ? btn('Load more', { onclick: () => showEvents(true), icon: 'chevronDown' }) : null;
   return {
     title: 'Audit log',
-    body: [h('p', { class: 'adm-muted adm-lead', text: 'Everything that changed in Spaceweave and every request it refused, newest first: who did it, how they signed in, and what changed. Open a row for the before and after.' }),
-      eventFilters(),
-      card({ title: items.length ? `${plural(items.length, 'event')}${ev.next ? ' so far' : ''}` : 'Events' }, items.length
-        ? h('div', { class: 'adm-events' }, items.map(eventRow))
-        : empty({
-          icon: 'history', bare: true,
-          title: filtered || f.range !== 'all' ? 'Nothing matches' : 'Nothing yet',
-          text: filtered || f.range !== 'all' ? 'Widen the time range or clear the filters.' : 'Sign-ins, changes to places, floor plans and access, and refused requests are recorded here.',
-        }),
-      more ? h('div', { class: 'adm-load-more' }, more) : null)],
+    body: [eventFilters(), accessUI.results({
+      label: 'Audit events',
+      count: items.length ? `${plural(items.length, 'event')}${ev.next ? ' shown' : ''}` : null,
+      pager,
+      body: [items.length ? h('div', { class: 'adm-events' }, items.map(eventRow)) : null, status,
+        !items.length && !status ? empty({ icon: 'history', bare: true,
+          title: filtered ? 'No events match' : 'No events yet',
+          text: filtered ? 'Widen the time range or clear the filters.' : 'Sign-ins and administrative changes appear here.',
+        }) : null],
+    })],
   };
 }
 
 // Event subscriptions: events sent to a URL as they happen
-
-async function loadSubscription(id) {
-  const ev = state.events;
-  const [s, d] = await Promise.all([
-    state.client.eventSubscription(id),
-    // Seeing a subscription doesn't need the right to see its deliveries.
-    state.client.eventDeliveries(id).catch(() => null),
-    eventCatalogue(),
-  ]);
-  ev.subscription = s;
-  ev.deliveries = d?.deliveries ?? null;
-}
 
 const subscriptionName = (s) => s.description || s.url;
 const patternChips = (patterns) => chips((patterns ?? []).map(patternLabel));
@@ -1925,14 +2048,15 @@ function deleteSubscription(s) {
 
 const sendTest = (s) => run(() => state.client.testEventSubscription(s.id), 'A test event is on its way. It shows under Deliveries.');
 
-function subscriptionActions(s) {
+function subscriptionActions(s, detail = false) {
+  const update = may(state.me, 'events:UpdateSubscription');
   return moreMenu([
-    { label: 'Edit', icon: 'pencil', onclick: () => subscriptionDialog(s) },
-    { label: 'Send test event', icon: 'send', onclick: () => sendTest(s) },
-    s.enabled ? { label: 'Turn off', icon: 'close', onclick: () => turnOff(s) } : { label: 'Turn on', icon: 'check', onclick: () => turnOn(s) },
-    { label: 'Make new signing secret', icon: 'key', onclick: () => rotateDialog(s) },
-    { label: 'Delete', icon: 'trash', danger: true, onclick: () => deleteSubscription(s) },
-  ]);
+    !detail && update && { label: 'Edit', icon: 'pencil', onclick: () => subscriptionDialog(s) },
+    !detail && may(state.me, 'events:TestSubscription') && { label: 'Send test event', icon: 'send', onclick: () => sendTest(s) },
+    update && (s.enabled ? { label: 'Turn off', icon: 'close', onclick: () => turnOff(s) } : { label: 'Turn on', icon: 'check', onclick: () => turnOn(s) }),
+    may(state.me, 'events:RotateSubscriptionSecret') && { label: 'Make new signing secret', icon: 'key', onclick: () => rotateDialog(s) },
+    may(state.me, 'events:DeleteSubscription') && { label: 'Delete', icon: 'trash', danger: true, onclick: () => deleteSubscription(s) },
+  ].filter(Boolean));
 }
 
 function stateCell(s) {
@@ -1942,20 +2066,21 @@ function stateCell(s) {
 }
 
 function webhooksPage() {
-  const list = state.events.subscriptions ?? [];
-  const add = () => subscriptionDialog();
+  const all = state.events.subscriptions ?? [];
+  const query = state.access.subscriptionQuery;
+  const list = all.filter((sub) => matchesAccess(query, sub.description, sub.url));
+  const body = list.length ? table(['Subscription', 'Events', 'Status', ''], list.map((sub) => h('tr', {},
+    h('td', {}, named('send', subscriptionName(sub), sub.description ? sub.url : null,
+      may(state.me, 'events:GetSubscription') ? detailHref('webhook', sub.id) : null)),
+    h('td', {}, patternChips(sub.eventTypes)), h('td', {}, stateCell(sub)),
+    h('td', {}, h('div', { class: 'row-actions' }, subscriptionActions(sub))))))
+    : empty({ icon: 'send', title: query ? 'No subscriptions match' : 'No event subscriptions',
+      text: query ? 'Try another name or URL.' : 'Send signed event notifications to your own systems.', bare: true });
   return {
-    title: 'Event subscriptions', actions: list.length ? [btn('Add subscription', { kind: 'primary', icon: 'plus', onclick: add })] : [],
-    body: [h('p', { class: 'adm-muted adm-lead', text: 'Send events to your own systems as they happen: a ticketing tool, a chat channel, a data warehouse. Each event goes to the URL as a signed request and is retried for up to three days until it is accepted. A subscription whose deliveries fail for three days is turned off.' }),
-      card({}, list.length
-        ? table(['Sends to', 'Events', 'Status', ''], list.map((s) => row(`webhook/${s.id}`, [
-          named('send', s.description || s.url, s.description ? s.url : null, detailHref('webhook', s.id)),
-          patternChips(s.eventTypes), stateCell(s), h('div', { class: 'row-actions' }, subscriptionActions(s))])))
-        : empty({
-          icon: 'send', title: 'No event subscriptions', bare: true,
-          text: 'Add one to have Spaceweave tell another system when something changes, such as a floor plan being approved.',
-          actions: [btn('Add subscription', { kind: 'primary', icon: 'plus', onclick: add })],
-        }))],
+    title: 'Event subscriptions',
+    actions: [accessAction('events:CreateSubscription', 'Add subscription', { kind: 'primary', icon: 'plus', onclick: () => subscriptionDialog() })],
+    body: [accessUI.results({ label: 'Event subscriptions', filters: [accessSearch('subscriptionQuery', 'Search subscriptions')],
+      count: listCount(list.length, all.length, 'subscriptions'), body })],
   };
 }
 
@@ -1986,7 +2111,7 @@ function deliveriesCard(s) {
       h('td', { text: answerText(last) }),
       h('td', { text: last ? `${last.latencyMs} ms` : '—' }),
       h('td', { text: when(d.createdAt) }),
-      h('td', {}, h('div', { class: 'row-actions' }, btn('Redeliver', {
+      h('td', {}, h('div', { class: 'row-actions' }, accessAction('events:RedeliverEvent', 'Redeliver', {
         small: true, icon: 'refresh',
         onclick: () => run(() => state.client.redeliverEvent(s.id, d.id), 'Sending it again now.'),
       })))),
@@ -1999,7 +2124,7 @@ function deliveriesCard(s) {
   return card({ title: 'Deliveries', icon: 'history', actions: [btn('Refresh', { small: true, icon: 'refresh', onclick: reload })] },
     list === null ? h('p', { class: 'adm-muted', style: 'margin:0', text: 'You don\'t have permission to see its deliveries.' })
       : list.length ? table(['', 'Event', 'Status', 'Attempts', 'Last answer', 'Time taken', 'When', ''], rows)
-        : empty({ icon: 'send', title: 'Nothing sent yet', text: 'Send a test event to check the receiver.', bare: true, actions: [btn('Send test event', { icon: 'send', onclick: () => sendTest(s) })] }));
+        : empty({ icon: 'send', title: 'Nothing sent yet', text: 'Send a test event to check the receiver.', bare: true, actions: [accessAction('events:TestSubscription', 'Send test event', { icon: 'send', onclick: () => sendTest(s) })] }));
 }
 
 function subscriptionPage() {
@@ -2009,19 +2134,16 @@ function subscriptionPage() {
   const note = s.disabledReason === 'failing'
     ? card({ cls: 'danger', title: 'Turned off because deliveries kept failing', icon: 'info' },
       h('p', { class: 'adm-muted', style: 'margin:0', text: `Every delivery failed for three days${s.failingSince ? `, from ${when(s.failingSince)}` : ''}, so Spaceweave stopped sending. Fix the receiver, send a test event to check it, then turn the subscription on again.` }),
-      h('div', {}, btn('Turn on', { kind: 'primary', icon: 'check', onclick: () => turnOn(s) })))
+      h('div', {}, accessAction('events:UpdateSubscription', 'Turn on', { kind: 'primary', icon: 'check', onclick: () => turnOn(s) })))
     : s.enabled && s.failingSince
       ? card({ title: 'Deliveries are failing', icon: 'info' },
         h('p', { class: 'adm-muted', style: 'margin:0', text: `Deliveries have failed since ${when(s.failingSince)}. If none succeeds within three days of that, Spaceweave turns the subscription off.` }))
       : null;
   return {
     title: subscriptionName(s), srn: s.srn, crumbs: [['Event subscriptions', '#webhooks']],
-    actions: [btn('Send test event', { icon: 'send', onclick: () => sendTest(s) }), btn('Edit', { icon: 'pencil', onclick: () => subscriptionDialog(s) }),
-      moreMenu([
-        s.enabled ? { label: 'Turn off', icon: 'close', onclick: () => turnOff(s) } : { label: 'Turn on', icon: 'check', onclick: () => turnOn(s) },
-        { label: 'Make new signing secret', icon: 'key', onclick: () => rotateDialog(s) },
-        { label: 'Delete', icon: 'trash', danger: true, onclick: () => deleteSubscription(s) },
-      ])],
+    actions: [accessAction('events:TestSubscription', 'Send test event', { icon: 'send', onclick: () => sendTest(s) }),
+      accessAction('events:UpdateSubscription', 'Edit', { icon: 'pencil', onclick: () => subscriptionDialog(s) }),
+      subscriptionActions(s, true)],
     body: [note,
       card({ title: 'Subscription', icon: 'send' }, h('dl', { class: 'adm-provider-meta' },
         h('dt', { text: 'URL' }), h('dd', {}, h('code', { class: 'adm-mono', text: s.url })),
@@ -2040,33 +2162,10 @@ function subscriptionPage() {
 const PRINCIPAL_NOUNS = { user: 'User', group: 'User group', token: 'Application token' };
 const PRINCIPAL_SECTIONS = { user: ['users', 'People'], group: ['groups', 'User groups'], token: ['api-tokens', 'Application tokens'] };
 const groupNames = () => new Map((state.access.roles?.groups ?? []).map((r) => [r.id, r.name]));
-const policyLink = (id, name = id) => h('a', { href: detailHref('policy', id), text: name });
+const canOpenDetail = (list, get) => may(state.me, `identity:${list}`) && may(state.me, `identity:${get}`);
+const policyLink = (id, name = id) => canOpenDetail('ListPolicies', 'GetPolicy')
+  ? h('a', { href: detailHref('policy', id), text: name }) : h('span', { text: name });
 const srnCode = (srn) => h('code', { class: 'adm-mono', text: srn });
-
-async function loadDetail({ kind, id }) {
-  const { client } = state;
-  const iam = state.iam;
-  if (kind === 'webhook') {
-    await loadSubscription(id);
-    return;
-  }
-  if (kind === 'policy') {
-    const [p, v, e] = await Promise.all([client.policy(id), client.policyVersions(id), client.policyEntities(id)]);
-    iam.policy = p;
-    iam.versions = v.versions;
-    iam.entities = e.entities;
-    return;
-  }
-  const [perms, seen] = await Promise.all([
-    client.permissions(kind, id),
-    client.lastAccessed(kind, id).catch(() => ({ accessed: [] })),
-    client.groups().then((r) => { state.access.roles = r; }).catch(() => {}),
-    kind === 'group' ? client.groupMembers(id).then((m) => { iam.members = m.members; }) : null,
-    kind === 'user' ? client.user(id).then((u) => { iam.user = u; }) : null,
-  ]);
-  iam.permissions = perms;
-  iam.accessed = seen.accessed;
-}
 
 function detailPage(detail) {
   if (detail.kind === 'policy') return policyPage();
@@ -2138,13 +2237,14 @@ function simulateAs(kind, id) {
 
 function permissionsBody(kind, id) {
   const perms = state.iam.permissions;
+  if (!perms) return [accessUI.status({ heading: 'Permissions unavailable', text: 'Your current access does not include this information.' })];
   const names = groupNames();
   const direct = (via) => via === 'direct';
   const managed = perms.attached.map((p) => h('tr', {},
     h('td', {}, policyLink(p.id, p.name)),
     h('td', { text: POLICY_TYPES[p.type] ?? p.type }),
     h('td', { text: viaText(p.via, names) }),
-    h('td', {}, h('div', { class: 'row-actions' }, direct(p.via) && !p.fixed
+    h('td', {}, h('div', { class: 'row-actions' }, direct(p.via) && !p.fixed && may(state.me, 'identity:DetachPrincipalPolicy')
       ? btn('Detach', { small: true, kind: 'ghost-danger', onclick: () => confirmDialog(p.name, 'policy', () => run(() => state.client.detachPolicy(kind, id, p.id), `${p.name} is detached.`), null, `${perms.name} loses what ${p.name} allows. The policy itself is kept.`, 'Detach') })
       : p.fixed ? h('small', { class: 'adm-muted', text: 'Built-in' }) : null))));
   const inline = perms.inline.map((p) => h('tr', {},
@@ -2152,13 +2252,14 @@ function permissionsBody(kind, id) {
     h('td', { text: 'Inline' }),
     h('td', { text: viaText(p.via, names) }),
     h('td', {}, h('div', { class: 'row-actions' },
-      btn(direct(p.via) ? 'Edit' : 'View', { small: true, onclick: () => inlineDialog(kind, id, p, !direct(p.via)) }),
-      direct(p.via) ? btn('Delete', { small: true, kind: 'ghost-danger', onclick: () => confirmDialog(p.name, 'inline policy', () => run(() => state.client.deleteInlinePolicy(kind, id, p.name), `${p.name} is deleted.`), null, `An inline policy belongs to ${perms.name} alone; deleting it can't be undone.`) }) : null))));
+      btn(direct(p.via) && may(state.me, 'identity:PutPrincipalPolicy') ? 'Edit' : 'View',
+        { small: true, onclick: () => inlineDialog(kind, id, p, !direct(p.via) || !may(state.me, 'identity:PutPrincipalPolicy')) }),
+      direct(p.via) ? accessAction('identity:DeletePrincipalPolicy', 'Delete', { small: true, kind: 'ghost-danger', onclick: () => confirmDialog(p.name, 'inline policy', () => run(() => state.client.deleteInlinePolicy(kind, id, p.name), `${p.name} is deleted.`), null, `An inline policy belongs to ${perms.name} alone; deleting it can't be undone.`) }) : null))));
   const rows = [...managed, ...inline];
   const out = [
     card({ title: `Permissions policies (${rows.length})`, icon: 'doc', actions: [
-      btn('Attach policies', { icon: 'plus', onclick: () => attachDialog(kind, id, perms) }),
-      btn('Add inline policy', { icon: 'pencil', onclick: () => inlineDialog(kind, id) })] },
+      may(state.me, 'identity:ListPolicies') ? accessAction('identity:AttachPrincipalPolicy', 'Attach policies', { icon: 'plus', onclick: () => attachDialog(kind, id, perms) }) : null,
+      accessAction('identity:PutPrincipalPolicy', 'Add inline policy', { icon: 'pencil', onclick: () => inlineDialog(kind, id) })] },
     h('p', { class: 'adm-muted', style: 'margin:0', text: kind === 'group'
       ? 'Everyone in the group holds these. A request is allowed only if one of a person\'s policies allows it, nothing denies it, and their permissions boundary and the guardrails allow it too.'
       : 'A request is allowed only if one of these allows it, nothing denies it, and the permissions boundary and guardrails allow it too.' }),
@@ -2167,13 +2268,13 @@ function permissionsBody(kind, id) {
   ];
   if (kind !== 'group') {
     out.push(card({ title: 'Permissions boundary', icon: 'shield', actions: [
-      btn(perms.boundary ? 'Change boundary' : 'Set boundary', { onclick: () => boundaryDialog(kind, id, perms) }),
-      perms.boundary ? btn('Remove boundary', { kind: 'ghost-danger', onclick: () => confirmDialog(perms.boundary.name, 'boundary', () => run(() => state.client.deleteBoundary(kind, id), 'The boundary is removed.'), null, `${perms.name}'s policies alone decide again.`, 'Remove') }) : null] },
+      may(state.me, 'identity:ListPolicies') ? accessAction('identity:PutPermissionsBoundary', perms.boundary ? 'Change boundary' : 'Set boundary', { onclick: () => boundaryDialog(kind, id, perms) }) : null,
+      perms.boundary ? accessAction('identity:DeletePermissionsBoundary', 'Remove boundary', { kind: 'ghost-danger', onclick: () => confirmDialog(perms.boundary.name, 'boundary', () => run(() => state.client.deleteBoundary(kind, id), 'The boundary is removed.'), null, `${perms.name}'s policies alone decide again.`, 'Remove') }) : null] },
     h('p', { class: 'adm-muted', style: 'margin:0', text: 'A boundary is the most this one may do: its policies grant nothing beyond it. It grants nothing on its own.' }),
     perms.boundary ? h('p', {}, policyLink(perms.boundary.id, perms.boundary.name), ' · ', srnCode(perms.boundary.srn)) : h('p', { class: 'adm-muted', text: 'Not set.' })));
   }
   out.push(card({ title: `Actions allowed somewhere (${perms.actions.length})`, icon: 'check', actions: [
-    btn('Test in the policy simulator', { icon: 'check', onclick: () => simulateAs(kind, id) })] },
+    accessAction('identity:SimulatePrincipalPolicy', 'Test in the policy simulator', { icon: 'check', onclick: () => simulateAs(kind, id) })] },
   h('p', { class: 'adm-muted', style: 'margin:0', text: 'What some policy allows on some resource, before the boundary, guardrails and each request\'s resource and conditions. The policy simulator decides one request exactly.' }),
   perms.actions.length ? h('details', {}, h('summary', { text: 'Show actions' }), chips(perms.actions)) : h('p', { class: 'adm-muted', text: 'None.' })));
   return out;
@@ -2186,6 +2287,7 @@ const ADVISOR_TEXT = {
 };
 
 function advisorBody(kind) {
+  if (!state.iam.accessed) return [accessUI.status({ heading: 'Access history unavailable', text: 'Your current access does not include this information.' })];
   const rows = advisorRows(state.iam.accessed ?? []);
   return [card({ title: 'Access advisor', icon: 'history' },
     h('p', { class: 'adm-muted', style: 'margin:0', text: ADVISOR_TEXT[kind] }),
@@ -2208,7 +2310,7 @@ function principalPage({ kind, id }) {
 
 function groupPage(id) {
   const perms = state.iam.permissions;
-  const group = (state.access.roles?.groups ?? []).find((r) => r.id === id) ?? { id, name: perms.name, builtIn: true };
+  const group = (state.access.roles?.groups ?? []).find((r) => r.id === id) ?? { id, name: perms?.name ?? id, builtIn: true };
   const members = state.iam.members ?? [];
   const tabs = [['members', `Members (${members.length})`], ['permissions', 'Permissions'], ['advisor', 'Access advisor']];
   const tab = pickTab(tabs);
@@ -2216,15 +2318,16 @@ function groupPage(id) {
   let body;
   if (tab === 'members') {
     const lastAdmin = id === 'administrator' && activeMembers(members) <= 1;
-    body = [lead, card({ title: 'Members', icon: 'users', actions: [btn('Add people', { kind: 'primary', icon: 'plus', onclick: () => addPeopleDialog(group, members) })] },
+    body = [lead, card({ title: 'Members', icon: 'users', actions: [may(state.me, 'identity:ListUsers') ? accessAction('identity:AddUserToGroup', 'Add people', { kind: 'primary', icon: 'plus', onclick: () => addPeopleDialog(group, members) }) : null] },
       members.length ? table(['Name', 'Email', 'Status', 'Added', ''], members.map((m) => {
         const protectedAdmin = lastAdmin && m.status === 'active';
+        const name = m.name + (m.id === state.me.id ? ' (you)' : '');
         return h('tr', {},
-          h('td', {}, h('a', { href: detailHref('user', m.id), text: m.name + (m.id === state.me.id ? ' (you)' : '') })),
+          h('td', {}, canOpenDetail('ListUsers', 'GetUser') ? h('a', { href: detailHref('user', m.id), text: name }) : name),
           h('td', { text: m.email }),
           h('td', {}, badge(capitalised(m.status), USER_TONES[m.status] ?? '')),
           h('td', { text: m.addedAt ? when(m.addedAt) : 'Not recorded' }),
-          h('td', {}, h('div', { class: 'row-actions' }, btn('Remove', {
+          h('td', {}, h('div', { class: 'row-actions' }, accessAction('identity:RemoveUserFromGroup', 'Remove', {
             small: true, kind: 'ghost-danger', disabled: protectedAdmin,
             title: protectedAdmin ? 'Someone must always be able to manage access. Add another administrator first.' : undefined,
             onclick: () => confirmDialog(m.name, 'member', () => run(() => state.client.removeGroupMember(id, m.id), `${m.name} is removed from ${group.name}.`),
@@ -2238,10 +2341,10 @@ function groupPage(id) {
     body = [lead, ...advisorBody('group')];
   }
   return {
-    title: group.name, srn: perms.srn, crumbs: [['User groups', '#groups']], tabs, tab, body,
+    title: group.name, srn: perms?.srn, crumbs: [['User groups', '#groups']], tabs, tab, body,
     actions: group.builtIn ? [h('span', { class: 'adm-badge', text: 'Built-in' })] : [
-      btn('Rename', { icon: 'pencil', onclick: () => roleDialog(group) }),
-      btn('Delete', { icon: 'trash', kind: 'ghost-danger', onclick: () => confirmDialog(group.name, 'group', async () => {
+      accessAction('identity:UpdateGroup', 'Rename', { icon: 'pencil', onclick: () => roleDialog(group) }),
+      accessAction('identity:DeleteGroup', 'Delete', { icon: 'trash', kind: 'ghost-danger', onclick: () => confirmDialog(group.name, 'group', async () => {
         if (await run(() => state.client.deleteGroup(group.id, group.version), `${group.name} is deleted.`)) go('groups');
       }, null, `Its ${memberCountText(members.length)} lose everything it allows, and its inline policies are deleted. This can't be undone.`) }),
     ],
@@ -2278,25 +2381,26 @@ function addPeopleDialog(group, members) {
 
 function userPage(id) {
   const perms = state.iam.permissions;
-  const u = state.iam.user ?? { id, name: perms.name, roles: perms.groups ?? [] };
+  const u = state.iam.user;
   const roles = state.access.roles?.groups ?? [];
   const tabs = [['groups', `Groups (${u.roles.length})`], ['permissions', 'Permissions'], ['advisor', 'Access advisor']];
   const tab = pickTab(tabs);
-  const change = btn('Change groups', { icon: 'shield', onclick: () => userRolesDialog(u) });
+  const change = state.access.roles ? accessAction('identity:UpdateUser', 'Change groups', { icon: 'shield', onclick: () => userRolesDialog(u) }) : null;
   let body;
   if (tab === 'groups') {
     const held = u.roles.map((g) => roles.find((r) => r.id === g) ?? { id: g, name: g, policies: [] });
+    const openGroup = canOpenDetail('ListGroups', 'GetGroup');
     body = [card({ title: 'Groups', icon: 'users', actions: [change] },
       h('p', { class: 'adm-muted', style: 'margin:0', text: `${u.name} holds every policy attached to these groups.` }),
-      held.length ? table(['Group', 'Description', 'Policies'], held.map((g) => row(`group/${g.id}`, [
-        h('a', { href: detailHref('group', g.id), text: g.name }), h('span', { class: 'adm-muted', text: g.description ?? '' }),
+      held.length ? table(['Group', 'Description', 'Policies'], held.map((g) => row(openGroup ? `group/${g.id}` : null, [
+        openGroup ? h('a', { href: detailHref('group', g.id), text: g.name }) : g.name, h('span', { class: 'adm-muted', text: g.description ?? '' }),
         g.policies?.length ? chips(g.policies) : h('span', { class: 'adm-muted', text: 'None' })])))
         : empty({ icon: 'users', title: 'In no groups', text: 'They can do only what their own policies allow.', bare: true }))];
   } else {
     body = tab === 'advisor' ? advisorBody('user') : permissionsBody('user', id);
   }
   return {
-    title: u.name, srn: perms.srn, crumbs: [['People', '#users']], tabs, tab, body,
+    title: u.name, srn: perms?.srn ?? u.srn, crumbs: [['People', '#users']], tabs, tab, body,
     actions: [u.email ? h('span', { class: 'adm-muted', text: u.email }) : null, u.status ? badge(capitalised(u.status), USER_TONES[u.status] ?? '') : null].filter(Boolean),
   };
 }
@@ -2358,18 +2462,22 @@ function policiesPage() {
   const iam = state.iam;
   const f = iam.filters;
   const list = filterPolicies(iam.policies, f);
-  const select = (key, label, options) => h('select', { class: 'adm-select', 'aria-label': label, onchange: (e) => { f[key] = e.target.value; render(); } },
-    [['', label], ...Object.entries(options)].map(([v, t]) => h('option', { value: v, text: t, selected: f[key] === v ? true : null })));
-  const search = h('label', { class: 'adm-search-box adm-header-search' }, icon('search', { size: 16 }),
-    h('input', { type: 'search', placeholder: 'Filter by name or description', value: f.query, 'aria-label': 'Filter policies', onchange: (e) => { f.query = e.target.value; render(); } }));
+  const select = (key, label, options) => accessUI.select(label, f[key], [['', label], ...Object.entries(options)],
+    (value) => { f[key] = value; render(); });
+  const filters = [
+    accessUI.search('Search policies', f.query, (query) => { f.query = query; render(); }, 'Search by name or description'),
+    select('type', 'All types', POLICY_TYPES), select('kind', 'All uses', POLICY_KINDS),
+  ];
+  const rows = list.length ? table(['Policy name', 'Type', 'Used as', 'Attached entities', 'Description'], list.map((policy) =>
+    h('tr', {},
+      h('td', {}, named('doc', policy.name, null, may(state.me, 'identity:GetPolicy') ? detailHref('policy', policy.id) : null)),
+      h('td', {}, badge(POLICY_TYPES[policy.type], policy.type === 'spaceweave-managed' ? 'info' : '')),
+      h('td', { text: POLICY_KINDS[policy.kind] ?? policy.kind }),
+      h('td', { class: 'num' }, num(policy.attachmentCount)), h('td', { text: policy.description || '—' }))))
+    : empty({ icon: 'doc', title: f.query || f.type || f.kind ? 'No policies match' : 'No policies yet', bare: true });
   return {
-    title: 'Policies', actions: [search, select('type', 'All types', POLICY_TYPES), select('kind', 'All uses', POLICY_KINDS),
-      btn('Create policy', { kind: 'primary', icon: 'plus', onclick: createPolicyDialog })],
-    body: [h('p', { class: 'adm-muted adm-lead', text: 'A policy is a JSON document of statements, each allowing or denying actions on resources named by SRN, under conditions. Spaceweave managed policies can\'t be changed; customer managed ones keep up to five versions, one of them the default.' }),
-      card({ title: `${list.length} of ${(iam.policies ?? []).length} policies` }, list.length
-        ? table(['Policy name', 'Type', 'Used as', 'Attached entities', 'Description'], list.map((p) => row(`policy/${p.id}`, [
-          named('doc', p.name), POLICY_TYPES[p.type], POLICY_KINDS[p.kind] ?? p.kind, num(p.attachmentCount), h('span', { class: 'adm-muted', text: p.description })])))
-        : empty({ icon: 'doc', title: 'No policies match', text: 'Clear the filters.', bare: true }))],
+    title: 'Policies', actions: [accessAction('identity:CreatePolicy', 'Create policy', { kind: 'primary', icon: 'plus', onclick: createPolicyDialog })],
+    body: [accessUI.results({ label: 'Policies', filters, count: listCount(list.length, (iam.policies ?? []).length, 'policies'), body: rows })],
   };
 }
 
@@ -2402,21 +2510,23 @@ function policyPage() {
   const iam = state.iam;
   const p = iam.policy;
   const customer = p.type === 'customer-managed';
-  const tabs = [['permissions', 'Permissions'], ['versions', `Policy versions (${iam.versions.length})`], ['entities', `Entities attached (${iam.entities.length})`]];
+  const tabs = [['permissions', 'Permissions'], ['versions', iam.versions ? `Policy versions (${iam.versions.length})` : 'Policy versions'], ['entities', iam.entities ? `Entities attached (${iam.entities.length})` : 'Entities attached']];
   const tab = pickTab(tabs);
   const reload = async () => { await loadSection(); render(); };
   const act = async (change, done) => { if (await run(change, done)) await reload().catch(() => {}); };
   let body;
-  if (tab === 'versions') {
-    body = [card({ title: 'Versions', actions: customer ? [btn('Edit (new version)', { icon: 'pencil', onclick: () => versionDialog(p, iam.versions) })] : [] },
+  if (tab === 'versions' && !iam.versions || tab === 'entities' && !iam.entities) {
+    body = [accessUI.status({ heading: 'Details unavailable', text: 'This information could not be loaded with your current access.' })];
+  } else if (tab === 'versions') {
+    body = [card({ title: 'Versions', actions: customer ? [accessAction('identity:CreatePolicyVersion', 'Edit (new version)', { icon: 'pencil', onclick: () => versionDialog(p, iam.versions) })] : [] },
       h('p', { class: 'adm-muted', style: 'margin:0', text: `Each edit is a new version, up to ${MAX_POLICY_VERSIONS}. The default version is the one in force; make an older one the default to roll back.` }),
       table(['Version', 'Created', 'By', ''], iam.versions.map((v) => h('tr', {},
         h('td', {}, h('strong', { text: v.version, style: 'font-weight:500' }), v.isDefault ? [' ', badge('Default', 'ok')] : null),
         h('td', { text: when(v.createdAt) }), h('td', { class: 'adm-muted', text: v.createdBy ?? '' }),
         h('td', {}, h('div', { class: 'row-actions' },
           btn('View', { small: true, onclick: () => dialog({ title: `${p.name} ${v.version}`, cancel: 'Close', body: [h('pre', { class: 'adm-json', text: prettyPolicy(v.document) })], onSubmit: () => {} }) }),
-          customer && !v.isDefault ? btn('Set as default', { small: true, onclick: () => act(() => state.client.setDefaultPolicyVersion(p.id, v.version), `${v.version} is in force now.`) }) : null,
-          customer && !v.isDefault ? btn('Delete', { small: true, kind: 'ghost-danger', onclick: () => confirmDialog(`${p.name} ${v.version}`, 'version', () => act(() => state.client.deletePolicyVersion(p.id, v.version), `${v.version} is deleted.`)) }) : null))))))];
+          customer && !v.isDefault ? accessAction('identity:SetDefaultPolicyVersion', 'Set as default', { small: true, onclick: () => act(() => state.client.setDefaultPolicyVersion(p.id, v.version), `${v.version} is in force now.`) }) : null,
+          customer && !v.isDefault ? accessAction('identity:DeletePolicyVersion', 'Delete', { small: true, kind: 'ghost-danger', onclick: () => confirmDialog(`${p.name} ${v.version}`, 'version', () => act(() => state.client.deletePolicyVersion(p.id, v.version), `${v.version} is deleted.`)) }) : null))))))];
   } else if (tab === 'entities') {
     body = [card({ title: 'Entities attached' }, iam.entities.length
       ? table(['Name', 'Type', 'Used as'], iam.entities.map((e) => {
@@ -2425,7 +2535,7 @@ function policyPage() {
       }))
       : empty({ icon: 'users', title: 'Not attached', text: 'Attach it from a user, group or token\'s Permissions tab, or as a guardrail.', bare: true }))];
   } else {
-    body = [card({ title: `Policy document (${p.defaultVersion}, the default)`, actions: customer ? [btn('Edit', { icon: 'pencil', onclick: () => versionDialog(p, iam.versions) })] : [badge('Spaceweave managed', 'info')] },
+    body = [card({ title: `Policy document (${p.defaultVersion}, the default)`, actions: customer ? [iam.versions ? accessAction('identity:CreatePolicyVersion', 'Edit', { icon: 'pencil', onclick: () => versionDialog(p, iam.versions) }) : null] : [badge('Spaceweave managed', 'info')] },
       h('pre', { class: 'adm-json', text: prettyPolicy(p.document) })),
     card({ title: 'Summary' }, h('dl', { class: 'adm-facts' },
       [['Type', POLICY_TYPES[p.type]], ['Used as', POLICY_KINDS[p.kind]], ['Description', p.description || '—'], ['Updated', when(p.updatedAt)]]
@@ -2433,7 +2543,7 @@ function policyPage() {
   }
   return {
     title: p.name, srn: p.srn, crumbs: [['Policies', '#policies']], tabs, tab, body,
-    actions: customer ? [moreMenu([{ label: 'Delete policy', icon: 'trash', danger: true, onclick: () => confirmDialog(p.name, 'policy', async () => {
+    actions: customer && may(state.me, 'identity:DeletePolicy') ? [moreMenu([{ label: 'Delete policy', icon: 'trash', danger: true, onclick: () => confirmDialog(p.name, 'policy', async () => {
       if (await run(() => state.client.deletePolicy(p.id), `${p.name} is deleted.`)) go('policies');
     }, p.attachmentCount ? `${p.name} is attached to ${plural(p.attachmentCount, 'entity').replace('entitys', 'entities')}. Detach it first.` : null) }])] : [],
   };
@@ -2464,17 +2574,29 @@ function versionDialog(p, versions) {
 // Guardrails
 
 function guardrailsPage() {
-  const iam = state.iam;
-  const list = iam.guardrails ?? [];
+  const list = state.iam.guardrails ?? [];
+  const canAttach = may(state.me, 'identity:AttachGuardrail') && state.iam.policies !== null;
+  const scopeNames = new Map((state.places?.sites ?? []).map((site) => [site.srn, site.name]));
+  const tableRows = list.length
+    ? table(['Policy', 'Scope', 'Attached', ''], list.map((g) => h('tr', {},
+      h('td', {}, policyLink(g.policyId)),
+      h('td', {}, h('div', { class: 'adm-name' }, h('div', {},
+        h('strong', { text: scopeNames.get(g.target) ?? g.targetName }), h('span', { class: 'sub' }, srnCode(g.target))))),
+      h('td', { text: when(g.attachedAt) }),
+      h('td', {}, h('div', { class: 'row-actions' }, accessAction('identity:DetachGuardrail', 'Detach', {
+        small: true, kind: 'ghost-danger', onclick: () => confirmDialog(g.policyId, 'guardrail',
+          () => run(() => state.client.detachGuardrail(g.policyId, g.target), `${g.policyId} is detached.`),
+          null, `Requests at ${scopeNames.get(g.target) ?? g.targetName} are no longer limited by it.`, 'Detach'),
+      }))))))
+    : empty({ icon: 'lock', title: 'No guardrails attached', text: 'Attach a guardrail to limit access across the organisation or at a site.', bare: true });
   return {
-    title: 'Guardrails', actions: [btn('Attach guardrail', { kind: 'primary', icon: 'plus', onclick: guardrailDialog })],
-    body: [h('p', { class: 'adm-muted adm-lead', text: 'Guardrails set the limits of what anyone can do at the organisation or at a site. They don\'t give access on their own: a request is only allowed when the person\'s own policies allow it and every guardrail above that place permits it. Guardrails apply to administrators too, so try one in the policy simulator before you attach it.' }),
-      card({ title: plural(list.length, 'guardrail') }, list.length
-        ? table(['Policy', 'Attached to', 'Attached', ''], list.map((g) => h('tr', {},
-          h('td', {}, policyLink(g.policyId)), h('td', {}, h('strong', { text: g.targetName, style: 'font-weight:500' }), ' ', srnCode(g.target)),
-          h('td', { text: when(g.attachedAt) }),
-          h('td', {}, h('div', { class: 'row-actions' }, btn('Detach', { small: true, kind: 'ghost-danger', onclick: () => confirmDialog(g.policyId, 'guardrail', () => run(() => state.client.detachGuardrail(g.policyId, g.target), `${g.policyId} no longer limits ${g.targetName}.`), null, `Requests at ${g.targetName} are no longer limited by it.`, 'Detach') }))))))
-        : empty({ icon: 'lock', title: 'No guardrails', text: 'Everyone may do whatever their own policies allow.', bare: true }))],
+    title: 'Guardrails',
+    actions: [canAttach ? btn('Attach guardrail', { kind: 'primary', icon: 'plus', onclick: guardrailDialog }) : null],
+    body: [
+      may(state.me, 'identity:AttachGuardrail') && !canAttach
+        ? h('p', { class: 'access-notice', role: 'status', text: 'The policy list is unavailable. Reload this page to attach a guardrail.' }) : null,
+      accessUI.results({ label: 'Guardrail attachments', count: plural(list.length, 'guardrail'), body: tableRows }),
+    ],
   };
 }
 
@@ -2505,7 +2627,7 @@ function simulatorPage() {
   const option = (value, text) => h('option', { value, text, selected: last.principal === value ? true : null });
   const principals = h('select', { name: 'principal', class: 'adm-select', required: true },
     h('option', { value: '', text: 'Choose…' }),
-    h('optgroup', { label: 'Users' }, (a.users?.users ?? []).map((u) => option(`user:${u.id}`, `${u.name} (${u.email})`))),
+    h('optgroup', { label: 'Users' }, (a.simulatorUsers?.users ?? []).map((u) => option(`user:${u.id}`, `${u.name} (${u.email})`))),
     h('optgroup', { label: 'User groups' }, (a.roles?.groups ?? []).map((r) => option(`group:${r.id}`, r.name))),
     h('optgroup', { label: 'Application tokens' }, (a.tokens ?? []).map((t) => option(`token:${t.id}`, t.name))));
   const area = (name, value, placeholder) => {
