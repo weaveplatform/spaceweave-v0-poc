@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.1](https://github.com/weaveplatform/spaceweave-v0-poc/compare/v0.1.0...v0.1.1) (2026-12-10)
+
+
+### Features
+
+* **admin:** add dashboard collections ([#166](https://github.com/weaveplatform/spaceweave-v0-poc/issues/166)) ([2ffe281](https://github.com/weaveplatform/spaceweave-v0-poc/commit/2ffe281c808f838932d4d374a6fd74db34dbc849))
+* **admin:** redesign access management and navigation ([#165](https://github.com/weaveplatform/spaceweave-v0-poc/issues/165)) ([723efd0](https://github.com/weaveplatform/spaceweave-v0-poc/commit/723efd0083f92e8757bc470aa50d65af5331089f))
+* **api:** expose the contextual admin dashboard ([#163](https://github.com/weaveplatform/spaceweave-v0-poc/issues/163)) ([b7d6ee5](https://github.com/weaveplatform/spaceweave-v0-poc/commit/b7d6ee59e8530082db22627e77a71a8341354b09))
+* **web:** add the contextual admin dashboard ([#164](https://github.com/weaveplatform/spaceweave-v0-poc/issues/164)) ([057f5c5](https://github.com/weaveplatform/spaceweave-v0-poc/commit/057f5c535da04ddda9829358a5e49821fc6dc37d))
+* **web:** guide first-time setup ([#152](https://github.com/weaveplatform/spaceweave-v0-poc/issues/152)) ([1795e20](https://github.com/weaveplatform/spaceweave-v0-poc/commit/1795e2019220e29420959fc16a8b5009c5ea09ef))
+* **web:** integrate floor plans into Workplace ([#167](https://github.com/weaveplatform/spaceweave-v0-poc/issues/167)) ([264bfdb](https://github.com/weaveplatform/spaceweave-v0-poc/commit/264bfdb290a318689f8baa5854cee75f2e9b640b))
+
 ## 0.1.0 (2026-12-09)
 
 
