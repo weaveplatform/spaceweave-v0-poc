@@ -197,6 +197,7 @@ func TestUnitDashboardCursorBindings(t *testing.T) {
 		{"all sites", func(r *api.PageRequest) { r.Scope.SiteID = "" }},
 		{"card", func(r *api.PageRequest) { r.Card = api.AuditActivity }},
 		{"malformed", func(r *api.PageRequest) { r.Cursor = "!!" }},
+		{"noncanonical", func(r *api.PageRequest) { r.Cursor += "\n" }},
 		{"tampered", func(r *api.PageRequest) {
 			raw, decodeErr := base64.RawURLEncoding.DecodeString(r.Cursor)
 			if decodeErr != nil {

@@ -71,7 +71,7 @@ func (c cursorCodec) window(person string, request api.PageRequest) (api.Window,
 
 func (c cursorCodec) decode(person string, request api.PageRequest) (api.Key, error) {
 	sealed, err := base64.RawURLEncoding.Strict().DecodeString(request.Cursor)
-	if err != nil {
+	if err != nil || base64.RawURLEncoding.EncodeToString(sealed) != request.Cursor {
 		return api.Key{}, api.ErrCursor
 	}
 	binding, err := cursorBinding(person, request)
