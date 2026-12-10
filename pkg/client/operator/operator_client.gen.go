@@ -193,34 +193,34 @@ type ClientInterface interface {
 
 	// GetAdminDashboard performs a GET /dashboard (the `GetAdminDashboard` operationId) request.
 	//
-	// Read eligible dashboard cards and site choices. Eligible empty buckets have zero counts. An unavailable card has no bucket results. People and audit cards remain organisation-wide when a site is selected. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	// Read eligible dashboard cards and site choices. Eligible empty buckets have zero counts. An unavailable card has no bucket results. People and audit cards remain organisation-wide when a site is selected. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 	GetAdminDashboard(ctx context.Context, params *GetAdminDashboardParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListAdminDashboardCardItems performs a GET /dashboard/cards/{cardId}/items (the `ListAdminDashboardCardItems` operationId) request.
 	//
-	// List the current authorised rows for one bucket. A cursor is opaque and must be used with the same person, site, card and bucket. Resource rows are ordered by name and ID. Audit rows are ordered by time descending and ID descending. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	// List the current authorised rows for one bucket. A cursor is opaque and must be used with the same person, site, card and bucket. Resource rows are ordered by name and ID. Audit rows are ordered by time descending and ID descending. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 	ListAdminDashboardCardItems(ctx context.Context, cardId DashboardCardPath, params *ListAdminDashboardCardItemsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ResetMyAdminDashboardView performs a DELETE /dashboard/view (the `ResetMyAdminDashboardView` operationId) request.
 	//
-	// Restore current defaults and advance the version against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	// Restore current defaults and advance the version against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 	ResetMyAdminDashboardView(ctx context.Context, params *ResetMyAdminDashboardViewParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetMyAdminDashboardView performs a GET /dashboard/view (the `GetMyAdminDashboardView` operationId) request.
 	//
-	// Read this person's layout and version for this installation. First use returns the current default with version zero. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	// Read this person's layout and version for this installation. First use returns the current default with version zero. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 	GetMyAdminDashboardView(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateMyAdminDashboardViewWithBody performs a PUT /dashboard/view (the `UpdateMyAdminDashboardView` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 	UpdateMyAdminDashboardViewWithBody(ctx context.Context, params *UpdateMyAdminDashboardViewParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateMyAdminDashboardView performs a PUT /dashboard/view (the `UpdateMyAdminDashboardView` operationId) request.
 	// Takes a body of the `application/json` content type.
 	//
-	// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 	UpdateMyAdminDashboardView(ctx context.Context, params *UpdateMyAdminDashboardViewParams, body UpdateMyAdminDashboardViewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListEventSubscriptions performs a GET /event-subscriptions (the `ListEventSubscriptions` operationId) request.
@@ -969,7 +969,7 @@ func (c *Client) CreateFloor(ctx context.Context, buildingId string, body Create
 
 // GetAdminDashboard performs a GET /dashboard (the `GetAdminDashboard` operationId) request.
 //
-// Read eligible dashboard cards and site choices. Eligible empty buckets have zero counts. An unavailable card has no bucket results. People and audit cards remain organisation-wide when a site is selected. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+// Read eligible dashboard cards and site choices. Eligible empty buckets have zero counts. An unavailable card has no bucket results. People and audit cards remain organisation-wide when a site is selected. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 func (c *Client) GetAdminDashboard(ctx context.Context, params *GetAdminDashboardParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetAdminDashboardRequest(c.Server, params)
 	if err != nil {
@@ -984,7 +984,7 @@ func (c *Client) GetAdminDashboard(ctx context.Context, params *GetAdminDashboar
 
 // ListAdminDashboardCardItems performs a GET /dashboard/cards/{cardId}/items (the `ListAdminDashboardCardItems` operationId) request.
 //
-// List the current authorised rows for one bucket. A cursor is opaque and must be used with the same person, site, card and bucket. Resource rows are ordered by name and ID. Audit rows are ordered by time descending and ID descending. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+// List the current authorised rows for one bucket. A cursor is opaque and must be used with the same person, site, card and bucket. Resource rows are ordered by name and ID. Audit rows are ordered by time descending and ID descending. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 func (c *Client) ListAdminDashboardCardItems(ctx context.Context, cardId DashboardCardPath, params *ListAdminDashboardCardItemsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListAdminDashboardCardItemsRequest(c.Server, cardId, params)
 	if err != nil {
@@ -999,7 +999,7 @@ func (c *Client) ListAdminDashboardCardItems(ctx context.Context, cardId Dashboa
 
 // ResetMyAdminDashboardView performs a DELETE /dashboard/view (the `ResetMyAdminDashboardView` operationId) request.
 //
-// Restore current defaults and advance the version against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+// Restore current defaults and advance the version against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 func (c *Client) ResetMyAdminDashboardView(ctx context.Context, params *ResetMyAdminDashboardViewParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewResetMyAdminDashboardViewRequest(c.Server, params)
 	if err != nil {
@@ -1014,7 +1014,7 @@ func (c *Client) ResetMyAdminDashboardView(ctx context.Context, params *ResetMyA
 
 // GetMyAdminDashboardView performs a GET /dashboard/view (the `GetMyAdminDashboardView` operationId) request.
 //
-// Read this person's layout and version for this installation. First use returns the current default with version zero. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+// Read this person's layout and version for this installation. First use returns the current default with version zero. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 func (c *Client) GetMyAdminDashboardView(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetMyAdminDashboardViewRequest(c.Server)
 	if err != nil {
@@ -1030,7 +1030,7 @@ func (c *Client) GetMyAdminDashboardView(ctx context.Context, reqEditors ...Requ
 // UpdateMyAdminDashboardViewWithBody performs a PUT /dashboard/view (the `UpdateMyAdminDashboardView` operationId) request,
 // with any type of body and a specified content type.
 //
-// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 func (c *Client) UpdateMyAdminDashboardViewWithBody(ctx context.Context, params *UpdateMyAdminDashboardViewParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateMyAdminDashboardViewRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
@@ -1046,7 +1046,7 @@ func (c *Client) UpdateMyAdminDashboardViewWithBody(ctx context.Context, params 
 // UpdateMyAdminDashboardView performs a PUT /dashboard/view (the `UpdateMyAdminDashboardView` operationId) request.
 // Takes a body of the `application/json` content type.
 //
-// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 func (c *Client) UpdateMyAdminDashboardView(ctx context.Context, params *UpdateMyAdminDashboardViewParams, body UpdateMyAdminDashboardViewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateMyAdminDashboardViewRequest(c.Server, params, body)
 	if err != nil {
@@ -6362,28 +6362,28 @@ type ClientWithResponsesInterface interface {
 
 	// GetAdminDashboardWithResponse performs a GET /dashboard (the `GetAdminDashboard` operationId) request.
 	//
-	// Read eligible dashboard cards and site choices. Eligible empty buckets have zero counts. An unavailable card has no bucket results. People and audit cards remain organisation-wide when a site is selected. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	// Read eligible dashboard cards and site choices. Eligible empty buckets have zero counts. An unavailable card has no bucket results. People and audit cards remain organisation-wide when a site is selected. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	GetAdminDashboardWithResponse(ctx context.Context, params *GetAdminDashboardParams, reqEditors ...RequestEditorFn) (*GetAdminDashboardResponse, error)
 
 	// ListAdminDashboardCardItemsWithResponse performs a GET /dashboard/cards/{cardId}/items (the `ListAdminDashboardCardItems` operationId) request.
 	//
-	// List the current authorised rows for one bucket. A cursor is opaque and must be used with the same person, site, card and bucket. Resource rows are ordered by name and ID. Audit rows are ordered by time descending and ID descending. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	// List the current authorised rows for one bucket. A cursor is opaque and must be used with the same person, site, card and bucket. Resource rows are ordered by name and ID. Audit rows are ordered by time descending and ID descending. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	ListAdminDashboardCardItemsWithResponse(ctx context.Context, cardId DashboardCardPath, params *ListAdminDashboardCardItemsParams, reqEditors ...RequestEditorFn) (*ListAdminDashboardCardItemsResponse, error)
 
 	// ResetMyAdminDashboardViewWithResponse performs a DELETE /dashboard/view (the `ResetMyAdminDashboardView` operationId) request.
 	//
-	// Restore current defaults and advance the version against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	// Restore current defaults and advance the version against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	ResetMyAdminDashboardViewWithResponse(ctx context.Context, params *ResetMyAdminDashboardViewParams, reqEditors ...RequestEditorFn) (*ResetMyAdminDashboardViewResponse, error)
 
 	// GetMyAdminDashboardViewWithResponse performs a GET /dashboard/view (the `GetMyAdminDashboardView` operationId) request.
 	//
-	// Read this person's layout and version for this installation. First use returns the current default with version zero. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	// Read this person's layout and version for this installation. First use returns the current default with version zero. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	GetMyAdminDashboardViewWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMyAdminDashboardViewResponse, error)
@@ -6391,7 +6391,7 @@ type ClientWithResponsesInterface interface {
 	// UpdateMyAdminDashboardViewWithBodyWithResponse performs a PUT /dashboard/view (the `UpdateMyAdminDashboardView` operationId) request,
 	// with any type of body and a specified content type.
 	//
-	// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	UpdateMyAdminDashboardViewWithBodyWithResponse(ctx context.Context, params *UpdateMyAdminDashboardViewParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateMyAdminDashboardViewResponse, error)
@@ -6399,7 +6399,7 @@ type ClientWithResponsesInterface interface {
 	// UpdateMyAdminDashboardViewWithResponse performs a PUT /dashboard/view (the `UpdateMyAdminDashboardView` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 	UpdateMyAdminDashboardViewWithResponse(ctx context.Context, params *UpdateMyAdminDashboardViewParams, body UpdateMyAdminDashboardViewJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMyAdminDashboardViewResponse, error)
 
 	// ListEventSubscriptionsWithResponse performs a GET /event-subscriptions (the `ListEventSubscriptions` operationId) request.
@@ -8660,8 +8660,9 @@ type GetAdminDashboardResponse422Headers struct {
 
 // GetAdminDashboardResponse429Headers the declared response headers of an HTTP 429 response for GetAdminDashboard
 type GetAdminDashboardResponse429Headers struct {
-	CacheControl *string
-	RetryAfter   *int
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
 }
 
 // GetAdminDashboardResponse500Headers the declared response headers of an HTTP 500 response for GetAdminDashboard
@@ -8690,7 +8691,7 @@ type GetAdminDashboardResponse struct {
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationproblemJSON422 *DashboardProblem422
 	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
-	ApplicationproblemJSON429 *DashboardRateLimited
+	ApplicationproblemJSON429 *RateLimited
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
 	ApplicationproblemJSON500 *DashboardProblem500
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -8746,7 +8747,7 @@ func (r GetAdminDashboardResponse) GetApplicationproblemJSON422() *DashboardProb
 }
 
 // GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
-func (r GetAdminDashboardResponse) GetApplicationproblemJSON429() *DashboardRateLimited {
+func (r GetAdminDashboardResponse) GetApplicationproblemJSON429() *RateLimited {
 	return r.ApplicationproblemJSON429
 }
 
@@ -8821,8 +8822,9 @@ type ListAdminDashboardCardItemsResponse422Headers struct {
 
 // ListAdminDashboardCardItemsResponse429Headers the declared response headers of an HTTP 429 response for ListAdminDashboardCardItems
 type ListAdminDashboardCardItemsResponse429Headers struct {
-	CacheControl *string
-	RetryAfter   *int
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
 }
 
 // ListAdminDashboardCardItemsResponse500Headers the declared response headers of an HTTP 500 response for ListAdminDashboardCardItems
@@ -8851,7 +8853,7 @@ type ListAdminDashboardCardItemsResponse struct {
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationproblemJSON422 *DashboardProblem422
 	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
-	ApplicationproblemJSON429 *DashboardRateLimited
+	ApplicationproblemJSON429 *RateLimited
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
 	ApplicationproblemJSON500 *DashboardProblem500
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -8907,7 +8909,7 @@ func (r ListAdminDashboardCardItemsResponse) GetApplicationproblemJSON422() *Das
 }
 
 // GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
-func (r ListAdminDashboardCardItemsResponse) GetApplicationproblemJSON429() *DashboardRateLimited {
+func (r ListAdminDashboardCardItemsResponse) GetApplicationproblemJSON429() *RateLimited {
 	return r.ApplicationproblemJSON429
 }
 
@@ -8987,8 +8989,9 @@ type ResetMyAdminDashboardViewResponse422Headers struct {
 
 // ResetMyAdminDashboardViewResponse429Headers the declared response headers of an HTTP 429 response for ResetMyAdminDashboardView
 type ResetMyAdminDashboardViewResponse429Headers struct {
-	CacheControl *string
-	RetryAfter   *int
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
 }
 
 // ResetMyAdminDashboardViewResponse500Headers the declared response headers of an HTTP 500 response for ResetMyAdminDashboardView
@@ -9019,7 +9022,7 @@ type ResetMyAdminDashboardViewResponse struct {
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationproblemJSON422 *DashboardProblem422
 	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
-	ApplicationproblemJSON429 *DashboardRateLimited
+	ApplicationproblemJSON429 *RateLimited
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
 	ApplicationproblemJSON500 *DashboardProblem500
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -9082,7 +9085,7 @@ func (r ResetMyAdminDashboardViewResponse) GetApplicationproblemJSON422() *Dashb
 }
 
 // GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
-func (r ResetMyAdminDashboardViewResponse) GetApplicationproblemJSON429() *DashboardRateLimited {
+func (r ResetMyAdminDashboardViewResponse) GetApplicationproblemJSON429() *RateLimited {
 	return r.ApplicationproblemJSON429
 }
 
@@ -9157,8 +9160,9 @@ type GetMyAdminDashboardViewResponse422Headers struct {
 
 // GetMyAdminDashboardViewResponse429Headers the declared response headers of an HTTP 429 response for GetMyAdminDashboardView
 type GetMyAdminDashboardViewResponse429Headers struct {
-	CacheControl *string
-	RetryAfter   *int
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
 }
 
 // GetMyAdminDashboardViewResponse500Headers the declared response headers of an HTTP 500 response for GetMyAdminDashboardView
@@ -9187,7 +9191,7 @@ type GetMyAdminDashboardViewResponse struct {
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationproblemJSON422 *DashboardProblem422
 	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
-	ApplicationproblemJSON429 *DashboardRateLimited
+	ApplicationproblemJSON429 *RateLimited
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
 	ApplicationproblemJSON500 *DashboardProblem500
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -9243,7 +9247,7 @@ func (r GetMyAdminDashboardViewResponse) GetApplicationproblemJSON422() *Dashboa
 }
 
 // GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
-func (r GetMyAdminDashboardViewResponse) GetApplicationproblemJSON429() *DashboardRateLimited {
+func (r GetMyAdminDashboardViewResponse) GetApplicationproblemJSON429() *RateLimited {
 	return r.ApplicationproblemJSON429
 }
 
@@ -9328,8 +9332,9 @@ type UpdateMyAdminDashboardViewResponse422Headers struct {
 
 // UpdateMyAdminDashboardViewResponse429Headers the declared response headers of an HTTP 429 response for UpdateMyAdminDashboardView
 type UpdateMyAdminDashboardViewResponse429Headers struct {
-	CacheControl *string
-	RetryAfter   *int
+	RateLimit       *string
+	RateLimitPolicy *string
+	RetryAfter      *int
 }
 
 // UpdateMyAdminDashboardViewResponse500Headers the declared response headers of an HTTP 500 response for UpdateMyAdminDashboardView
@@ -9362,7 +9367,7 @@ type UpdateMyAdminDashboardViewResponse struct {
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationproblemJSON422 *DashboardProblem422
 	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
-	ApplicationproblemJSON429 *DashboardRateLimited
+	ApplicationproblemJSON429 *RateLimited
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
 	ApplicationproblemJSON500 *DashboardProblem500
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -9432,7 +9437,7 @@ func (r UpdateMyAdminDashboardViewResponse) GetApplicationproblemJSON422() *Dash
 }
 
 // GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
-func (r UpdateMyAdminDashboardViewResponse) GetApplicationproblemJSON429() *DashboardRateLimited {
+func (r UpdateMyAdminDashboardViewResponse) GetApplicationproblemJSON429() *RateLimited {
 	return r.ApplicationproblemJSON429
 }
 
@@ -17608,7 +17613,7 @@ func (c *ClientWithResponses) CreateFloorWithResponse(ctx context.Context, build
 
 // GetAdminDashboardWithResponse performs a GET /dashboard (the `GetAdminDashboard` operationId) request.
 //
-// Read eligible dashboard cards and site choices. Eligible empty buckets have zero counts. An unavailable card has no bucket results. People and audit cards remain organisation-wide when a site is selected. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+// Read eligible dashboard cards and site choices. Eligible empty buckets have zero counts. An unavailable card has no bucket results. People and audit cards remain organisation-wide when a site is selected. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) GetAdminDashboardWithResponse(ctx context.Context, params *GetAdminDashboardParams, reqEditors ...RequestEditorFn) (*GetAdminDashboardResponse, error) {
@@ -17621,7 +17626,7 @@ func (c *ClientWithResponses) GetAdminDashboardWithResponse(ctx context.Context,
 
 // ListAdminDashboardCardItemsWithResponse performs a GET /dashboard/cards/{cardId}/items (the `ListAdminDashboardCardItems` operationId) request.
 //
-// List the current authorised rows for one bucket. A cursor is opaque and must be used with the same person, site, card and bucket. Resource rows are ordered by name and ID. Audit rows are ordered by time descending and ID descending. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+// List the current authorised rows for one bucket. A cursor is opaque and must be used with the same person, site, card and bucket. Resource rows are ordered by name and ID. Audit rows are ordered by time descending and ID descending. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) ListAdminDashboardCardItemsWithResponse(ctx context.Context, cardId DashboardCardPath, params *ListAdminDashboardCardItemsParams, reqEditors ...RequestEditorFn) (*ListAdminDashboardCardItemsResponse, error) {
@@ -17634,7 +17639,7 @@ func (c *ClientWithResponses) ListAdminDashboardCardItemsWithResponse(ctx contex
 
 // ResetMyAdminDashboardViewWithResponse performs a DELETE /dashboard/view (the `ResetMyAdminDashboardView` operationId) request.
 //
-// Restore current defaults and advance the version against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+// Restore current defaults and advance the version against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) ResetMyAdminDashboardViewWithResponse(ctx context.Context, params *ResetMyAdminDashboardViewParams, reqEditors ...RequestEditorFn) (*ResetMyAdminDashboardViewResponse, error) {
@@ -17647,7 +17652,7 @@ func (c *ClientWithResponses) ResetMyAdminDashboardViewWithResponse(ctx context.
 
 // GetMyAdminDashboardViewWithResponse performs a GET /dashboard/view (the `GetMyAdminDashboardView` operationId) request.
 //
-// Read this person's layout and version for this installation. First use returns the current default with version zero. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+// Read this person's layout and version for this installation. First use returns the current default with version zero. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) GetMyAdminDashboardViewWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMyAdminDashboardViewResponse, error) {
@@ -17661,7 +17666,7 @@ func (c *ClientWithResponses) GetMyAdminDashboardViewWithResponse(ctx context.Co
 // UpdateMyAdminDashboardViewWithBodyWithResponse performs a PUT /dashboard/view (the `UpdateMyAdminDashboardView` operationId) request,
 // with any type of body and a specified content type.
 //
-// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 //
 // Returns a wrapper object for the known response body format(s).
 func (c *ClientWithResponses) UpdateMyAdminDashboardViewWithBodyWithResponse(ctx context.Context, params *UpdateMyAdminDashboardViewParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateMyAdminDashboardViewResponse, error) {
@@ -17675,7 +17680,7 @@ func (c *ClientWithResponses) UpdateMyAdminDashboardViewWithBodyWithResponse(ctx
 // UpdateMyAdminDashboardViewWithResponse performs a PUT /dashboard/view (the `UpdateMyAdminDashboardView` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store.
 func (c *ClientWithResponses) UpdateMyAdminDashboardViewWithResponse(ctx context.Context, params *UpdateMyAdminDashboardViewParams, body UpdateMyAdminDashboardViewJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMyAdminDashboardViewResponse, error) {
 	rsp, err := c.UpdateMyAdminDashboardView(ctx, params, body, reqEditors...)
 	if err != nil {
@@ -20515,7 +20520,7 @@ func ParseGetAdminDashboardResponse(rsp *http.Response) (*GetAdminDashboardRespo
 		response.ApplicationproblemJSON422 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
-		var dest DashboardRateLimited
+		var dest RateLimited
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -20600,12 +20605,19 @@ func ParseGetAdminDashboardResponse(rsp *http.Response) (*GetAdminDashboardRespo
 		response.Headers422 = &headers
 	case rsp.StatusCode == 429:
 		var headers GetAdminDashboardResponse429Headers
-		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+		if values := rsp.Header.Values("RateLimit"); len(values) > 0 {
 			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+			if err := runtime.BindStyledParameterWithOptions("simple", "RateLimit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			}
-			headers.CacheControl = &value
+			headers.RateLimit = &value
+		}
+		if values := rsp.Header.Values("RateLimit-Policy"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "RateLimit-Policy", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RateLimitPolicy = &value
 		}
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
@@ -20697,7 +20709,7 @@ func ParseListAdminDashboardCardItemsResponse(rsp *http.Response) (*ListAdminDas
 		response.ApplicationproblemJSON422 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
-		var dest DashboardRateLimited
+		var dest RateLimited
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -20782,12 +20794,19 @@ func ParseListAdminDashboardCardItemsResponse(rsp *http.Response) (*ListAdminDas
 		response.Headers422 = &headers
 	case rsp.StatusCode == 429:
 		var headers ListAdminDashboardCardItemsResponse429Headers
-		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+		if values := rsp.Header.Values("RateLimit"); len(values) > 0 {
 			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+			if err := runtime.BindStyledParameterWithOptions("simple", "RateLimit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			}
-			headers.CacheControl = &value
+			headers.RateLimit = &value
+		}
+		if values := rsp.Header.Values("RateLimit-Policy"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "RateLimit-Policy", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RateLimitPolicy = &value
 		}
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
@@ -20886,7 +20905,7 @@ func ParseResetMyAdminDashboardViewResponse(rsp *http.Response) (*ResetMyAdminDa
 		response.ApplicationproblemJSON422 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
-		var dest DashboardRateLimited
+		var dest RateLimited
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -20981,12 +21000,19 @@ func ParseResetMyAdminDashboardViewResponse(rsp *http.Response) (*ResetMyAdminDa
 		response.Headers422 = &headers
 	case rsp.StatusCode == 429:
 		var headers ResetMyAdminDashboardViewResponse429Headers
-		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+		if values := rsp.Header.Values("RateLimit"); len(values) > 0 {
 			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+			if err := runtime.BindStyledParameterWithOptions("simple", "RateLimit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			}
-			headers.CacheControl = &value
+			headers.RateLimit = &value
+		}
+		if values := rsp.Header.Values("RateLimit-Policy"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "RateLimit-Policy", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RateLimitPolicy = &value
 		}
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
@@ -21078,7 +21104,7 @@ func ParseGetMyAdminDashboardViewResponse(rsp *http.Response) (*GetMyAdminDashbo
 		response.ApplicationproblemJSON422 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
-		var dest DashboardRateLimited
+		var dest RateLimited
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -21163,12 +21189,19 @@ func ParseGetMyAdminDashboardViewResponse(rsp *http.Response) (*GetMyAdminDashbo
 		response.Headers422 = &headers
 	case rsp.StatusCode == 429:
 		var headers GetMyAdminDashboardViewResponse429Headers
-		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+		if values := rsp.Header.Values("RateLimit"); len(values) > 0 {
 			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+			if err := runtime.BindStyledParameterWithOptions("simple", "RateLimit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			}
-			headers.CacheControl = &value
+			headers.RateLimit = &value
+		}
+		if values := rsp.Header.Values("RateLimit-Policy"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "RateLimit-Policy", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RateLimitPolicy = &value
 		}
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
@@ -21274,7 +21307,7 @@ func ParseUpdateMyAdminDashboardViewResponse(rsp *http.Response) (*UpdateMyAdmin
 		response.ApplicationproblemJSON422 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
-		var dest DashboardRateLimited
+		var dest RateLimited
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -21379,12 +21412,19 @@ func ParseUpdateMyAdminDashboardViewResponse(rsp *http.Response) (*UpdateMyAdmin
 		response.Headers422 = &headers
 	case rsp.StatusCode == 429:
 		var headers UpdateMyAdminDashboardViewResponse429Headers
-		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+		if values := rsp.Header.Values("RateLimit"); len(values) > 0 {
 			var value string
-			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+			if err := runtime.BindStyledParameterWithOptions("simple", "RateLimit", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			}
-			headers.CacheControl = &value
+			headers.RateLimit = &value
+		}
+		if values := rsp.Header.Values("RateLimit-Policy"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "RateLimit-Policy", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RateLimitPolicy = &value
 		}
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int

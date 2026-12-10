@@ -2114,9 +2114,6 @@ type DashboardProblem500 = Problem
 // DashboardProblem503 defines model for DashboardProblem503.
 type DashboardProblem503 = Problem
 
-// DashboardRateLimited defines model for DashboardRateLimited.
-type DashboardRateLimited = Problem
-
 // RateLimited defines model for RateLimited.
 type RateLimited = Problem
 

@@ -1078,7 +1078,7 @@ paths:
   /dashboard:
     get:
       operationId: getAdminDashboard
-      description: "Read eligible dashboard cards and site choices. Eligible empty buckets have zero counts. An unavailable card has no bucket results. People and audit cards remain organisation-wide when a site is selected. Requires a person using a session or personal bearer token. Application tokens are forbidden."
+      description: "Read eligible dashboard cards and site choices. Eligible empty buckets have zero counts. An unavailable card has no bucket results. People and audit cards remain organisation-wide when a site is selected. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store."
       x-spaceweave-cost: expensive
       security:
         - sessionCookie: []
@@ -1106,7 +1106,7 @@ paths:
         "422":
           $ref: '#/components/responses/DashboardProblem422'
         "429":
-          $ref: '#/components/responses/DashboardRateLimited'
+          $ref: '#/components/responses/RateLimited'
         "500":
           $ref: '#/components/responses/DashboardProblem500'
         "503":
@@ -1114,7 +1114,7 @@ paths:
   /dashboard/cards/{cardId}/items:
     get:
       operationId: listAdminDashboardCardItems
-      description: "List the current authorised rows for one bucket. A cursor is opaque and must be used with the same person, site, card and bucket. Resource rows are ordered by name and ID. Audit rows are ordered by time descending and ID descending. Requires a person using a session or personal bearer token. Application tokens are forbidden."
+      description: "List the current authorised rows for one bucket. A cursor is opaque and must be used with the same person, site, card and bucket. Resource rows are ordered by name and ID. Audit rows are ordered by time descending and ID descending. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store."
       x-spaceweave-cost: expensive
       security:
         - sessionCookie: []
@@ -1146,7 +1146,7 @@ paths:
         "422":
           $ref: '#/components/responses/DashboardProblem422'
         "429":
-          $ref: '#/components/responses/DashboardRateLimited'
+          $ref: '#/components/responses/RateLimited'
         "500":
           $ref: '#/components/responses/DashboardProblem500'
         "503":
@@ -1154,7 +1154,7 @@ paths:
   /dashboard/view:
     get:
       operationId: getMyAdminDashboardView
-      description: "Read this person's layout and version for this installation. First use returns the current default with version zero. Requires a person using a session or personal bearer token. Application tokens are forbidden."
+      description: "Read this person's layout and version for this installation. First use returns the current default with version zero. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store."
       x-spaceweave-cost: expensive
       security:
         - sessionCookie: []
@@ -1180,14 +1180,14 @@ paths:
         "422":
           $ref: '#/components/responses/DashboardProblem422'
         "429":
-          $ref: '#/components/responses/DashboardRateLimited'
+          $ref: '#/components/responses/RateLimited'
         "500":
           $ref: '#/components/responses/DashboardProblem500'
         "503":
           $ref: '#/components/responses/DashboardProblem503'
     put:
       operationId: updateMyAdminDashboardView
-      description: "Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden."
+      description: "Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store."
       x-spaceweave-cost: expensive
       security:
         - sessionCookie: []
@@ -1226,14 +1226,14 @@ paths:
         "422":
           $ref: '#/components/responses/DashboardProblem422'
         "429":
-          $ref: '#/components/responses/DashboardRateLimited'
+          $ref: '#/components/responses/RateLimited'
         "500":
           $ref: '#/components/responses/DashboardProblem500'
         "503":
           $ref: '#/components/responses/DashboardProblem503'
     delete:
       operationId: resetMyAdminDashboardView
-      description: "Restore current defaults and advance the version against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden."
+      description: "Restore current defaults and advance the version against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden. All responses use Cache-Control private, no-store."
       x-spaceweave-cost: expensive
       security:
         - sessionCookie: []
@@ -1264,7 +1264,7 @@ paths:
         "422":
           $ref: '#/components/responses/DashboardProblem422'
         "429":
-          $ref: '#/components/responses/DashboardRateLimited'
+          $ref: '#/components/responses/RateLimited'
         "500":
           $ref: '#/components/responses/DashboardProblem500'
         "503":
@@ -6753,20 +6753,6 @@ components:
       headers:
         Cache-Control:
           $ref: '#/components/headers/DashboardCacheControl'
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/Problem'
-    DashboardRateLimited:
-      description: Caller rate limited
-      headers:
-        Cache-Control:
-          $ref: '#/components/headers/DashboardCacheControl'
-        Retry-After:
-          description: Seconds until the allowance refills.
-          schema:
-            type: integer
-            minimum: 0
       content:
         application/problem+json:
           schema:

@@ -3682,16 +3682,6 @@ type DashboardProblem503ApplicationProblemPlusJSONResponse struct {
 	Headers DashboardProblem503ResponseHeaders
 }
 
-type DashboardRateLimitedResponseHeaders struct {
-	CacheControl *string
-	RetryAfter   *int
-}
-type DashboardRateLimitedApplicationProblemPlusJSONResponse struct {
-	Body Problem
-
-	Headers DashboardRateLimitedResponseHeaders
-}
-
 type RateLimitedResponseHeaders struct {
 	RateLimit       *string
 	RateLimitPolicy *string
@@ -6254,7 +6244,7 @@ func (response GetAdminDashboard422ApplicationProblemPlusJSONResponse) VisitGetA
 }
 
 type GetAdminDashboard429ApplicationProblemPlusJSONResponse struct {
-	DashboardRateLimitedApplicationProblemPlusJSONResponse
+	RateLimitedApplicationProblemPlusJSONResponse
 }
 
 func (response GetAdminDashboard429ApplicationProblemPlusJSONResponse) VisitGetAdminDashboardResponse(w http.ResponseWriter) error {
@@ -6264,8 +6254,11 @@ func (response GetAdminDashboard429ApplicationProblemPlusJSONResponse) VisitGetA
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
-	if response.Headers.CacheControl != nil {
-		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	if response.Headers.RateLimit != nil {
+		w.Header().Set("RateLimit", fmt.Sprint(*response.Headers.RateLimit))
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		w.Header().Set("RateLimit-Policy", fmt.Sprint(*response.Headers.RateLimitPolicy))
 	}
 	if response.Headers.RetryAfter != nil {
 		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
@@ -6442,7 +6435,7 @@ func (response ListAdminDashboardCardItems422ApplicationProblemPlusJSONResponse)
 }
 
 type ListAdminDashboardCardItems429ApplicationProblemPlusJSONResponse struct {
-	DashboardRateLimitedApplicationProblemPlusJSONResponse
+	RateLimitedApplicationProblemPlusJSONResponse
 }
 
 func (response ListAdminDashboardCardItems429ApplicationProblemPlusJSONResponse) VisitListAdminDashboardCardItemsResponse(w http.ResponseWriter) error {
@@ -6452,8 +6445,11 @@ func (response ListAdminDashboardCardItems429ApplicationProblemPlusJSONResponse)
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
-	if response.Headers.CacheControl != nil {
-		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	if response.Headers.RateLimit != nil {
+		w.Header().Set("RateLimit", fmt.Sprint(*response.Headers.RateLimit))
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		w.Header().Set("RateLimit-Policy", fmt.Sprint(*response.Headers.RateLimitPolicy))
 	}
 	if response.Headers.RetryAfter != nil {
 		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
@@ -6648,7 +6644,7 @@ func (response ResetMyAdminDashboardView422ApplicationProblemPlusJSONResponse) V
 }
 
 type ResetMyAdminDashboardView429ApplicationProblemPlusJSONResponse struct {
-	DashboardRateLimitedApplicationProblemPlusJSONResponse
+	RateLimitedApplicationProblemPlusJSONResponse
 }
 
 func (response ResetMyAdminDashboardView429ApplicationProblemPlusJSONResponse) VisitResetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
@@ -6658,8 +6654,11 @@ func (response ResetMyAdminDashboardView429ApplicationProblemPlusJSONResponse) V
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
-	if response.Headers.CacheControl != nil {
-		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	if response.Headers.RateLimit != nil {
+		w.Header().Set("RateLimit", fmt.Sprint(*response.Headers.RateLimit))
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		w.Header().Set("RateLimit-Policy", fmt.Sprint(*response.Headers.RateLimitPolicy))
 	}
 	if response.Headers.RetryAfter != nil {
 		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
@@ -6834,7 +6833,7 @@ func (response GetMyAdminDashboardView422ApplicationProblemPlusJSONResponse) Vis
 }
 
 type GetMyAdminDashboardView429ApplicationProblemPlusJSONResponse struct {
-	DashboardRateLimitedApplicationProblemPlusJSONResponse
+	RateLimitedApplicationProblemPlusJSONResponse
 }
 
 func (response GetMyAdminDashboardView429ApplicationProblemPlusJSONResponse) VisitGetMyAdminDashboardViewResponse(w http.ResponseWriter) error {
@@ -6844,8 +6843,11 @@ func (response GetMyAdminDashboardView429ApplicationProblemPlusJSONResponse) Vis
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
-	if response.Headers.CacheControl != nil {
-		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	if response.Headers.RateLimit != nil {
+		w.Header().Set("RateLimit", fmt.Sprint(*response.Headers.RateLimit))
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		w.Header().Set("RateLimit-Policy", fmt.Sprint(*response.Headers.RateLimitPolicy))
 	}
 	if response.Headers.RetryAfter != nil {
 		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
@@ -7060,7 +7062,7 @@ func (response UpdateMyAdminDashboardView422ApplicationProblemPlusJSONResponse) 
 }
 
 type UpdateMyAdminDashboardView429ApplicationProblemPlusJSONResponse struct {
-	DashboardRateLimitedApplicationProblemPlusJSONResponse
+	RateLimitedApplicationProblemPlusJSONResponse
 }
 
 func (response UpdateMyAdminDashboardView429ApplicationProblemPlusJSONResponse) VisitUpdateMyAdminDashboardViewResponse(w http.ResponseWriter) error {
@@ -7070,8 +7072,11 @@ func (response UpdateMyAdminDashboardView429ApplicationProblemPlusJSONResponse) 
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
-	if response.Headers.CacheControl != nil {
-		w.Header().Set("Cache-Control", fmt.Sprint(*response.Headers.CacheControl))
+	if response.Headers.RateLimit != nil {
+		w.Header().Set("RateLimit", fmt.Sprint(*response.Headers.RateLimit))
+	}
+	if response.Headers.RateLimitPolicy != nil {
+		w.Header().Set("RateLimit-Policy", fmt.Sprint(*response.Headers.RateLimitPolicy))
 	}
 	if response.Headers.RetryAfter != nil {
 		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
