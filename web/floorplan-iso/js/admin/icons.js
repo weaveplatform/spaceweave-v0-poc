@@ -1,6 +1,7 @@
 // Line icons for the admin page, drawn on a 24-unit grid with round joins and
 // stroked in currentColor, so they take the text colour of whatever holds them.
 const PATHS = {
+  menu: 'M4 6h16M4 12h16M4 18h16',
   overview: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
   places: 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-5h6v5M9 10h.01M15 10h.01M9 13.5h.01M15 13.5h.01',
   site: 'M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',

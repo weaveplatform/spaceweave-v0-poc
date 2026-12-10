@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="admin.css">
   <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="access.css">
   <link rel="stylesheet" href="/api/v1/branding/theme.css">
   <link rel="icon" href="/api/v1/branding/favicon">
   <script type="module" src="js/admin/main.js"></script>
@@ -31,8 +32,8 @@
       </div>
       <div class="adm-search" role="search">
         <label class="adm-search-box"><span id="search-icon"></span>
-          <input id="place-search" type="search" placeholder="Search places" autocomplete="off" aria-label="Search places"
-            aria-controls="search-results" aria-expanded="false">
+          <input id="place-search" type="search" placeholder="Search administration" autocomplete="off" aria-label="Search administration"
+            role="combobox" aria-autocomplete="list" aria-controls="search-results" aria-expanded="false">
           <kbd>⌘K</kbd></label>
         <ul id="search-results" class="adm-search-results" role="listbox" hidden></ul>
       </div>
@@ -46,7 +47,7 @@
             <span data-icon="chevronRight"></span>
           </button>
           <div id="account-menu" class="adm-menu adm-menu-up" role="menu" hidden>
-            <a role="menuitem" href="#tokens" id="menu-tokens">Your tokens</a>
+            <a role="menuitem" href="#tokens" id="menu-tokens">Personal tokens</a>
             <a role="menuitem" href="./">Floor plans</a>
             <hr>
             <button type="button" role="menuitem" id="sign-out" class="adm-menu-danger">Sign out</button>
@@ -55,19 +56,22 @@
       </div>
     </aside>
 
-    <main class="adm-main">
-      <header class="adm-header">
-        <div class="adm-header-row">
-          <div class="adm-title">
-            <nav id="crumbs" class="adm-crumbs" aria-label="Breadcrumb"></nav>
-            <h1 id="page-title"></h1>
-            <p id="page-srn" class="adm-srn" hidden></p>
+    <main id="admin-main" class="adm-main">
+      <nav id="access-navigation" aria-label="Access management" hidden></nav>
+      <div class="adm-document">
+        <header class="adm-header">
+          <div class="adm-header-row">
+            <div class="adm-title">
+              <nav id="crumbs" class="adm-crumbs" aria-label="Breadcrumb"></nav>
+              <h1 id="page-title"></h1>
+              <p id="page-srn" class="adm-srn" hidden></p>
+            </div>
+            <div id="page-actions" class="adm-actions"></div>
           </div>
-          <div id="page-actions" class="adm-actions"></div>
-        </div>
-        <div id="page-tabs" class="adm-tabs" role="tablist" hidden></div>
-      </header>
-      <section id="page" class="adm-page" aria-labelledby="page-title" tabindex="-1"></section>
+          <div id="page-tabs" class="adm-tabs" role="tablist" hidden></div>
+        </header>
+        <section id="page" class="adm-page" aria-labelledby="page-title" tabindex="-1"></section>
+      </div>
     </main>
   </div>
 

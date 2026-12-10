@@ -1,5 +1,5 @@
-/* Dashboard surfaces use the blue and violet workspace palette. */
-.admin-dashboard {
+/* Administration surfaces use the blue and violet workspace palette. */
+:is(.admin-dashboard, .admin-access) {
   --panel: light-dark(#fff, #212432);
   --ink: light-dark(#191a25, #f3f3fa);
   --muted: light-dark(#56596d, #b3b8ce);
@@ -34,11 +34,6 @@
   border-radius: 8px; background: var(--panel); color: var(--accent); transform: translateY(-150%);
 }
 .adm-skip-link:focus { transform: none; }
-.adm-nav-tools > summary { list-style: none; }
-.adm-nav-tools > summary::-webkit-details-marker { display: none; }
-.adm-nav-tools > .adm-nav-item:not(summary) { padding-left: 30px; }
-.adm-nav-tools > summary .icon:last-child { margin-left: auto; }
-.adm-nav-tools[open] > summary .icon:last-child { transform: rotate(180deg); }
 
 .dash-root { width: min(100%, 1160px); min-width: 0; }
 .dash-root .adm-btn { min-height: 44px; height: auto; padding: 8px 13px; line-height: 1.2; }

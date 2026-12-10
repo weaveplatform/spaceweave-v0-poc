@@ -97,20 +97,16 @@ kbd { font: 500 11px Inter, var(--font-ui); color: var(--muted); border: 1px sol
 .adm-search-results .empty { display: block; color: var(--muted); cursor: default; }
 
 .adm-nav { flex: 1; min-height: 0; overflow: auto; padding: 4px 12px 12px; display: grid; align-content: start; gap: 2px; }
-.adm-nav-item, .adm-nav-group > button {
+.adm-nav-item {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 6px 8px;
   border: 0; border-radius: 8px; background: transparent; color: var(--ink);
   font: 500 14px/1.25 Inter, var(--font-ui); text-align: left; text-decoration: none; cursor: pointer;
 }
-.adm-nav-item:hover, .adm-nav-group > button:hover { background: var(--adm-fill); }
+.adm-nav-item:hover { background: var(--adm-fill); }
 .adm-nav-item[aria-current="page"] { background: var(--adm-selected); }
-.adm-nav-item .icon, .adm-nav-group > button .icon { color: var(--muted); }
+.adm-nav-item .icon { color: var(--muted); }
 .adm-nav-item[aria-current="page"] .icon { color: var(--accent); }
 .adm-nav-item .adm-count { margin-left: auto; }
-.adm-nav-group > button .icon-chevronDown { margin-left: auto; transition: transform .15s; }
-.adm-nav-group[data-open="false"] > button .icon-chevronDown { transform: rotate(-90deg); }
-.adm-nav-group[data-open="false"] > .adm-tree { display: none; }
-.adm-nav-label { margin: 14px 8px 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 
 .adm-tree, .adm-tree ul { list-style: none; margin: 0; padding: 0; }
 .adm-tree ul { margin-left: 15px; padding-left: 8px; border-left: 1px solid var(--adm-border); }
@@ -118,7 +114,6 @@ kbd { font: 500 11px Inter, var(--font-ui); color: var(--muted); border: 1px sol
 .adm-tree .adm-nav-item { min-height: 30px; font-size: 13.5px; gap: 8px; }
 .adm-tree .adm-nav-item span.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adm-tree .adm-nav-item .dot { margin-left: auto; }
-.adm-tree-add { color: var(--muted) !important; }
 
 .adm-count {
   min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-grid; place-items: center;
