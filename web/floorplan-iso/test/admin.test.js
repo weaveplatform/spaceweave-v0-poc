@@ -199,6 +199,8 @@ test('the plan filters count and keep plans', () => {
   const ids = (opts) => filterPlans(plans, index, opts).map((p) => p.id);
   assert.deepEqual(ids(), ['loose-b', 'new', 'old', 'loose-a']);
   assert.deepEqual(ids({ query: 'LOOSE' }), ['loose-b', 'loose-a']);
+  assert.deepEqual(ids({ query: 'Tower A', site: 'hq-1' }), ['new', 'old']);
+  assert.deepEqual(ids({ query: 'Tower A', site: 'north-1' }), []);
   assert.deepEqual(ids({ groups: new Set(['approved']) }), ['new', 'old']);
   assert.deepEqual(ids({ placement: new Set(['unassigned']), groups: new Set(['review']) }), ['loose-a']);
 });
@@ -234,6 +236,7 @@ test('sections follow the actions some policy allows', () => {
     'guardrails', 'simulator', 'sso', 'sign-in', 'audit', 'webhooks', 'tokens', 'actions']);
   assert.deepEqual(sectionsFor({ actions: ['identity:ListPolicies'] }), ['overview', 'policies', 'actions']);
   assert.deepEqual(sectionsFor({ actions: ['events:ListEvents'] }), ['overview', 'audit', 'actions']);
+  assert.deepEqual(sectionsFor({ actions: ['floorplans:ListFloorPlans'] }), ['overview', 'plans', 'actions']);
   assert.equal(homeFor({ actions: ['events:ListSubscriptions'] }), 'overview');
   assert.deepEqual(sectionsFor(null), []);
   assert.equal(homeFor(ADMIN), 'overview');

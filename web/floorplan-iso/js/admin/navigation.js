@@ -67,7 +67,7 @@ export function drawAdminNav(nav, state, { h, icon, createSite, may, routeHash }
     (state.places?.sites ?? []).map((site) => leaf(site, 'site',
       (site.buildings ?? []).map((building) => leaf(building, 'building',
         (building.floors ?? []).map((floor) => leaf(floor, 'floor')))))),
-    may(state.me, 'places:CreateSite') ? h('li', {}, h('button', {
+    createSite && may(state.me, 'places:CreateSite') ? h('li', {}, h('button', {
       type: 'button', class: 'adm-nav-item', 'data-nav-key': 'create-site', onclick: createSite,
     }, icon('plus', { size: 15 }), 'Create site')) : null);
 

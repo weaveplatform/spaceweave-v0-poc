@@ -51,6 +51,7 @@ export async function planOpened(id, doc = document, api = createApi()) {
     srn.hidden = !allowed?.srn;
     srn.replaceChildren(...(allowed?.srn ? ['SRN ', Object.assign(doc.createElement('code'), { textContent: allowed.srn })] : []));
   }
+  return allowed?.actions ?? who.actions;
 }
 
 export async function startAccount(doc = document, api = createApi()) {

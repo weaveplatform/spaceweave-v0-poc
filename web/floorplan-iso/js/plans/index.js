@@ -81,6 +81,7 @@ export async function loadCatalog(fetchImpl = globalThis.fetch) {
       note: p.note,
       error: p.error,
       progress: p.progress,
+      createdAt: p.createdAt,
       updatedAt: p.updatedAt,
       editDraft: p.editDraft,
       editedAt: p.editedAt,

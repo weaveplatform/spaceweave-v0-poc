@@ -66,10 +66,11 @@ const state = {
   places: null,
   index: new Map(),
   plans: [],
+  plansError: null,
   workbenchLoaded: false,
   info: null,
   route: { id: 'overview', tab: '' },
-  filters: { query: '', groups: new Set(), placement: new Set() },
+  filters: { query: new URLSearchParams(location.search).get('q') ?? '', groups: new Set(), placement: new Set(), site: '' },
   navOpen: {},
   sectionRead: null,
   poll: 0,
@@ -240,16 +241,22 @@ async function refresh() {
     render();
     return;
   }
-  const [places, plans, info] = await Promise.all([
-    placing ? state.client.places().catch((err) => { if (loadingDashboard) return state.places; throw err; }) : Promise.resolve(null),
-    placing && !loadingDashboard ? listPlans().catch(() => []) : Promise.resolve(state.plans),
-    state.info || !placing || loadingDashboard ? Promise.resolve(state.info) : api.info().catch(() => null),
+  const catalogue = placing || may(state.me, 'floorplans:ListFloorPlans');
+  const plansRead = catalogue && !loadingDashboard
+    ? listPlans().then((plans) => ({ plans })).catch((error) => ({ plans: [], error }))
+    : { plans: state.plans, error: state.plansError };
+  const [places, result, info] = await Promise.all([
+    placing ? state.client.places().catch((err) => { if (loadingDashboard || requested === 'plans') return state.places; throw err; }) : Promise.resolve(null),
+    plansRead,
+    state.info || loadingDashboard || !(placing || may(state.me, 'floorplans:UploadFloorPlan'))
+      ? Promise.resolve(state.info) : api.info().catch(() => null),
   ]);
   if (generation !== refreshGeneration) return;
   state.places = places;
   state.index = places ? indexPlaces(places) : new Map();
-  state.plans = plans;
-  if (placing && !loadingDashboard) state.workbenchLoaded = true;
+  state.plans = result.plans;
+  state.plansError = result.error;
+  if (!loadingDashboard && !result.error) state.workbenchLoaded = true;
   state.info = info;
   readRoute();
   if (loadingDashboard) {
@@ -439,6 +446,7 @@ function render() {
   const nextDashboard = id === 'overview';
   document.body.classList.toggle('admin-dashboard', nextDashboard);
   document.body.classList.toggle('admin-access', isManagedSection(id));
+  document.body.classList.toggle('admin-floorplans', id === 'plans');
   const rail = $('#access-navigation');
   const inAccess = isAccessSection(id);
   rail.hidden = !inAccess;
@@ -473,7 +481,7 @@ function render() {
 }
 
 /** paint puts a page description on the page: header, tabs and body. */
-function paint({ title, srn, crumbs = [], actions = [], tabs = [], tab, body, split = false }) {
+function paint({ title, srn, crumbs = [], actions = [], controls, tabs = [], tab, body, split = false }) {
   closeMenu();
   const focus = document.activeElement?.dataset.accessFocus;
   $('#page-title').textContent = title;
@@ -482,8 +490,11 @@ function paint({ title, srn, crumbs = [], actions = [], tabs = [], tab, body, sp
   srnLine.replaceChildren(...(srn ? ['SRN ', h('code', { text: srn })] : []));
   $('#crumbs').hidden = crumbs.length === 0;
   $('#crumbs').replaceChildren(...crumbs.flatMap(([label, href], i) => [
-    i ? icon('chevronRight', { size: 12 }) : null, h('a', { href, text: label })]).filter(Boolean));
+    i ? icon('chevronRight', { size: 12 }) : null, href ? h('a', { href, text: label }) : h('span', { text: label })]).filter(Boolean));
   $('#page-actions').replaceChildren(...actions.filter(Boolean));
+  const pageControls = $('#page-controls');
+  pageControls.hidden = !controls;
+  pageControls.replaceChildren(...(controls ? [controls] : []));
   const strip = $('#page-tabs');
   strip.hidden = tabs.length === 0;
   strip.replaceChildren(...tabs.map(([id, label]) => h('button', {
@@ -1005,7 +1016,7 @@ function floorPage(floor) {
 // product API as the workbench's import does and traced in the background,
 // or a plan already imported that is on no floor yet.
 function addPlanDialog(floor) {
-  const loose = unassigned(state.plans, state.index);
+  const loose = floor ? unassigned(state.plans, state.index) : [];
   const formats = state.info?.formats ?? [];
   const choice = (value, title, text, name, disabled) => h('label', { class: 'adm-choice' },
     h('input', { type: 'radio', name: 'source', value, checked: value === (loose.length ? 'existing' : 'file') ? true : null, disabled }),
@@ -1022,10 +1033,18 @@ function addPlanDialog(floor) {
   drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); pick(e.dataTransfer.files?.[0]); });
   const select = h('select', { name: 'plan' }, loose.map((p) => h('option', { value: p.id, text: `${planTitle(p)} · ${statusOf(p.status).label}` })));
   const current = h('label', { class: 'adm-check' }, h('input', { type: 'checkbox', name: 'current' }), 'Make it the current floor plan');
-  const fileBox = h('div', { class: 'adm-subtle-box' }, drop, h('small', { class: 'adm-muted', text: 'It is traced in the background. Make it current here once it is approved.' }));
+  const floorOptions = !floor && may(state.me, 'places:AssignFloorPlan')
+    ? [...state.index.values()].filter(({ kind }) => kind === 'floor') : [];
+  const placement = floorOptions.length ? field('Floor', h('select', { name: 'floor', class: 'adm-select' },
+    h('option', { value: '', text: 'Unassigned' }),
+    floorOptions.map(({ record }) => h('option', { value: record.id, text: placePath(state.index, record.id) })))) : null;
+  const fileBox = h('div', { class: 'adm-subtle-box' }, drop, placement, h('small', {
+    class: 'adm-muted', text: floor ? 'The drawing is traced in the background. Make it current here once it is approved.'
+      : 'The drawing is traced in the background and appears in Floor plans.',
+  }));
   const existingBox = h('div', { class: 'adm-subtle-box' }, field('Floor plan', select), current);
   const sync = (form) => {
-    const source = form.elements.source.value;
+    const source = form.elements.source?.value ?? 'file';
     fileBox.hidden = source !== 'file';
     existingBox.hidden = source !== 'existing';
     const plan = state.plans.find((p) => p.id === select.value);
@@ -1035,13 +1054,13 @@ function addPlanDialog(floor) {
     current.title = approved ? '' : 'Only an approved floor plan can be current';
   };
   const form = dialog({
-    title: `Add a floor plan to ${floor.name}`, submit: 'Add floor plan',
-    body: [h('div', { class: 'adm-choices' },
+    title: floor ? `Add a floor plan to ${floor.name}` : 'Import floor plan', submit: floor ? 'Add floor plan' : 'Import plan',
+    body: [floor ? h('div', { class: 'adm-choices' },
       choice('file', 'Import a file', 'Upload a drawing or image; it is traced into a floor plan.', 'upload', false),
-      choice('existing', 'Use an imported plan', loose.length ? `${plural(loose.length, 'plan')} on no floor yet.` : 'Every imported plan is on a floor already.', 'plans', loose.length === 0)),
+      choice('existing', 'Use an imported plan', loose.length ? `${plural(loose.length, 'plan')} on no floor yet.` : 'Every imported plan is on a floor already.', 'plans', loose.length === 0)) : null,
     fileBox, existingBox],
     onSubmit: async (v) => {
-      const latest = state.index.get(floor.id)?.record ?? floor;
+      const latest = state.index.get(floor?.id ?? v.floor)?.record ?? floor;
       if (v.source === 'existing') {
         const plan = state.plans.find((p) => p.id === v.plan);
         if (!plan) return ['choose a floor plan'];
@@ -1061,9 +1080,11 @@ function addPlanDialog(floor) {
         return [`${chosen.name}: ${err.message}`];
       }
       const { plan, duplicate } = uploaded;
-      return (await run(() => state.client.assignPlan(floor.id, latest.version, plan.id, false), duplicate
-        ? `That file was imported before, as ${plan.title}; it is on ${floor.name} now.`
-        : `${plan.title} is being traced. Make it current once it is approved.`)) ? [] : false;
+      return (await run(
+        () => latest ? state.client.assignPlan(latest.id, latest.version, plan.id, false) : Promise.resolve(plan),
+        duplicate ? `That file was imported before, as ${plan.title}.`
+          : `${plan.title} is being traced.`,
+      )) ? [] : false;
     },
   });
   form.addEventListener('change', () => sync(form));
@@ -1073,44 +1094,65 @@ function addPlanDialog(floor) {
 // ---- floor plans
 
 function plansPage() {
-  const facets = planFacets(state.plans, state.index);
   const placed = floorsOfPlans(state.index);
   const f = state.filters;
   const shown = filterPlans(state.plans, state.index, f);
-  const toggle = (set, value) => () => { if (set.has(value)) set.delete(value); else set.add(value); render(); };
-  const facet = (title, options) => h('div', { class: 'adm-facet', 'data-open': 'true' },
-    h('button', { type: 'button', onclick: (e) => { const el = e.currentTarget.parentElement; el.dataset.open = String(el.dataset.open !== 'true'); } },
-      icon('chevronDown', { size: 16 }), title),
-    h('div', { class: 'adm-facet-body' }, options.map(([set, value, label, n, dot]) => h('label', {},
-      h('input', { type: 'checkbox', checked: set.has(value) ? true : null, onchange: toggle(set, value) }),
-      dot ? h('span', { class: `dot ${dot}` }) : null, label, h('span', { class: 'n', text: String(n) })))));
-  const filtering = f.query || f.groups.size || f.placement.size;
-  const panel = h('aside', { class: 'adm-filters', 'aria-label': 'Filters' },
-    h('div', { class: 'adm-filters-head' }, h('strong', { text: 'Filters' }),
-      filtering ? btn('Clear', { small: true, onclick: () => { state.filters = { query: '', groups: new Set(), placement: new Set() }; render(); } }) : null),
-    facet('Status', STATUS_GROUPS.map((g) => [f.groups, g.id, g.label, facets.groups[g.id], g.tone])),
-    facet('Placement', [[f.placement, 'assigned', 'On a floor', facets.placement.assigned], [f.placement, 'unassigned', 'On no floor', facets.placement.unassigned]]));
-  const list = state.plans.length === 0
-    ? card({}, empty({ icon: 'plans', title: "You don't have any floor plans yet", text: 'Import one from a floor here, or from the floor plans page.', actions: [linkBtn('Open floor plans', './', 'external')], bare: true }))
-    : shown.length === 0
-      ? card({}, empty({ icon: 'search', title: 'No floor plans match', text: 'Clear a filter or change the search.', bare: true }))
-      : card({ title: plural(shown.length, 'floor plan') }, table(['Floor plan', 'Status', 'Floor', 'Imported'], shown.map((p) => {
-        const floor = placed.get(p.id);
-        return row(p.id, [
-          named('plans', planTitle(p), p.title && p.title !== p.id ? p.id : null, openPlan(p.id)),
-          statusBadge(p.status),
-          floor ? h('a', { href: `#${floor.id}`, text: placePath(state.index, floor.id) }) : h('span', { class: 'adm-badge' }, h('span', { class: 'dot warn' }), 'On no floor'),
-          when(p.createdAt),
-        ], { href: openPlan(p.id) });
-      })));
-  const search = h('label', { class: 'adm-search-box adm-header-search' }, icon('search', { size: 16 }),
+  const facets = planFacets(state.plans, state.index);
+  const controls = h('div', { class: 'fp-status-tabs', role: 'group', 'aria-label': 'Plan status' },
+    [['', 'All plans', state.plans.length], ...STATUS_GROUPS.map(({ id, label }) => [id, label, facets.groups[id]])]
+      .map(([id, label, count]) => h('button', {
+        type: 'button', 'data-plan-status': id, 'aria-pressed': String(id ? f.groups.has(id) : f.groups.size === 0),
+        'aria-label': `${label}, ${plural(count, 'floor plan')}`,
+        onclick: () => {
+          if (!id) f.groups.clear();
+          else if (f.groups.has(id)) f.groups.delete(id);
+          else f.groups.add(id);
+          render();
+          [...document.querySelectorAll('[data-plan-status]')].find((button) => button.dataset.planStatus === id)?.focus();
+        },
+      }, label, h('span', { text: count }))));
+  const search = h('label', { class: 'adm-search-box fp-search' }, icon('search', { size: 16 }),
     h('input', {
-      type: 'search', placeholder: 'Search floor plans by name or id', value: f.query, 'aria-label': 'Search floor plans',
-      oninput: (e) => { f.query = e.target.value; const at = e.target.selectionStart; render(); const el = $('.adm-header-search input'); el.focus(); el.setSelectionRange(at, at); },
+      type: 'search', placeholder: 'Search plans by name or place', value: f.query, 'aria-label': 'Search floor plans', 'data-access-focus': 'Search floor plans',
+      oninput: (event) => {
+        const { value, selectionStart, selectionEnd } = event.target;
+        f.query = value;
+        render();
+        $('.fp-search input')?.setSelectionRange(selectionStart, selectionEnd);
+      },
     }));
+  const filters = [
+    search,
+    state.places?.sites.length ? accessUI.select('Site', f.site,
+      [['', 'All permitted sites'], ...state.places.sites.map(({ id, name }) => [id, name])],
+      (site) => { f.site = site; render(); }) : null,
+    state.places ? accessUI.select('Placement', [...f.placement][0] ?? '',
+      [['', 'Any placement'], ['assigned', 'On a floor'], ['unassigned', 'Unassigned']],
+      (selection) => { f.placement = new Set(selection ? [selection] : []); render(); }) : null,
+  ].filter(Boolean);
+  const body = shown.length ? table(['Floor plan', 'Status', 'Place', 'Imported', ''], shown.map((p) => {
+    const floor = placed.get(p.id);
+    return h('tr', {},
+      h('td', {}, named('plans', planTitle(p), floor?.current === p.id ? 'Current plan' : null, openPlan(p.id))),
+      h('td', {}, statusBadge(p.status)),
+      h('td', {}, floor ? h('a', { class: 'fp-link', href: `#${encodeURIComponent(floor.id)}`, text: placePath(state.index, floor.id) })
+        : h('span', { class: 'adm-muted', text: state.places ? 'Unassigned' : '—' })),
+      h('td', { text: when(p.createdAt) }),
+      h('td', {}, h('a', { class: 'fp-link', href: openPlan(p.id), 'aria-label': `Open ${planTitle(p)}` },
+        'Open ', icon('chevronRight', { size: 15 }))));
+  })) : empty({
+    icon: state.plans.length ? 'search' : 'plans',
+    title: state.plans.length ? 'No floor plans match' : 'No floor plans yet',
+    text: state.plans.length ? 'Try another search or clear a filter.' : null,
+    bare: true,
+  });
+  const canImport = may(state.me, 'floorplans:UploadFloorPlan');
   return {
-    title: 'Floor plans', actions: [search, linkBtn('Import on the floor plans page', './', 'external')], split: true,
-    body: [panel, h('div', { class: 'adm-list-pane' }, list)],
+    title: 'Floor plans', crumbs: [['Workplace']], controls,
+    actions: canImport ? [btn('Import plan', { icon: 'plus', kind: 'primary', onclick: () => addPlanDialog() })] : [],
+    body: [state.plansError
+      ? accessUI.status({ heading: 'Could not load floor plans', text: explain(state.plansError).message, retry: () => refresh() })
+      : accessUI.results({ label: 'Floor plan catalogue', filters, count: plural(shown.length, 'floor plan'), body })],
   };
 }
 
