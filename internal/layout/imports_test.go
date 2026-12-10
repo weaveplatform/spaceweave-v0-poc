@@ -21,6 +21,7 @@ var modules = map[string]bool{
 	"workplace":     true,
 	"policy":        true,
 	"booking":       true,
+	"dashboard":     true,
 	"exchange":      true,
 	"visitors":      true,
 	"events":        true,
