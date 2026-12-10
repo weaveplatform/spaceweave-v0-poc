@@ -35,7 +35,7 @@ test('clearing a selection or loading a different floor cannot retain stale obje
 });
 
 test('floor status reports review and processing state without presenting confidence as accuracy', () => {
-  assert.equal(statusLabel({ generated: true, status: 'draft', confidence: .99 }), 'Needs review');
+  assert.equal(statusLabel({ generated: true, status: 'draft', confidence: .99 }), 'Ready for review');
   assert.equal(statusLabel({ generated: true, status: 'approved' }), 'Approved');
   assert.equal(statusLabel({ generated: true, status: 'failed' }), 'Failed');
   assert.equal(statusLabel({ generated: true, status: 'unknown' }), 'Unavailable');

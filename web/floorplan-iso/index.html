@@ -13,6 +13,10 @@
   <!-- Handwriting face for the Sketch skin's labels; other skins use system fonts. -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&display=swap">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="access.css">
+  <link rel="stylesheet" href="floorplans.css">
   <!-- The brand's themes and favicon, from the server. A static site has
        neither route; both 404 and the page keeps its own look. -->
   <link rel="stylesheet" href="/api/v1/branding/theme.css">
@@ -25,157 +29,189 @@
   <script type="module" src="js/main.js"></script>
 </head>
 <body data-workspace="view">
-  <header class="masthead">
-    <div class="brand"><span class="mark" aria-hidden="true"></span><div><h1>Spaceweave</h1><p>Floor plan workspace</p></div></div>
-    <div class="floor-navigation">
-      <label class="visually-hidden" for="floor-select">Your floors</label>
-      <select id="floor-select"><option value="">Your floors</option></select>
-      <span id="plan-status" class="status-badge">Example</span>
-      <label class="visually-hidden" for="example-select">Example plans</label>
-      <select id="example-select"><option value="">Examples…</option></select>
-    </div>
-    <div class="workspace-tabs" role="tablist" aria-label="Workspace">
-      <button id="tab-view" type="button" role="tab" data-workspace="view" aria-selected="true" aria-controls="view-panel">View</button>
-      <button id="tab-review" type="button" role="tab" data-workspace="review" aria-selected="false" aria-controls="review-panel" tabindex="-1">Review</button>
-    </div>
-    <div class="appearance">
-      <button type="button" id="appearance-open" aria-haspopup="true" aria-expanded="false" aria-controls="appearance-menu" title="Theme" aria-label="Theme">◐</button>
-      <div id="appearance-menu" class="appearance-menu" role="menu" aria-label="Theme" hidden></div>
-    </div>
-    <button type="button" id="import-open" class="primary" data-needs="floorplans:UploadFloorPlan">Import plan</button>
-    <!-- Who is signed in; filled by js/account.js, and left hidden on a static
-         preview, which has no one to sign in as. -->
-    <div class="account" id="account" hidden>
-      <a id="account-sign-in" class="account-sign-in" href="/login.html" hidden>Sign in</a>
-      <button type="button" id="account-open" class="account-btn" aria-haspopup="true" aria-expanded="false" aria-controls="account-menu" hidden>
-        <span id="account-avatar" class="account-avatar" aria-hidden="true"></span><span class="visually-hidden" id="account-label">Account</span></button>
-      <div id="account-menu" class="account-menu" role="menu" hidden>
-        <p class="account-who"><strong id="account-name"></strong><small id="account-email"></small></p>
-        <a role="menuitem" href="admin.html" id="account-admin">Administration</a>
-        <a role="menuitem" href="admin.html#tokens" id="account-tokens">Your tokens</a>
-        <hr>
-        <button type="button" role="menuitem" id="account-sign-out">Sign out</button>
-      </div>
-    </div>
-  </header>
-
-  <main class="layout">
-    <section class="stage-wrap" data-skin="model" aria-label="Floor plan model">
-      <svg id="stage" role="group" aria-label="Floor plan model" aria-describedby="model-help"></svg>
-      <div id="evidence-view" hidden><img id="evidence-image" alt=""><p id="evidence-error" hidden>Preview unavailable. Open the source file from Review.</p></div>
-      <div id="tooltip" class="tooltip" hidden></div>
-      <div id="edit-bar" class="edit-bar" role="toolbar" aria-label="Layout editor" hidden>
-        <div class="edit-row">
-          <strong>Editing layout</strong><span id="edit-count" class="edit-count"></span>
-          <button type="button" id="edit-undo" title="Undo (⌘Z)">Undo</button><button type="button" id="edit-redo" title="Redo (⇧⌘Z)">Redo</button>
-          <button type="button" id="edit-rotate-ccw" title="Turn 90° anticlockwise (⇧R)" aria-label="Turn anticlockwise">↺</button><button type="button" id="edit-rotate-cw" title="Turn 90° clockwise (R)" aria-label="Turn clockwise">↻</button>
-          <button type="button" id="edit-duplicate" title="Duplicate (⌘D, or Option-drag)">Duplicate</button><button type="button" id="edit-delete" title="Delete (⌫)">Delete</button>
-          <span class="edit-spacer"></span>
-          <button type="button" id="edit-discard">Discard</button><button type="button" id="edit-save">Save draft</button><button type="button" id="edit-final" class="primary">Save final…</button><button type="button" id="edit-close">Done</button>
-        </div>
-        <div id="edit-final-confirm" class="edit-confirm" hidden>
-          <span>Save final makes this layout the floor's model and approves the floor. The layout as traced is kept.</span>
-          <button type="button" id="edit-final-go" class="primary">Save final</button><button type="button" id="edit-final-cancel">Cancel</button>
-        </div>
-        <div id="edit-palette" class="edit-palette" aria-label="Add furniture"></div>
-        <p id="edit-status" class="edit-status" role="status"></p>
-      </div>
-      <div class="drop-overlay" aria-hidden="true"><span class="drop-ok">Drop to import a floor plan</span><span class="drop-no">This file type is not supported</span></div>
-      <div class="canvas-tools" id="model-tools">
-        <div class="views" role="group" aria-label="Camera view">
-          <button type="button" data-preset="iso" aria-pressed="true">3D</button>
-          <button type="button" data-preset="bird" aria-pressed="false">Bird’s-eye</button>
-          <button type="button" data-preset="plan" aria-pressed="false">Plan</button>
-        </div>
-        <div class="dock">
-          <button type="button" id="rotate-left" class="icon" title="Rotate left" aria-label="Rotate left">⟲</button>
-          <button type="button" id="rotate-right" class="icon" title="Rotate right" aria-label="Rotate right">⟳</button>
-          <button type="button" id="reset" title="Fit the whole model to the window">Fit</button>
-          <button type="button" id="rebuild" title="Replay the build animation">Replay animation</button>
-        </div>
-      </div>
-      <div id="focus-banner" class="focus-banner" hidden><span>Room focus <strong id="focus-name"></strong></span><button type="button" id="whole-floor">Whole floor</button></div>
-      <div class="evidence-tools" id="evidence-tools" role="group" aria-label="Review image" hidden>
-        <button type="button" data-evidence="model" aria-pressed="true">Model</button>
-        <button type="button" data-evidence="overlay" aria-pressed="false">Trace overlay</button>
-        <button type="button" data-evidence="source" aria-pressed="false">Source</button>
-        <a id="evidence-open" href="#" target="_blank" rel="noopener" hidden>Open full size ↗</a>
-      </div>
-      <ul class="legend" id="model-legend" aria-label="Zones">
-        <li><i style="background: var(--zone-meet)"></i>Meeting</li><li><i style="background: var(--zone-work)"></i>Work</li>
-        <li><i style="background: var(--zone-social)"></i>Social</li><li><i style="background: var(--zone-service)"></i>Service</li>
-      </ul>
-      <div class="floor-caption"><span id="plan-name">Loading floor…</span></div>
-    </section>
-
-    <aside class="panel">
-      <section id="view-panel" role="tabpanel" aria-labelledby="tab-view">
-        <section class="selection-card" aria-labelledby="selection-heading">
-          <h2 id="selection-heading">Selection</h2>
-          <p id="selection-empty">Click a room or desk to inspect it.</p>
-          <div id="selection-info" hidden><h3 id="selection-name"></h3><p id="selection-detail"></p>
-            <div class="actions"><button id="selection-focus" type="button">Focus</button><button id="selection-clear" type="button">Clear</button></div>
+  <a class="adm-skip-link" id="workbench-skip" href="#workbench-title" hidden>Skip to floor plan</a>
+  <button type="button" id="workbench-menu" class="adm-btn adm-side-toggle" aria-expanded="false" aria-controls="workbench-side" hidden>Menu</button>
+  <aside id="workbench-side" class="adm-side" aria-label="Spaceweave" hidden>
+    <div class="adm-side-head" id="workbench-side-head"></div>
+    <form class="adm-search" action="/admin.html" id="workbench-search" role="search">
+      <label class="adm-search-box"><span id="workbench-search-icon"></span><input type="search" name="q" placeholder="Find a floor plan" aria-label="Find a floor plan"><kbd>⌘K</kbd></label>
+    </form>
+    <nav class="adm-nav" id="workbench-nav" aria-label="Sections"></nav>
+    <div class="adm-side-foot" id="workbench-side-foot"></div>
+  </aside>
+  <div class="workbench-frame">
+    <header class="masthead">
+      <div class="brand" id="workbench-brand"><span class="mark" aria-hidden="true"></span><div><h1>Spaceweave</h1><p>Floor plan workspace</p></div></div>
+      <div class="floor-plan-heading" id="workbench-heading" hidden>
+        <nav id="workbench-crumbs" class="adm-crumbs" aria-label="Breadcrumb"></nav>
+        <div class="floor-plan-title-line">
+          <div>
+            <div class="floor-plan-title"><h1 id="workbench-title" tabindex="-1">Floor plan</h1></div>
+            <p id="workbench-location" hidden></p>
           </div>
-          <label class="select-field room-picker"><span>Select a room</span><select id="room-focus"><option value="">Choose a room…</option></select></label>
-        </section>
-        <section class="control-section" aria-labelledby="walls-heading">
-          <h2 id="walls-heading">Walls</h2>
-          <label class="range"><span>Wall height <output id="wall-height-out"></output></span><input id="wall-height" type="range" min="0.3" max="3" step="0.1"></label>
-          <label class="select-field"><span>Cutaways</span><select id="cutaway-mode">
-            <option value="off">Off</option><option value="exterior" selected>Near exterior walls</option><option value="room">Reveal focused room</option>
-          </select></label>
-          <div id="cutaway-settings">
-            <label class="range"><span>Cutaway height <output id="cut-height-out"></output></span><input id="cut-height" type="range" min="0" max="3" step="0.1" aria-describedby="cutaway-help"></label>
-            <p class="hint" id="cutaway-help">Near exterior walls are lowered. Interior walls remain.</p>
+          <div class="floor-plan-actions">
+            <button type="button" id="workbench-review-action" class="adm-btn adm-btn-primary" hidden>Review plan</button>
+            <div class="floor-plan-actions" id="workbench-review-controls" hidden></div>
           </div>
-        </section>
-        <details class="control-section" open><summary>Visibility</summary><div class="toggles">
-          <label><input type="checkbox" data-toggle="furniture">Furniture</label><label><input type="checkbox" data-toggle="doors">Doors</label>
-          <label><input type="checkbox" data-toggle="glass">Glazing</label><label><input type="checkbox" data-toggle="labels">Room names</label>
-          <label><input type="checkbox" data-toggle="people">People</label>
-        </div></details>
-        <details class="control-section"><summary>Appearance</summary><fieldset class="skins" id="skins" aria-label="Appearance"></fieldset><p class="skin-blurb" id="skin-blurb"></p></details>
-        <details class="control-section"><summary>Camera &amp; help</summary>
-          <label class="range"><span>Elevation <output id="elevation-out"></output></span><input id="elevation" type="range" min="12" max="90" step="1"></label>
-          <p class="hint" id="model-help">Hover to highlight; click to select. Focus moves the camera. Escape clears selection. Drag to pan and scroll to zoom. Fit shows the full model without changing cutaways.</p>
-        </details>
+        </div>
+      </div>
+      <div class="floor-navigation">
+        <label class="visually-hidden" for="floor-select">Your floors</label>
+        <select id="floor-select"><option value="">Your floors</option></select>
+        <span id="plan-status" class="status-badge">Example</span>
+        <label class="visually-hidden" for="example-select">Example plans</label>
+        <select id="example-select"><option value="">Examples…</option></select>
+      </div>
+      <div class="workspace-tabs" role="tablist" aria-label="Workspace">
+        <button id="tab-view" type="button" role="tab" data-workspace="view" aria-selected="true" aria-controls="view-panel">Model</button>
+        <button id="tab-review" type="button" role="tab" data-workspace="review" aria-selected="false" aria-controls="review-panel" tabindex="-1">Review</button>
+        <button id="tab-revisions" type="button" role="tab" data-workspace="revisions" aria-selected="false" aria-controls="revisions-panel" tabindex="-1" hidden>Revisions</button>
+      </div>
+      <div class="appearance">
+        <button type="button" id="appearance-open" aria-haspopup="true" aria-expanded="false" aria-controls="appearance-menu" title="Theme" aria-label="Theme">◐</button>
+        <div id="appearance-menu" class="appearance-menu" role="menu" aria-label="Theme" hidden></div>
+      </div>
+      <button type="button" id="import-open" class="primary" data-needs="floorplans:UploadFloorPlan">Import plan</button>
+      <!-- Who is signed in; filled by js/account.js, and left hidden on a static
+           preview, which has no one to sign in as. -->
+      <div class="account" id="account" hidden>
+        <a id="account-sign-in" class="account-sign-in" href="/login.html" hidden>Sign in</a>
+        <button type="button" id="account-open" class="account-btn" aria-haspopup="true" aria-expanded="false" aria-controls="account-menu" hidden>
+          <span id="account-avatar" class="account-avatar" aria-hidden="true"></span><span class="visually-hidden" id="account-label">Account</span></button>
+        <div id="account-menu" class="account-menu" role="menu" hidden>
+          <p class="account-who"><strong id="account-name"></strong><small id="account-email"></small></p>
+          <a role="menuitem" href="admin.html" id="account-admin">Administration</a>
+          <a role="menuitem" href="admin.html#tokens" id="account-tokens">Your tokens</a>
+          <hr>
+          <button type="button" role="menuitem" id="account-sign-out">Sign out</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="layout" id="workbench-main">
+      <header id="workbench-model-head" class="floor-model-head" hidden>
+        <h2 id="workbench-model-title">Floor plan model</h2>
+        <button type="button" id="workbench-inspector-toggle" class="adm-btn" aria-expanded="true" aria-controls="workbench-inspector">Inspector</button>
+      </header>
+      <section class="stage-wrap" data-skin="model" aria-label="Floor plan model">
+        <svg id="stage" role="group" aria-label="Floor plan model" aria-describedby="model-help"></svg>
+        <div id="evidence-view" hidden><img id="evidence-image" alt=""><p id="evidence-error" hidden>Preview unavailable. Open the source file from Review.</p></div>
+        <div id="tooltip" class="tooltip" hidden></div>
+        <div id="workbench-model-status" class="floor-model-status" role="status" hidden></div>
+        <div id="edit-bar" class="edit-bar" role="toolbar" aria-label="Layout editor" hidden>
+          <div class="edit-row">
+            <strong>Editing layout</strong><span id="edit-count" class="edit-count"></span>
+            <button type="button" id="edit-undo" title="Undo (⌘Z)">Undo</button><button type="button" id="edit-redo" title="Redo (⇧⌘Z)">Redo</button>
+            <button type="button" id="edit-rotate-ccw" title="Turn 90° anticlockwise (⇧R)" aria-label="Turn anticlockwise">↺</button><button type="button" id="edit-rotate-cw" title="Turn 90° clockwise (R)" aria-label="Turn clockwise">↻</button>
+            <button type="button" id="edit-duplicate" title="Duplicate (⌘D, or Option-drag)">Duplicate</button><button type="button" id="edit-delete" title="Delete (⌫)">Delete</button>
+            <span class="edit-spacer"></span>
+            <button type="button" id="edit-discard">Discard</button><button type="button" id="edit-save">Save draft</button><button type="button" id="edit-final" class="primary">Save final…</button><button type="button" id="edit-close">Done</button>
+          </div>
+          <div id="edit-final-confirm" class="edit-confirm" hidden>
+            <span>Save final makes this layout the floor's model and approves the floor. The layout as traced is kept.</span>
+            <button type="button" id="edit-final-go" class="primary">Save final</button><button type="button" id="edit-final-cancel">Cancel</button>
+          </div>
+          <div id="edit-palette" class="edit-palette" aria-label="Add furniture"></div>
+          <p id="edit-status" class="edit-status" role="status"></p>
+        </div>
+        <div class="drop-overlay" aria-hidden="true"><span class="drop-ok">Drop to import a floor plan</span><span class="drop-no">This file type is not supported</span></div>
+        <div class="canvas-tools" id="model-tools">
+          <div class="views" role="group" aria-label="Camera view">
+            <button type="button" data-preset="iso" aria-pressed="true">3D</button>
+            <button type="button" data-preset="bird" aria-pressed="false">Bird’s-eye</button>
+            <button type="button" data-preset="plan" aria-pressed="false">Plan</button>
+          </div>
+          <div class="dock">
+            <button type="button" id="rotate-left" class="icon" title="Rotate left" aria-label="Rotate left">⟲</button>
+            <button type="button" id="rotate-right" class="icon" title="Rotate right" aria-label="Rotate right">⟳</button>
+            <button type="button" id="reset" title="Fit the whole model to the window">Fit</button>
+            <button type="button" id="rebuild" title="Replay the build animation">Replay animation</button>
+          </div>
+        </div>
+        <div id="focus-banner" class="focus-banner" hidden><span>Room focus <strong id="focus-name"></strong></span><button type="button" id="whole-floor">Whole floor</button></div>
+        <div class="evidence-tools" id="evidence-tools" role="group" aria-label="Review image" hidden>
+          <button type="button" data-evidence="model" aria-pressed="true">Model</button>
+          <button type="button" data-evidence="overlay" aria-pressed="false">Trace overlay</button>
+          <button type="button" data-evidence="source" aria-pressed="false">Source</button>
+          <a id="evidence-open" href="#" target="_blank" rel="noopener" hidden>Open full size ↗</a>
+        </div>
+        <ul class="legend" id="model-legend" aria-label="Zones">
+          <li><i style="background: var(--zone-meet)"></i>Meeting</li><li><i style="background: var(--zone-work)"></i>Work</li>
+          <li><i style="background: var(--zone-social)"></i>Social</li><li><i style="background: var(--zone-service)"></i>Service</li>
+        </ul>
+        <div class="floor-caption"><span id="plan-name">Loading floor…</span></div>
       </section>
 
-      <section id="review-panel" role="tabpanel" aria-labelledby="tab-review" hidden>
-        <h2>Floor review</h2><p id="plan-blurb"></p><p class="hint plan-srn" id="plan-srn" hidden></p>
-        <div class="review" id="review" hidden>
-          <div class="actions"><button type="button" id="approve" class="primary" data-needs="floorplans:ApproveFloorPlan">Approve floor</button><button type="button" id="retrace" data-needs="floorplans:RetraceFloorPlan">Retrace</button><button type="button" id="send-back" hidden data-needs="floorplans:RejectFloorPlan">Request changes…</button><button type="button" id="edit-layout" data-needs="floorplans:UpdateFloorPlan">Edit layout</button></div>
-          <p id="review-guidance" class="hint"></p>
-          <form id="reject-form" class="reject-form" hidden>
-            <label for="reject-note">Changes for the next pass</label><textarea id="reject-note" rows="3" required placeholder="Describe the corrections needed."></textarea>
-            <div class="actions"><button type="submit" class="primary">Request changes</button><button type="button" id="reject-cancel">Cancel</button></div>
-          </form>
-          <div class="actions"><button type="button" id="delete-plan" class="danger" data-needs="floorplans:DeleteFloorPlan">Delete floor…</button></div>
-          <form id="delete-form" class="reject-form" hidden>
-            <p id="delete-warning">This removes the floor, its drawing, trace and any layout edits. It can't be undone.</p>
-            <div class="actions"><button type="submit" class="danger">Delete floor</button><button type="button" id="delete-cancel">Cancel</button></div>
-          </form>
-        </div>
-        <section class="control-section"><h2>Checks &amp; warnings</h2><p id="checks-summary">Choose a floor to see its checks.</p><ul id="review-warnings"></ul></section>
-        <section class="control-section" id="processing-section"><h2>Processing</h2><p id="processing-empty" class="hint">No floors are waiting for processing or review.</p><ol class="pipeline" id="pipeline" aria-label="Floor processing" hidden></ol></section>
-        <details class="control-section package" id="package" hidden><summary>Source files</summary>
-          <p class="hint" id="package-intro"></p><ul class="package-files" id="package-files"></ul><button type="button" id="space-add">Add space plan…</button>
-          <input type="file" id="space-file" class="visually-hidden" tabindex="-1" aria-hidden="true">
-        </details>
-        <details class="control-section layers" id="layers" hidden><summary>Layer roles</summary>
-          <p class="hint" id="layers-intro"></p>
-          <label class="select-field"><span>Profile name</span><input id="profile-name" type="text" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="layers-intro"></label>
-          <table class="layer-table"><thead><tr><th scope="col">Layer</th><th scope="col" class="num">Items</th><th scope="col">Role</th></tr></thead><tbody id="layer-rows"></tbody></table>
-          <div class="layer-save"><p id="layer-changes" role="status">No staged changes.</p><div class="actions"><button type="button" id="layers-apply" class="primary" disabled>Apply and retrace</button><button type="button" id="layers-discard" disabled>Discard changes</button></div></div>
-        </details>
-        <details class="control-section"><summary>Technical details</summary><nav id="evidence-links" class="evidence-links" aria-label="Source downloads"></nav>
-          <p id="trace-method"></p><p id="report-confidence"></p><p id="stats" class="stats"></p>
-          <p>Source: <a id="source-link" href="#" target="_blank" rel="noopener">Original plan</a></p>
-        </details>
-      </section>
-      <p class="upload-status" id="upload-status" role="status" aria-live="polite"></p>
-    </aside>
-  </main>
+      <aside class="panel" id="workbench-inspector">
+        <section id="view-panel" role="tabpanel" aria-labelledby="tab-view">
+          <section class="selection-card" aria-labelledby="selection-heading">
+            <h2 id="selection-heading">Selection</h2>
+            <p id="selection-empty">Click a room or desk to inspect it.</p>
+            <div id="selection-info" hidden><h3 id="selection-name"></h3><p id="selection-detail"></p>
+              <div class="actions"><button id="selection-focus" type="button">Focus</button><button id="selection-clear" type="button">Clear</button></div>
+            </div>
+            <label class="select-field room-picker"><span>Select a room</span><select id="room-focus"><option value="">Choose a room…</option></select></label>
+          </section>
+          <section class="control-section" aria-labelledby="walls-heading">
+            <h2 id="walls-heading">Walls</h2>
+            <label class="range"><span>Wall height <output id="wall-height-out"></output></span><input id="wall-height" type="range" min="0.3" max="3" step="0.1"></label>
+            <label class="select-field"><span>Cutaways</span><select id="cutaway-mode">
+              <option value="off">Off</option><option value="exterior" selected>Near exterior walls</option><option value="room">Reveal focused room</option>
+            </select></label>
+            <div id="cutaway-settings">
+              <label class="range"><span>Cutaway height <output id="cut-height-out"></output></span><input id="cut-height" type="range" min="0" max="3" step="0.1" aria-describedby="cutaway-help"></label>
+              <p class="hint" id="cutaway-help">Near exterior walls are lowered. Interior walls remain.</p>
+            </div>
+          </section>
+          <details class="control-section" open><summary>Visibility</summary><div class="toggles">
+            <label><input type="checkbox" data-toggle="furniture">Furniture</label><label><input type="checkbox" data-toggle="doors">Doors</label>
+            <label><input type="checkbox" data-toggle="glass">Glazing</label><label><input type="checkbox" data-toggle="labels">Room names</label>
+            <label><input type="checkbox" data-toggle="people">People</label>
+          </div></details>
+          <details class="control-section"><summary>Appearance</summary><fieldset class="skins" id="skins" aria-label="Appearance"></fieldset><p class="skin-blurb" id="skin-blurb"></p></details>
+          <details class="control-section"><summary>Camera &amp; help</summary>
+            <label class="range"><span>Elevation <output id="elevation-out"></output></span><input id="elevation" type="range" min="12" max="90" step="1"></label>
+            <p class="hint" id="model-help">Hover to highlight; click to select. Focus moves the camera. Escape clears selection. Drag to pan and scroll to zoom. Fit shows the full model without changing cutaways.</p>
+          </details>
+        </section>
+
+        <section id="review-panel" role="tabpanel" aria-labelledby="tab-review" hidden>
+          <h2>Floor review</h2><p id="plan-blurb"></p>
+          <div class="review" id="review" hidden>
+            <div class="actions"><button type="button" id="approve" class="primary" data-needs="floorplans:ApproveFloorPlan">Approve floor</button><button type="button" id="retrace" data-needs="floorplans:RetraceFloorPlan">Retrace</button><button type="button" id="send-back" hidden data-needs="floorplans:RejectFloorPlan">Request changes…</button><button type="button" id="edit-layout" data-needs="floorplans:UpdateFloorPlan">Edit layout</button></div>
+            <p id="review-guidance" class="hint"></p>
+            <form id="reject-form" class="reject-form" hidden>
+              <label for="reject-note">Changes for the next pass</label><textarea id="reject-note" rows="3" required placeholder="Describe the corrections needed."></textarea>
+              <div class="actions"><button type="submit" class="primary">Request changes</button><button type="button" id="reject-cancel">Cancel</button></div>
+            </form>
+            <div class="actions"><button type="button" id="delete-plan" class="danger" data-needs="floorplans:DeleteFloorPlan">Delete floor…</button></div>
+            <form id="delete-form" class="reject-form" hidden>
+              <p id="delete-warning">This removes the floor, its drawing, trace and any layout edits. It can't be undone.</p>
+              <div class="actions"><button type="submit" class="danger">Delete floor</button><button type="button" id="delete-cancel">Cancel</button></div>
+            </form>
+          </div>
+          <section class="control-section"><h2>Checks &amp; warnings</h2><p id="checks-summary">Choose a floor to see its checks.</p><ul id="review-warnings"></ul></section>
+          <section class="control-section" id="processing-section"><h2>Processing</h2><p id="processing-empty" class="hint">No floors are waiting for processing or review.</p><ol class="pipeline" id="pipeline" aria-label="Floor processing" hidden></ol></section>
+          <details class="control-section package" id="package" hidden><summary>Source files</summary>
+            <p class="hint" id="package-intro"></p><ul class="package-files" id="package-files"></ul><button type="button" id="space-add">Add space plan…</button>
+            <input type="file" id="space-file" class="visually-hidden" tabindex="-1" aria-hidden="true">
+          </details>
+          <details class="control-section layers" id="layers" hidden><summary>Layer roles</summary>
+            <p class="hint" id="layers-intro"></p>
+            <label class="select-field"><span>Profile name</span><input id="profile-name" type="text" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="layers-intro"></label>
+            <table class="layer-table"><thead><tr><th scope="col">Layer</th><th scope="col" class="num">Items</th><th scope="col">Role</th></tr></thead><tbody id="layer-rows"></tbody></table>
+            <div class="layer-save"><p id="layer-changes" role="status">No staged changes.</p><div class="actions"><button type="button" id="layers-apply" class="primary" disabled>Apply and retrace</button><button type="button" id="layers-discard" disabled>Discard changes</button></div></div>
+          </details>
+          <details class="control-section"><summary>Technical details</summary><nav id="evidence-links" class="evidence-links" aria-label="Source downloads"></nav>
+            <p class="hint plan-srn" id="plan-srn" hidden></p><p id="trace-method"></p><p id="report-confidence"></p><p id="stats" class="stats"></p>
+            <p>Source: <a id="source-link" href="#" target="_blank" rel="noopener">Original plan</a></p>
+          </details>
+        </section>
+        <p class="upload-status" id="upload-status" role="status" aria-live="polite"></p>
+      </aside>
+    </main>
+    <section id="revisions-panel" class="floor-revisions-page" role="tabpanel" aria-labelledby="tab-revisions" hidden></section>
+  </div>
 
   <dialog id="import-dialog" aria-labelledby="add-heading">
     <div class="dialog-heading"><div><h2 id="add-heading">Import a floor plan</h2><p>Add a drawing, then review the generated floor.</p></div><button type="button" id="import-close" aria-label="Close import">×</button></div>

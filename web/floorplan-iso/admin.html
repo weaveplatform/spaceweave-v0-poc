@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="admin.css">
   <link rel="stylesheet" href="dashboard.css">
   <link rel="stylesheet" href="access.css">
+  <link rel="stylesheet" href="floorplans.css">
   <link rel="stylesheet" href="/api/v1/branding/theme.css">
   <link rel="icon" href="/api/v1/branding/favicon">
   <script type="module" src="js/admin/main.js"></script>
@@ -39,7 +40,6 @@
       </div>
       <nav id="side-nav" class="adm-nav" aria-label="Sections"></nav>
       <div class="adm-side-foot">
-        <a class="adm-nav-item" href="./"><span data-icon="external"></span>Open floor plans</a>
         <div class="adm-account">
           <button type="button" id="account-open" class="adm-account-btn" aria-haspopup="true" aria-expanded="false" aria-controls="account-menu">
             <span id="account-avatar" class="adm-avatar" aria-hidden="true"></span>
@@ -48,7 +48,6 @@
           </button>
           <div id="account-menu" class="adm-menu adm-menu-up" role="menu" hidden>
             <a role="menuitem" href="#tokens" id="menu-tokens">Personal tokens</a>
-            <a role="menuitem" href="./">Floor plans</a>
             <hr>
             <button type="button" role="menuitem" id="sign-out" class="adm-menu-danger">Sign out</button>
           </div>
@@ -68,6 +67,7 @@
             </div>
             <div id="page-actions" class="adm-actions"></div>
           </div>
+          <div id="page-controls" hidden></div>
           <div id="page-tabs" class="adm-tabs" role="tablist" hidden></div>
         </header>
         <section id="page" class="adm-page" aria-labelledby="page-title" tabindex="-1"></section>

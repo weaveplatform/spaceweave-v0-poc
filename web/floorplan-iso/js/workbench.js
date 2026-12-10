@@ -23,7 +23,7 @@ const d3 = globalThis.d3;
  * @param {() => Promise<void>} hooks.refresh  re-read the catalogue
  * @param {(id: string) => void} hooks.open    show a plan
  */
-export function initWorkbench({ plans, current, refresh, open, onImportStarted, onLayers, onTraceQueued, onEditLayout }) {
+export function initWorkbench({ plans, current, refresh, open, pipelineScope = () => true, onImportStarted, onLayers, onTraceQueued, onEditLayout }) {
   const api = createApi(globalThis.fetch, { onSignedOut: () => location.assign(signInUrl(location)) });
   const $ = (id) => document.getElementById(id);
   const dropzone = $('dropzone');
@@ -235,13 +235,13 @@ export function initWorkbench({ plans, current, refresh, open, onImportStarted, 
     if (!reviewable || info?.tracer !== 'claude') rejectForm.hidden = true;
     if (!reviewable) deleteForm.hidden = true;
     $('delete-plan').disabled = applying;
-    sendBack.hidden = info?.tracer !== 'claude';
+    sendBack.hidden = !reviewable || info?.tracer !== 'claude';
     $('review-guidance').textContent = pending ? drafts.get(entry.id).profileSaved
       ? 'Finish or clear the pending retrace before approving this floor.'
       : 'Apply or discard the staged layer changes before approving or retracing this floor.' : info?.tracer === 'claude'
       ? 'Request changes sends your notes to the tracer for its next pass.'
       : 'Automatic tracing uses source files and saved layer roles. Retracing unchanged inputs produces the same result; review notes are not applied.';
-    approve.hidden = entry?.status !== 'draft';
+    approve.hidden = !reviewable || entry?.status !== 'draft';
     $('edit-layout').disabled = applying || pending;
     $('edit-layout').textContent = entry?.editDraft ? 'Resume layout edit' : 'Edit layout';
     if (entry?.editDraft || entry?.editedAt) {
@@ -457,7 +457,7 @@ export function initWorkbench({ plans, current, refresh, open, onImportStarted, 
 
   // ---- the pipeline list
   function renderPipeline() {
-    const rows = [...uploading.values(), ...inPipeline(plans())];
+    const rows = [...uploading.values(), ...inPipeline(plans()).filter((entry) => mine.has(entry.id) || pipelineScope(entry))];
     list.hidden = rows.length === 0;
     $('processing-empty').hidden = rows.length !== 0;
     d3.select(list).selectAll('li.job')

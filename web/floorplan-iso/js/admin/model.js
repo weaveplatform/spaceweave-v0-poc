@@ -214,11 +214,16 @@ export function planFacets(plans, index) {
  * The plans a filter keeps, newest first: the query matches the title or id;
  * an empty set of groups or placements keeps them all.
  */
-export function filterPlans(plans, index, { query = '', groups = new Set(), placement = new Set() } = {}) {
+export function filterPlans(plans, index, { query = '', groups = new Set(), placement = new Set(), site = '' } = {}) {
   const placed = floorsOfPlans(index);
   const q = query.trim().toLowerCase();
   return plans
-    .filter((p) => !q || `${p.title ?? ''} ${p.id}`.toLowerCase().includes(q))
+    .filter((p) => {
+      const floor = placed.get(p.id);
+      const ancestors = floor && (site || q) ? trail(index, floor.id).slice(1) : [];
+      return (!site || ancestors.some((node) => node.kind === 'site' && node.record.id === site))
+        && (!q || [p.title, p.id, ...ancestors.map((node) => node.record.name)].filter(Boolean).join(' ').toLowerCase().includes(q));
+    })
     .filter((p) => groups.size === 0 || groups.has(statusGroup(p.status)))
     .filter((p) => placement.size === 0 || placement.has(placed.has(p.id) ? 'assigned' : 'unassigned'))
     .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')));
@@ -304,7 +309,7 @@ export const SECTIONS = [
 /** The dashboard opens for a signed-in person and applies scope on the server. */
 export function sectionsFor(me) {
   if (!me) return [];
-  return SECTIONS.filter(([, action]) => action === null || may(me, action)).map(([id]) => id);
+  return SECTIONS.filter(([id, action]) => action === null || may(me, action) || (id === 'plans' && may(me, 'floorplans:ListFloorPlans'))).map(([id]) => id);
 }
 
 /** Where a person lands: the first section they may open that does something. */

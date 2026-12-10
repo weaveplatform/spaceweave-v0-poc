@@ -1,10 +1,10 @@
 export function statusLabel(entry) {
   if (!entry?.generated) return 'Example';
-  return { draft: 'Needs review', approved: 'Approved', queued: 'Queued', converting: 'Converting',
+  return { draft: 'Ready for review', approved: 'Approved', queued: 'Queued', converting: 'Converting',
     tracing: 'Tracing', failed: 'Failed' }[entry.status] ?? 'Unavailable';
 }
 
-export function initWorkspace({ onFocus, onClear, onWholeFloor, onModelShown }) {
+export function initWorkspace({ onFocus, onClear, onWholeFloor, onModelShown, onModeChange }) {
   const $ = id => document.getElementById(id);
   const tabs = [...document.querySelectorAll('[role="tab"][data-workspace]')];
   const dialog = $('import-dialog');
@@ -46,22 +46,28 @@ export function initWorkspace({ onFocus, onClear, onWholeFloor, onModelShown }) 
   });
 
   function setMode(next) {
-    mode = next;
+    mode = tabs.some((tab) => !tab.hidden && tab.dataset.workspace === next) ? next : 'view';
     document.body.dataset.workspace = mode;
+    const main = $('workbench-main');
+    if (main) main.hidden = mode === 'revisions';
     for (const tab of tabs) {
       const active = tab.dataset.workspace === mode;
       tab.setAttribute('aria-selected', String(active)); tab.tabIndex = active ? 0 : -1;
       $(tab.getAttribute('aria-controls')).hidden = !active;
     }
     $('evidence-tools').hidden = mode !== 'review';
-    showEvidence();
+    if (mode !== 'revisions') showEvidence();
+    onModeChange?.(mode);
   }
   for (const tab of tabs) {
     tab.addEventListener('click', () => setMode(tab.dataset.workspace));
     tab.addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
-      const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1) : tabs[(tabs.indexOf(tab) + 1) % tabs.length];
+      const visible = tabs.filter((choice) => !choice.hidden);
+      const step = event.key === 'ArrowLeft' ? -1 : 1;
+      const next = event.key === 'Home' ? visible[0] : event.key === 'End' ? visible.at(-1)
+        : visible[(visible.indexOf(tab) + step + visible.length) % visible.length];
       next.focus(); setMode(next.dataset.workspace);
     });
   }
@@ -125,7 +131,7 @@ export function initWorkspace({ onFocus, onClear, onWholeFloor, onModelShown }) 
     }
   }
   setMode('view');
-  return { setMode, setPlan, setSelection, setRoomFocus,
+  return { setMode, setPlan, setSelection, setRoomFocus, get mode() { return mode; },
     importStarted() { if (dialog.open) dialog.close(); setMode('review'); $('tab-review').focus(); },
     showLayers() { setMode('review'); $('layers').open = true; },
   };

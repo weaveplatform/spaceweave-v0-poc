@@ -1,5 +1,5 @@
 /* Administration surfaces use the blue and violet workspace palette. */
-:is(.admin-dashboard, .admin-access) {
+:is(.admin-dashboard, .admin-access, .admin-floorplans) {
   --panel: light-dark(#fff, #212432);
   --ink: light-dark(#191a25, #f3f3fa);
   --muted: light-dark(#56596d, #b3b8ce);

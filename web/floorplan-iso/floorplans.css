@@ -1,0 +1,155 @@
+/* Floor plans and the native model use the same Workplace surfaces. */
+.admin-floorplans {
+  --adm-selected: var(--dash-blue-fill);
+  --adm-selected-line: var(--dash-blue);
+  --adm-fill: var(--dash-side);
+}
+.admin-floorplans .adm-btn-primary {
+  background: var(--dash-violet-action);
+  border-color: var(--dash-violet-action);
+  color: #fff;
+}
+.admin-floorplans .adm-title h1, .floor-plan-title h1 {
+  font-size: clamp(23px, 2.2vw, 29px);
+  font-weight: 650;
+}
+.admin-floorplans .adm-header-row { align-items: center; }
+.admin-floorplans .adm-page { grid-template-columns: minmax(0, 1fr); padding-top: 20px; }
+.admin-floorplans :is(a, button, select, input, textarea):focus-visible {
+  outline: 2px solid var(--dash-blue);
+  outline-offset: 2px;
+}
+.admin-floorplans .adm-search-box input:focus-visible { outline: 0; }
+
+.fp-status-tabs {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding-bottom: 10px;
+}
+.fp-status-tabs button {
+  min-height: 38px; display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--muted);
+  font: 550 13px Inter, var(--font-ui);
+}
+.fp-status-tabs button:hover { background: var(--adm-canvas); color: var(--ink); }
+.fp-status-tabs button[aria-pressed="true"] { background: var(--dash-violet-fill); color: var(--dash-violet); }
+.fp-status-tabs span {
+  padding: 2px 7px; border-radius: 999px; background: var(--adm-canvas); color: var(--muted);
+  font-size: 11px; font-variant-numeric: tabular-nums;
+}
+.admin-floorplans .fp-search { flex: 1 1 200px; max-width: 370px; }
+.fp-search input::-webkit-search-cancel-button { display: block; cursor: pointer; }
+.admin-floorplans .access-result-body > table :is(th, td) { padding-block: 13px; }
+.admin-floorplans .access-result-body .adm-name-icon { background: var(--dash-blue-fill); color: var(--dash-blue); }
+.admin-floorplans .adm-table .fp-link { display: inline-flex; align-items: center; gap: 5px; color: var(--dash-blue); white-space: nowrap; }
+.admin-floorplans .access-result-body > table td:first-child .adm-name { min-width: 150px; }
+.admin-floorplans .access-result-body .adm-badge:has(.dot.warn) {
+  color: var(--dash-violet); background: var(--dash-violet-fill);
+}
+.admin-floorplans .access-result-body .adm-badge .dot.warn { background: var(--dash-violet); }
+
+.workbench-frame {
+  display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0;
+}
+.floor-workspace {
+  display: grid; grid-template-columns: var(--adm-side) minmax(0, 1fr); height: 100dvh; overflow: hidden;
+}
+.floor-workspace .masthead {
+  display: grid; gap: 0; padding: 15px 26px 0; position: static;
+  background: var(--adm-surface); color: var(--ink); border-color: var(--adm-border);
+}
+.floor-workspace .floor-navigation, .floor-workspace #import-open, .floor-workspace #account-admin,
+.floor-workspace .floor-caption, .floor-workspace #rebuild {
+  display: none;
+}
+.floor-workspace .adm-side-head .brand p { display: block; }
+.floor-workspace #account-open {
+  display: flex; align-items: center; gap: 9px; padding: 6px;
+  width: 100%; height: auto; min-height: 44px; border: 0; border-radius: 8px;
+  background: transparent; text-align: left;
+}
+.floor-workspace #account-open:hover { background: var(--adm-fill); }
+.floor-workspace #account-open > .icon { margin-left: auto; color: var(--muted); }
+.floor-workspace #account-avatar {
+  display: grid; place-items: center; width: 34px; height: 34px; flex: none;
+  border-radius: 50%; color: var(--dash-blue); background: var(--dash-blue-fill);
+}
+.floor-workspace #account-menu { top: auto; bottom: calc(100% + 6px); left: 0; right: 0; }
+.floor-workspace .account-who { display: none; }
+.floor-workspace #workbench-side .adm-nav-item[aria-current="page"] {
+  color: var(--dash-blue); background: var(--dash-blue-fill);
+}
+.floor-workspace #workbench-side .appearance-menu { inset: 32px 0 auto auto; }
+
+.floor-plan-heading .adm-crumbs { margin-bottom: 7px; }
+.floor-plan-title-line, .floor-plan-title { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px; }
+.floor-plan-title-line { justify-content: space-between; padding-bottom: 11px; }
+.floor-plan-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.floor-plan-title h1 { margin: 0; line-height: 1.25; }
+.floor-plan-title-line p { font-size: 13px; color: var(--muted); margin: 5px 0 0; }
+.floor-plan-title-line p a { color: inherit; text-decoration: none; }
+.floor-plan-title-line p a:hover { color: var(--dash-blue); text-decoration: underline; }
+.floor-plan-title .status-badge {
+  padding: 3px 9px; border: 0; border-radius: 999px; font-weight: 600; background: var(--adm-fill);
+}
+.floor-plan-title .status-badge[data-status="draft"] { background: var(--dash-violet-fill); color: var(--dash-violet); }
+.floor-plan-title .status-badge[data-status="approved"] { color: var(--dash-positive); }
+.floor-plan-title .status-badge[data-status="failed"] { color: var(--dash-danger); }
+
+.floor-workspace .workspace-tabs {
+  justify-self: start; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0; padding-bottom: 10px;
+  background: transparent; border: 0;
+}
+.floor-workspace .workspace-tabs button {
+  min-height: 38px; padding: 5px 11px; border-radius: 8px; background: transparent;
+  color: var(--muted); font: 550 13px Inter, var(--font-ui);
+}
+.floor-workspace .workspace-tabs button:hover { background: var(--adm-canvas); color: var(--ink); }
+.floor-workspace .workspace-tabs button[aria-selected="true"] { background: var(--dash-violet-fill); color: var(--dash-violet); }
+
+.floor-workspace .layout {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 260px);
+  grid-template-rows: auto minmax(0, 1fr); margin: 20px 26px 22px; overflow: hidden;
+  border: 1px solid var(--adm-border); border-radius: 12px; background: var(--adm-surface);
+}
+.floor-model-head {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
+  align-items: center; padding: 9px 13px; border-bottom: 1px solid var(--adm-border);
+}
+.floor-model-head h2 { margin: 0; font-size: 14px; }
+.floor-model-head button[aria-expanded="true"] { color: var(--dash-blue); background: var(--dash-blue-fill); }
+.floor-workspace .stage-wrap { min-height: 0; }
+.floor-workspace .panel { padding: 14px 15px; border-color: var(--adm-border); }
+.floor-workspace .panel h2 { font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--ink); }
+.floor-workspace .panel :is(p, label, .hint) { font-size: 13px; }
+.floor-workspace.floor-no-inspector .layout { grid-template-columns: minmax(0, 1fr); }
+.floor-model-status {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: 16px;
+  color: var(--muted); background: var(--adm-canvas); text-align: center;
+}
+.floor-model-unavailable :is(#stage, #model-tools, #model-legend, #focus-banner) { display: none; }
+.stage-wrap:has(#evidence-view:not([hidden])) .floor-model-status { display: none; }
+
+.floor-revisions-page { flex: 1; min-height: 0; overflow: auto; padding: 20px 26px; }
+.floor-revisions-card { border: 1px solid var(--adm-border); border-radius: 12px; background: var(--adm-surface); }
+.floor-revisions-card h2 { margin: 0; padding: 13px 15px; border-bottom: 1px solid var(--adm-border); font-size: 16px; }
+.floor-revisions-table { overflow-x: auto; }
+.floor-revisions-table .adm-table :is(th, td) { padding: 12px 15px; }
+.floor-revisions-table .adm-table th { background: var(--dash-side); }
+
+@media (max-width: 900px) {
+  .floor-workspace .layout { display: flex; flex-direction: column; overflow: auto; }
+  .floor-workspace .stage-wrap { flex: none; height: clamp(380px, 59dvh, 720px); }
+  .floor-workspace .panel { border-left: 0; border-top: 1px solid var(--adm-border); overflow: visible; }
+}
+
+@media (max-width: 680px) {
+  .admin-floorplans .access-toolbar .adm-search-box,
+  .admin-floorplans .access-toolbar .adm-select,
+  .fp-status-tabs button, .floor-workspace .workspace-tabs button { min-height: 44px; }
+  .floor-workspace { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 100dvh; overflow: visible; }
+  .floor-workspace[data-floor-menu-open="false"] #workbench-side { display: none; }
+  .floor-workspace[data-floor-menu-open="true"] #workbench-side { max-height: 65dvh; }
+  .floor-workspace .masthead { padding: 6px 13px 0; }
+  .floor-workspace .layout { margin: 13px; }
+  .floor-workspace .panel { padding: 12px; }
+  .floor-revisions-page { padding: 13px; }
+}

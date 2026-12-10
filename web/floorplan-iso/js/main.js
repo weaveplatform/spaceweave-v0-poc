@@ -6,7 +6,8 @@ import { initWorkbench } from './workbench.js';
 import { createScene } from './render.js';
 import { chooseRenderer } from './renderer-choice.js';
 import { SKINS, DEFAULT_SKIN } from './skins.js';
-import { initWorkspace } from './workspace.js';
+import { initWorkspace, statusLabel } from './workspace.js';
+import { createFloorplanShell } from './floorplan-shell.js';
 import { describeSelection } from './selection.js';
 import { openEditor } from './editor/controller.js';
 import { createApi } from './api.js';
@@ -20,7 +21,7 @@ import { createDebugOverlay } from './debug/overlay.js';
 // A session that ends while the page is open sends the browser to sign in,
 // and back here afterwards.
 const toSignIn = () => location.assign(signInUrl(location));
-startAccount();
+const account = startAccount();
 
 const d3 = globalThis.d3;
 
@@ -113,9 +114,18 @@ const cutHeight = document.querySelector('#cut-height');
 const cutHeightOut = document.querySelector('#cut-height-out');
 const roomFocus = document.querySelector('#room-focus');
 
+let floorShell;
 const workspace = initWorkspace({
   onClear: () => selectObject(null), onFocus: focusSelection, onWholeFloor: wholeFloor,
   onModelShown: () => frameView(state),
+  onModeChange(mode) {
+    if (!floorShell) return;
+    floorShell.mode(mode);
+    const url = new URL(location.href);
+    if (mode === 'view') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', mode);
+    history.replaceState(history.state, '', url);
+  },
 });
 
 function selectObject(value, toggle = false) {
@@ -348,7 +358,13 @@ const themePicker = createThemePicker({
 // colours; the model re-reads them once the brand's stylesheet is in.
 loadBrand().then((brand) => {
   if (!brand) return;
-  applyIdentity(document, identityView(brand));
+  const brandBlock = document.querySelector('#workbench-brand');
+  applyIdentity(document, identityView(brand), brandBlock);
+  if (floorShell) {
+    const tagline = brandBlock.querySelector('p');
+    tagline.hidden = false;
+    tagline.textContent = 'Workplace';
+  }
   themePicker.setThemes(themesFor(brand));
   repaint();
 });
@@ -366,6 +382,7 @@ const planName = document.querySelector('#plan-name');
 let plans = PLANS;
 let current = null;
 let workbench = null;
+let planActions;
 
 function renderPicker() {
   const generated = plans.filter(p => p.generated && LISTED.has(p.status));
@@ -382,7 +399,29 @@ function renderPicker() {
 document.querySelector('#floor-select').addEventListener('change', event => { if (event.target.value) loadPlan(event.target.value); });
 document.querySelector('#example-select').addEventListener('change', event => { if (event.target.value) loadPlan(event.target.value); });
 
-function renderBlurb(entry) { workspace.setPlan(entry, loadedPlan); }
+function renderBlurb(entry) {
+  workspace.setPlan(entry, loadedPlan);
+  if (!floorShell) return;
+  floorShell.setPlan(entry, plans, planActions);
+  const unavailable = document.querySelector('#workbench-model-status');
+  unavailable.hidden = Boolean(loadedPlan);
+  stageWrap.classList.toggle('floor-model-unavailable', !loadedPlan);
+  unavailable.textContent = loadedPlan ? '' : `${entry.name} · ${statusLabel(entry)}`;
+}
+
+async function revealPlan(entry, mode) {
+  planActions = undefined;
+  renderPicker();
+  renderBlurb(entry);
+  workbench?.update();
+  if (entry.generated) {
+    const actions = await planOpened(entry.id);
+    if (current !== entry.id) return;
+    planActions = actions;
+    floorShell?.setPlan(entry, plans, actions);
+  }
+  if (floorShell) workspace.setMode(mode ?? workspace.mode);
+}
 
 // The tracer takes minutes per plan, so a 10 s poll is plenty while it's
 // idle; while it has work, poll faster so the pipeline's turn and cost
@@ -441,7 +480,7 @@ async function editLayout(allowExample = false) {
     document.querySelector('#upload-status').textContent = `The layout editor couldn't open: ${err.message}`;
   }
 }
-async function loadPlan(id) {
+async function loadPlan(id, mode) {
   if (editor) {
     if (editor.dirty) {
       document.querySelector('#edit-status').textContent = 'Save a draft or discard your layout changes before opening another floor.';
@@ -452,8 +491,23 @@ async function loadPlan(id) {
     editor = null;
     open.close('switching');
   }
-  const entry = plans.find((p) => p.id === id && (!p.generated || READY.has(p.status))) ?? PLANS[0];
+  const entry = plans.find((p) => p.id === id && (floorShell || !p.generated || READY.has(p.status))) ?? PLANS[0];
   const ticket = ++loading;
+  if (floorShell && entry.generated && !READY.has(entry.status)) {
+    scene?.destroy();
+    scene = loadedPlan = selection = cameraFocus = null;
+    current = entry.id;
+    loadedRevision = null;
+    loadingPlan = null;
+    if (['queued', 'converting', 'tracing'].includes(entry.status)) awaitingTrace.add(entry.id);
+    workspace.setSelection(null);
+    setRoomFocus(null);
+    roomFocus.replaceChildren(new Option('Choose a room…', ''));
+    remember('plan', entry.id);
+    document.querySelector('#stage').removeAttribute('aria-busy');
+    await revealPlan(entry, mode);
+    return;
+  }
   loadingPlan = entry.id;
   document.querySelector('#stage').setAttribute('aria-busy', 'true');
   let plan;
@@ -475,7 +529,7 @@ async function loadPlan(id) {
   loadedRevision = entry.updatedAt; awaitingTrace.delete(entry.id);
   workspace.setSelection(null);
   setRoomFocus(null);
-  renderPicker(); renderBlurb(entry); workbench?.update();
+  const revealed = revealPlan(entry, mode);
   const wholeFloor = new Option('Choose a room…', '');
   roomFocus.replaceChildren(wholeFloor, ...plan.rooms.map(room =>
     new Option(`${room.name}${room.number && room.number !== room.name ? ` · ${room.number}` : ''}`, room.id)));
@@ -526,26 +580,41 @@ async function loadPlan(id) {
   planName.textContent = plan.SOURCE.title;
   document.querySelector('#stage').setAttribute('aria-label', `Isometric model of the ${plan.SOURCE.title} floor plan`);
   remember('plan', entry.id);
-  if (entry.generated) planOpened(entry.id);
   document.querySelector('#stage').removeAttribute('aria-busy');
   state.build = 0;
   scene.render(state);
   scene.fit(state);
   build();
+  await revealed;
 }
 syncOutputs(); syncCutaways();
 workbench = initWorkbench({
   plans: () => plans,
   current: () => current,
   refresh: refreshCatalog,
-  open: (id) => { workspace.setMode('review'); return loadPlan(id); },
+  open: (id) => {
+    if (floorShell) {
+      if (!id) { location.assign('/admin.html#plans'); return; }
+      return loadPlan(id, 'review');
+    }
+    workspace.setMode('review');
+    return loadPlan(id);
+  },
+  pipelineScope: (entry) => !floorShell || entry.id === current,
   onImportStarted: () => workspace.importStarted(),
   onLayers: () => workspace.showLayers(),
   onTraceQueued: id => awaitingTrace.add(id),
   onEditLayout: editLayout,
 });
+const initial = new URLSearchParams(location.search);
+const person = await account;
+if (person) floorShell = createFloorplanShell(person, { selectMode: workspace.setMode, fit: () => frameView(state) });
 await refreshCatalog();
-loadPlan(remembered('plan', id => plans.some(p => p.id === id && (!p.generated || READY.has(p.status))), plans.find(p => p.generated && READY.has(p.status))?.id ?? DEFAULT_PLAN));
+const requested = initial.get('plan');
+const first = requested && floorShell && plans.some((p) => p.id === requested) ? requested
+  : remembered('plan', (id) => plans.some((p) => p.id === id && (!p.generated || READY.has(p.status))),
+    plans.find((p) => p.generated && READY.has(p.status))?.id ?? DEFAULT_PLAN);
+void loadPlan(first, initial.get('tab') ?? 'view');
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshCatalog(); });
 
 // Exposed for poking at the scene from the console.
