@@ -6,7 +6,7 @@ import { createApi } from '../api.js';
 import { applyIdentity, identityView, loadBrand } from '../brand/identity.js';
 import { createAdminClient } from '../admin/client.js';
 import {
-  safeNext, checkSignIn, checkSetup, checkAccept, explainAuth, strength, STRENGTH, ssoMessage, startHref,
+  safeNext, checkSignIn, checkSetup, checkAccept, explainAuth, normaliseCode, strength, STRENGTH, ssoMessage, startHref,
 } from './model.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -28,11 +28,13 @@ loadBrand().then((brand) => {
 const values = (form) => Object.fromEntries(new FormData(form));
 
 function show(form, problems) {
-  $('.adm-problems', form).replaceChildren(...problems.map((p) => {
+  const summary = $('.adm-problems', form);
+  summary.replaceChildren(...problems.map((p) => {
     const li = document.createElement('li');
     li.textContent = p[0].toUpperCase() + p.slice(1);
     return li;
   }));
+  if (problems.length && summary.hasAttribute('tabindex')) summary.focus();
   return problems.length > 0;
 }
 
@@ -40,9 +42,10 @@ function show(form, problems) {
 function submit(form, check, send, action) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const button = $('button[type=submit]', form);
+    if (button.disabled) return;
     const v = values(form);
     if (show(form, check(v))) return;
-    const button = $('button[type=submit]', form);
     button.disabled = true;
     try {
       await send(v);
@@ -122,6 +125,55 @@ async function offerProviders(form) {
 
 async function setUp() {
   const form = $('#form');
+  const codeInput = form.elements.code;
+  const codeError = $('#setup-code-error');
+  const back = $('#setup-back');
+  const next = $('button[type=submit]', form);
+  const org = $('#organisation');
+  const skip = $('#skip-organisation');
+  const steps = [...document.querySelectorAll('.setup-step')];
+  let current = 'code';
+  let named = false;
+
+  function openStep(step) {
+    current = step;
+    const index = steps.findIndex((item) => item.dataset.step === step);
+    for (const [i, item] of steps.entries()) {
+      if (i === index) item.setAttribute('aria-current', 'step');
+      else item.removeAttribute('aria-current');
+      item.toggleAttribute('data-complete', i < index && (item.dataset.step !== 'organisation' || named));
+    }
+    $('#setup-code-step').hidden = step !== 'code';
+    $('#setup-admin-step').hidden = step !== 'administrator';
+    form.hidden = step !== 'code' && step !== 'administrator';
+    back.hidden = step !== 'administrator';
+    next.textContent = step === 'code' ? 'Continue' : 'Create administrator';
+    org.hidden = step !== 'organisation';
+    $('#done').hidden = step !== 'done';
+  }
+
+  function showCodeError(message) {
+    codeError.textContent = message;
+    codeError.hidden = !message;
+    if (message) {
+      codeInput.setAttribute('aria-invalid', 'true');
+      codeInput.focus();
+    } else {
+      codeInput.removeAttribute('aria-invalid');
+    }
+  }
+
+  function finish() {
+    openStep('done');
+    $('#done a.adm-btn-primary').focus();
+  }
+
+  const codeStage = () => {
+    show(form, []);
+    openStep('code');
+    codeInput.focus();
+  };
+
   const state = await api.setupState().catch(() => null);
   if (state && !state.needed) {
     location.replace('login.html');
@@ -133,36 +185,75 @@ async function setUp() {
     $('#code-where').replaceChildren(code);
   }
   meter(form);
-  const org = $('#organisation');
-  const done = () => {
-    org.hidden = true;
-    $('#done').hidden = false;
-    $('#done a.adm-btn-primary').focus();
-  };
-  submit(form, checkSetup, async (v) => {
-    await api.setUp({ code: v.code.trim(), name: v.name.trim(), email: v.email.trim(), password: v.password });
-    form.hidden = true;
-    // Naming the organisation is a step of its own: the administrator is
-    // signed in by now, so a failure here never undoes the account.
-    const admin = createAdminClient();
-    const places = await admin.places().catch(() => null);
-    if (!places) {
-      done();
+  codeInput.addEventListener('input', () => showCodeError(''));
+  back.addEventListener('click', codeStage);
+  $('#setup-password-toggle').addEventListener('click', (event) => {
+    const type = form.elements.password.type === 'password' ? 'text' : 'password';
+    form.elements.password.type = type;
+    form.elements.confirm.type = type;
+    event.currentTarget.textContent = type === 'text' ? 'Hide passwords' : 'Show passwords';
+  });
+  submit(form, (v) => current === 'administrator' ? checkSetup(v) : [], async (v) => {
+    if (current === 'code') {
+      if (!normaliseCode(v.code)) {
+        showCodeError('Enter the setup code.');
+        return;
+      }
+      openStep('administrator');
+      form.elements.name.focus();
       return;
     }
-    org.hidden = false;
+
+    back.disabled = true;
+    next.textContent = 'Creating administrator…';
+    const admin = createAdminClient();
+    let places;
+    try {
+      await api.setUp({ code: v.code.trim(), name: v.name.trim(), email: v.email.trim(), password: v.password });
+      form.reset();
+      // Naming is optional and happens after the server has signed in the administrator.
+      places = await admin.places().catch(() => null);
+    } catch (err) {
+      if (err.status === 404) {
+        location.replace('login.html');
+        return;
+      }
+      if (err.status === 422 && /^the setup code\b/i.test(err.problem?.detail)) {
+        codeStage();
+        showCodeError('That setup code didn’t match. Check the code for this installation and try again.');
+        return;
+      }
+      throw err;
+    } finally {
+      back.disabled = false;
+      if (current === 'administrator') next.textContent = 'Create administrator';
+    }
+
+    if (!places) {
+      finish();
+      return;
+    }
+    openStep('organisation');
     const input = $('input[name=name]', org);
     input.value = places.organisation.name;
     input.select();
     input.focus();
     submit(org, (o) => (o.name.trim() ? [] : ['enter a name, or skip this step']), async (o) => {
-      await admin.updateOrganisation(places.organisation.version, {
-        name: o.name.trim(), ...(places.organisation.region ? { region: places.organisation.region } : {}),
-      });
-      done();
+      skip.disabled = true;
+      try {
+        await admin.updateOrganisation(places.organisation.version, {
+          name: o.name.trim(), ...(places.organisation.region ? { region: places.organisation.region } : {}),
+        });
+        named = true;
+        finish();
+      } finally {
+        skip.disabled = false;
+      }
     }, 'organisation');
   }, 'setup');
-  $('#skip-organisation').addEventListener('click', (e) => { e.preventDefault(); done(); });
+  skip.addEventListener('click', finish);
+  next.disabled = false;
+  codeInput.focus();
 }
 
 function accept() {

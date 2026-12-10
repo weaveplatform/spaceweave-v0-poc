@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Spaceweave · Set up</title>
+  <title>Spaceweave · First-time setup</title>
   <script src="js/brand/boot.js"></script>
   <meta name="robots" content="noindex">
   <meta name="referrer" content="no-referrer">
@@ -13,48 +13,94 @@
   <link rel="icon" href="/api/v1/branding/favicon">
   <script type="module" src="js/auth/main.js"></script>
 </head>
-<body class="admin auth" data-page="setup">
-  <main class="adm-unlock">
-    <div class="adm-card adm-unlock-card">
-      <div class="brand"><span class="mark" aria-hidden="true"></span><div><h1>Spaceweave</h1><p>Set up</p></div></div>
-      <form id="form" novalidate>
-        <div><h2>Set up Spaceweave</h2><p class="adm-muted">Create the first administrator. Only someone who
-          can read the server's files can do this: the setup code is in
-          <span id="code-where"><code>.setup-code</code>, in the server's output folder</span>.</p></div>
-        <label class="adm-field"><span>Setup code</span>
-          <input type="text" name="code" autocomplete="one-time-code" spellcheck="false" required autofocus></label>
-        <label class="adm-field"><span>Your name</span>
-          <input type="text" name="name" autocomplete="name" required maxlength="80"></label>
-        <label class="adm-field"><span>Email</span>
-          <input type="email" name="email" autocomplete="username" required></label>
-        <label class="adm-field"><span>Password</span>
-          <input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="256">
-          <span class="auth-meter" aria-live="polite"><span class="auth-meter-bar"><span></span></span><small>At least 12 characters. A few unrelated words make a strong one.</small></span></label>
-        <label class="adm-field"><span>Confirm password</span>
-          <input type="password" name="confirm" autocomplete="new-password" required></label>
-        <ul class="adm-problems" role="alert"></ul>
-        <button type="submit" class="adm-btn adm-btn-primary adm-btn-block">Create administrator</button>
-      </form>
-      <form id="organisation" novalidate hidden>
-        <div><h2>Name your organisation</h2><p class="adm-muted">You're signed in. People see this name in
-          administration; you can change it later.</p></div>
-        <label class="adm-field"><span>Organisation</span>
-          <input type="text" name="name" required maxlength="80" autocomplete="organization"></label>
-        <ul class="adm-problems" role="alert"></ul>
-        <button type="submit" class="adm-btn adm-btn-primary adm-btn-block">Continue</button>
-        <a class="adm-link-quiet" href="#done" id="skip-organisation">Skip for now</a>
-      </form>
-      <div id="done" hidden>
-        <div><h2>You're set up</h2><p class="adm-muted">Next, lay out your sites, buildings and floors,
-          and invite the people who will use Spaceweave.</p></div>
-        <ol class="auth-next">
-          <li><a href="admin.html#overview">Create your first site</a></li>
-          <li><a href="admin.html#users">Invite people</a> and choose their roles</li>
-          <li><a href="./">Import a floor plan</a></li>
-        </ol>
-        <a class="adm-btn adm-btn-primary adm-btn-block" href="admin.html">Open administration</a>
+<body class="admin auth setup-auth" data-page="setup">
+  <header class="setup-header">
+    <div class="brand"><span class="mark" aria-hidden="true"></span><div><h1>Spaceweave</h1><p>First-time setup</p></div></div>
+  </header>
+  <main class="setup-shell">
+    <aside class="adm-steps setup-steps" aria-labelledby="setup-steps-heading">
+      <h2 id="setup-steps-heading">Setup steps</h2>
+      <ol>
+        <li><span class="setup-step" data-step="code" aria-current="step"><span class="adm-step-n" aria-hidden="true">1</span>Setup code</span></li>
+        <li><span class="setup-step" data-step="administrator"><span class="adm-step-n" aria-hidden="true">2</span>Create administrator</span></li>
+        <li><span class="setup-step" data-step="organisation"><span class="adm-step-n" aria-hidden="true">3</span><span>Name organisation <small>Optional</small></span></span></li>
+        <li><span class="setup-step" data-step="done"><span class="adm-step-n" aria-hidden="true">4</span>Finish setup</span></li>
+      </ol>
+    </aside>
+    <form class="setup-page" id="form" novalidate>
+      <div class="setup-content">
+        <div id="setup-code-step" class="setup-fields">
+          <div>
+            <h2>Enter your setup code</h2>
+            <p>Use the one-time code for this installation to continue.</p>
+          </div>
+          <label class="adm-field">
+            <span>One-time setup code</span>
+            <input type="text" name="code" autocomplete="one-time-code" spellcheck="false" required
+              aria-describedby="setup-code-help setup-code-error">
+            <small id="setup-code-error" class="setup-field-error" role="alert" hidden></small>
+          </label>
+          <div id="setup-code-help" class="setup-callout">
+            <strong>Where to find your code</strong>
+            <p>Use <span id="code-where"><code>.setup-code</code> in the server’s output folder</span>, or the code supplied by the installer.</p>
+          </div>
+        </div>
+        <div id="setup-admin-step" class="setup-fields" hidden>
+          <div>
+            <h2>Create the first administrator</h2>
+            <p>You’ll use this account to manage Spaceweave.</p>
+          </div>
+          <div class="setup-field-pair">
+            <label class="adm-field"><span>Your name</span>
+              <input type="text" name="name" autocomplete="name" required maxlength="80"></label>
+            <label class="adm-field"><span>Email address</span>
+              <input type="email" name="email" autocomplete="username" required></label>
+          </div>
+          <label class="adm-field"><span>Password</span>
+            <input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="256"
+              aria-describedby="setup-password-hint">
+            <span class="auth-meter" aria-live="polite"><span class="auth-meter-bar" aria-hidden="true"><span></span></span><small id="setup-password-hint">At least 12 characters. A few unrelated words make a strong one.</small></span>
+          </label>
+          <label class="adm-field"><span>Confirm password</span>
+            <input type="password" name="confirm" autocomplete="new-password" required maxlength="256"></label>
+          <button type="button" class="setup-text-button" id="setup-password-toggle" aria-controls="setup-admin-step">Show passwords</button>
+        </div>
+        <ul class="adm-problems" role="alert" tabindex="-1"></ul>
       </div>
-    </div>
+      <footer class="setup-actions">
+        <button type="button" class="adm-btn" id="setup-back" hidden>Back</button>
+        <button type="submit" class="adm-btn adm-btn-primary" disabled>Continue</button>
+      </footer>
+    </form>
+    <form class="setup-page" id="organisation" novalidate hidden>
+      <div class="setup-content setup-fields">
+        <div>
+          <h2>Name your organisation</h2>
+          <p>Your administrator account is ready. Set the name people will see in Spaceweave, or do this later.</p>
+        </div>
+        <label class="adm-field"><span>Organisation name</span>
+          <input type="text" name="name" required maxlength="80" autocomplete="organization"></label>
+        <ul class="adm-problems" role="alert" tabindex="-1"></ul>
+      </div>
+      <footer class="setup-actions">
+        <button type="button" class="adm-btn" id="skip-organisation">Skip for now</button>
+        <button type="submit" class="adm-btn adm-btn-primary">Save and continue</button>
+      </footer>
+    </form>
+    <section class="setup-page" id="done" hidden>
+      <div class="setup-content setup-fields">
+        <div>
+          <h2>You’re set up</h2>
+          <p>Your administrator account is ready. Continue to administration to configure your workspace.</p>
+        </div>
+        <ul class="setup-next">
+          <li><a href="admin.html#overview">Create your first site</a></li>
+          <li><a href="admin.html#users">Invite people</a></li>
+          <li><a href="./">Import a floor plan</a></li>
+        </ul>
+      </div>
+      <footer class="setup-actions"><a class="adm-btn adm-btn-primary" href="admin.html">Open administration</a></footer>
+    </section>
   </main>
 </body>
 </html>
