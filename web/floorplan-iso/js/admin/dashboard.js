@@ -1,4 +1,5 @@
 import { icon } from './icons.js';
+import { BUILT_IN_COLLECTIONS, DORA_METRICS, checkCollectionName, dashboardCollection, metricBars, readDashboardCollections } from './dashboard-collections.js';
 
 const CARDS = {
   needsAttention: { title: 'Needs attention', icon: 'info', tone: 'violet', buckets: {
@@ -58,7 +59,15 @@ export function dashboardColumns(snapshot, layout) {
     [...saved, ...fallback].filter((p) => p.visible && p.column === i + 1 && cards.has(p.cardId)).map((p) => cards.get(p.cardId)));
 }
 
-export function createDashboard({ client, h, btn, linkFor, notify }) {
+export function createDashboard({ client, personId, h, btn, linkFor, notify, collectionHref }) {
+  const storageKey = `spaceweave.admin.dashboard.collections.${personId}`;
+  const readCustom = () => {
+    try { return readDashboardCollections(localStorage.getItem(storageKey), Object.keys(CARDS)); }
+    catch { return []; }
+  };
+  let custom = readCustom();
+  let collection = BUILT_IN_COLLECTIONS[0];
+  let focusCollection = false;
   let snapshot;
   let loadError = '';
   let site = '';
@@ -73,10 +82,11 @@ export function createDashboard({ client, h, btn, linkFor, notify }) {
   let trigger;
   let dragged;
   const errorText = (error, fallback) => error.status === 429 ? 'Too many requests. Try again shortly.' : fallback;
+  const navigation = h('nav', { class: 'dash-collections', 'aria-label': 'Dashboard collections' });
   const toolbar = h('div', { class: 'dash-toolbar' });
-  const board = h('div', { class: 'dash-board' });
+  const board = h('section', { class: 'dash-board', 'aria-label': collection.name });
   const panel = h('dialog', { class: 'dash-drawer', 'aria-labelledby': 'dash-drawer-title' });
-  const root = h('div', { class: 'dash-root' }, toolbar, board, panel);
+  const root = h('div', { class: 'dash-root' }, navigation, toolbar, board, panel);
 
   function restoreFocus(container, key) {
     if (key) [...container.querySelectorAll('[data-focus]')].find((el) => el.dataset.focus === key)?.focus({ preventScroll: true });
@@ -87,6 +97,8 @@ export function createDashboard({ client, h, btn, linkFor, notify }) {
     if (panel.open) return;
     dragged = null;
     drawer = null;
+    const latest = dashboardCollection(collection.id, custom);
+    if (latest !== collection && root.isConnected) selectCollection(collection.id);
     restoreFocus(root, trigger);
     trigger = null;
   });
@@ -144,9 +156,40 @@ export function createDashboard({ client, h, btn, linkFor, notify }) {
     }
   }
 
-  function activate() {
+  window.addEventListener('storage', (event) => {
+    if (event.key !== storageKey && event.key !== null) return;
+    custom = readCustom();
+    if (root.isConnected && !panel.open) selectCollection(collection.id);
+  });
+
+  function selectCollection(id) {
+    collection = dashboardCollection(id, custom);
+    if (id && id !== collection.id) history.replaceState(history.state, '', collectionHref(collection.id));
+    if (panel.open) panel.close();
+    render();
+    if (focusCollection) restoreFocus(navigation, collection.id);
+    focusCollection = false;
+  }
+
+  function activate(id) {
+    custom = readCustom();
+    selectCollection(id);
     void loadSnapshot();
     void loadView();
+  }
+
+  function openCollection(id) {
+    focusCollection = true;
+    window.location.hash = collectionHref(id);
+  }
+
+  function renderNavigation() {
+    const focus = navigation.contains(document.activeElement) && document.activeElement.dataset.focus;
+    navigation.replaceChildren(
+      h('div', { class: 'dash-collection-links' }, [...BUILT_IN_COLLECTIONS, ...custom].map(({ id, name }) =>
+        h('a', { href: collectionHref(id), 'data-focus': id, 'aria-current': collection.id === id ? 'page' : null, text: name }))),
+      focusButton('New collection', { icon: 'plus', disabled: gettingView || !(view?.cards ?? snapshot?.cards)?.length, onclick: () => openCustom() }, 'new-collection'));
+    restoreFocus(navigation, focus);
   }
 
   function focusButton(label, options, key) {
@@ -156,6 +199,8 @@ export function createDashboard({ client, h, btn, linkFor, notify }) {
   }
 
   function renderToolbar() {
+    toolbar.hidden = collection.id === 'dora';
+    if (toolbar.hidden) return;
     const focus = toolbar.contains(document.activeElement) && document.activeElement.dataset.focus;
     const select = h('select', { id: 'dash-site', 'data-focus': 'site', onchange: (event) => {
       site = event.target.value;
@@ -170,16 +215,25 @@ export function createDashboard({ client, h, btn, linkFor, notify }) {
       h('div', { class: 'dash-toolbar-actions' },
         h('span', { class: 'dash-update', role: 'status', text: loading ? 'Updating…' : snapshot?.asOf ? `Updated ${time(snapshot.asOf)}` : '' }),
         focusButton('Refresh', { icon: 'refresh', onclick: () => { void loadSnapshot(); if (viewError) void loadView(); } }, 'refresh'),
-        focusButton('Manage view', { kind: 'primary', icon: 'settings', disabled: gettingView, onclick: openManage }, 'manage')));
+        collection.id === 'overview'
+          ? focusButton('Manage view', { kind: 'primary', icon: 'settings', disabled: gettingView, onclick: openManage }, 'manage')
+          : collection.id === 'metrics' ? null
+            : focusButton('Manage collection', { kind: 'primary', icon: 'settings', onclick: () => openCustom(collection) }, 'manage-collection')));
     restoreFocus(toolbar, focus);
   }
 
   function render() {
     const focus = board.contains(document.activeElement) && document.activeElement.dataset.focus;
+    renderNavigation();
     renderToolbar();
-    board.setAttribute('aria-busy', String(loading));
+    board.setAttribute('aria-label', collection.name);
+    board.setAttribute('aria-busy', String(loading && collection.id !== 'dora'));
+    if (collection.id === 'dora') {
+      renderDora();
+      return;
+    }
     if (loading) {
-      const columns = view?.columns ?? 2;
+      const columns = (collection.id === 'overview' ? view?.columns : collection.columns) ?? 2;
       board.replaceChildren(h('div', { class: 'dash-columns', 'data-columns': columns, 'aria-hidden': 'true' },
         Array.from({ length: columns }, () => h('div', { class: 'dash-placeholder' }))));
       return;
@@ -189,19 +243,75 @@ export function createDashboard({ client, h, btn, linkFor, notify }) {
         loadError ? btn('Try again', { onclick: loadSnapshot }) : null));
       return;
     }
-    const columns = dashboardColumns(snapshot, view);
+    if (collection.id === 'metrics') {
+      renderMetrics();
+      restoreFocus(board, focus);
+      return;
+    }
+    const overview = collection.id === 'overview';
+    const allowedCards = overview ? snapshot.cards : snapshot.cards.filter(({ id }) => collection.cards.some((card) => card.cardId === id));
+    const columns = dashboardColumns({ cards: allowedCards }, overview ? view : collection);
     const visible = columns.some((column) => column.length);
     board.replaceChildren(...[
-      viewError ? h('div', { class: 'dash-notice' }, h('span', { text: viewError }), btn('Reload view', { onclick: loadView })) : null,
+      overview && viewError ? h('div', { class: 'dash-notice' }, h('span', { text: viewError }), btn('Reload view', { onclick: loadView })) : null,
       visible ? h('div', { class: 'dash-columns', 'data-columns': columns.length },
         columns.map((column) => h('div', { class: 'dash-column' }, column.map(renderCard))))
-        : snapshot.cards.length ? message('overview', 'All cards are hidden', 'Change your view to show your dashboard cards.',
-          btn('Manage view', { onclick: openManage }))
-          : message('lock', 'No dashboard cards for this scope', site
-            ? 'Choose another site to see the cards available there.'
-            : 'Cards appear when your administrative responsibilities give you access.'),
+        : !overview && !collection.cards.some(({ visible }) => visible)
+          ? message('overview', 'Choose cards for this collection', null,
+            btn('Manage collection', { onclick: () => openCustom(collection) }))
+          : overview && snapshot.cards.length
+            ? message('overview', 'All cards are hidden', 'Change your view to show your dashboard cards.', btn('Manage view', { onclick: openManage }))
+            : message('lock', 'No dashboard cards for this scope', site
+              ? 'Choose another site to see the cards available there.'
+              : 'Cards appear when your administrative responsibilities give you access.'),
     ].filter(Boolean));
     restoreFocus(board, focus);
+  }
+
+  function renderMetrics() {
+    const chartIds = ['floorPlanStatus', 'workplaceCoverage', 'needsAttention', 'peopleAccess'];
+    const charts = chartIds.flatMap((id) => snapshot.cards.filter((card) => card.id === id));
+    board.replaceChildren(charts.length ? h('div', { class: 'dash-metric-grid' }, charts.map(renderMetric))
+      : message('lock', 'No metrics for this scope', 'Metrics are limited to the dashboard data you can access.'));
+  }
+
+  function renderMetric(card) {
+    const meta = CARDS[card.id];
+    const total = card.id === 'floorPlanStatus' && card.buckets.reduce((sum, bucket) => sum + bucket.count, 0);
+    const titleId = `dash-metric-${card.id}`;
+    return h('section', { class: 'dash-card', 'data-tone': meta.tone, 'aria-labelledby': titleId },
+      h('header', { class: 'dash-card-head' },
+        h('span', { class: 'dash-card-icon' }, icon(meta.icon, { size: 18 })),
+        h('h2', { id: titleId, text: meta.title }),
+        card.scope === 'organisationWide' ? h('span', { class: 'dash-tag', text: 'Organisation-wide' }) : null),
+      card.status === 'unavailable' ? message('info', 'Temporarily unavailable', null, btn('Retry dashboard', { onclick: loadSnapshot }))
+        : !card.buckets.length ? message('info', 'No metrics to display')
+          : h('div', { class: 'dash-metric-body' },
+            total !== false ? h('div', { class: 'dash-metric-total' },
+              h('strong', { text: numbers.format(total) }), h('span', { text: 'Floor plans in visible statuses' })) : null,
+            h('ul', { class: 'dash-metric-bars' }, metricBars(card.buckets).map((bucket) => {
+              const [title, tone] = meta.buckets[bucket.id] ?? [bucket.id, 'neutral'];
+              const key = `metric-${card.id}-${bucket.id}`;
+              return h('li', {}, h('button', {
+                type: 'button', class: 'dash-metric-row', 'data-focus': key, 'data-tone': tone,
+                onclick: () => openItems(card, bucket, title, key),
+              },
+              h('span', { text: title }), h('strong', { text: numbers.format(bucket.count) }),
+              icon('chevronRight', { size: 15 }),
+              h('span', { class: 'dash-metric-track', 'aria-hidden': 'true' }, h('span', { style: `inline-size:${bucket.fill}%` }))));
+            }))));
+  }
+
+  function renderDora() {
+    board.replaceChildren(h('div', { class: 'dash-dora-heading' },
+      h('h2', { text: 'Delivery performance' }),
+      h('p', { text: 'Deployment and incident data are required to calculate these metrics.' })),
+    h('div', { class: 'dash-metric-grid' }, DORA_METRICS.map(([label, detail], i) =>
+      h('section', { class: 'dash-card', 'data-tone': 'violet', 'aria-labelledby': `dash-dora-${i}` },
+        h('header', { class: 'dash-card-head' },
+          h('span', { class: 'dash-card-icon' }, icon('overview', { size: 18 })),
+          h('h3', { id: `dash-dora-${i}`, text: label })),
+        message('info', 'No data available', detail)))));
   }
 
   function message(name, title, detail, action) {
@@ -299,6 +409,55 @@ export function createDashboard({ client, h, btn, linkFor, notify }) {
     if (!current.layout) void reloadManage(current);
   }
 
+  function openCustom(saved) {
+    const eligible = view?.cards ?? snapshot?.cards.map(({ id }, i) => ({ cardId: id, column: i % 2 + 1 })) ?? [];
+    const ids = new Set(eligible.map(({ cardId }) => cardId));
+    const cards = (saved?.cards ?? []).filter(({ cardId }) => ids.has(cardId));
+    const added = eligible.filter(({ cardId }) => !cards.some((card) => card.cardId === cardId))
+      .map((card) => ({ ...card, column: Math.min(saved?.columns ?? 2, card.column), visible: false }));
+    const current = {
+      type: 'manage', title: saved ? 'Manage collection' : 'New collection', personal: true,
+      saved, id: saved?.id, name: saved?.name ?? '',
+      layout: { columns: saved?.columns ?? 2, cards: [...cards, ...added] },
+    };
+    open(current, saved ? 'manage-collection' : 'new-collection');
+    panel.querySelector('#dash-collection-name').focus();
+  }
+
+  function changeCustom(current, remove = false) {
+    const latest = readCustom();
+    if (current.id && JSON.stringify(latest.find(({ id }) => id === current.id)) !== JSON.stringify(current.saved)) {
+      current.error = 'This collection changed in another tab. Close this panel and reopen the collection.';
+      paintDrawer();
+      return;
+    }
+    const name = current.name.trim();
+    if (!remove) {
+      current.error = checkCollectionName(name, latest, current.id);
+      if (current.error) {
+        paintDrawer();
+        panel.querySelector('#dash-collection-name').focus();
+        return;
+      }
+    }
+    const id = current.id ?? `custom-${crypto.randomUUID()}`;
+    const next = { id, name, ...current.layout };
+    const updated = remove ? latest.filter((item) => item.id !== id)
+      : current.id ? latest.map((item) => item.id === id ? next : item) : [...latest, next];
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(updated));
+    } catch {
+      current.error = 'This browser could not save your collection.';
+      paintDrawer();
+      return;
+    }
+    custom = updated;
+    panel.close();
+    if (remove || !current.id) openCollection(remove ? 'overview' : id);
+    else selectCollection(id);
+    notify(remove ? 'Collection deleted.' : 'Collection saved.');
+  }
+
   async function reloadManage(current) {
     await updateManage(current, () => client.dashboardView(), 'reload');
   }
@@ -363,6 +522,13 @@ export function createDashboard({ client, h, btn, linkFor, notify }) {
 
   function manageBody(current) {
     const { layout } = current;
+    if (current.confirmDelete) return [
+      h('div', { class: 'dash-drawer-body' }, h('p', { text: `Delete “${current.name}” from this browser?` }),
+        current.error ? h('p', { class: 'dash-notice', role: 'alert', text: current.error }) : null),
+      h('footer', { class: 'dash-drawer-foot' }, h('span', { class: 'dash-spacer' }),
+        btn('Cancel', { onclick: () => { current.confirmDelete = false; current.error = ''; paintDrawer(); } }),
+        btn('Delete collection', { kind: 'danger', onclick: () => changeCustom(current, true) })),
+    ];
     const set = (next, key) => {
       current.layout = next;
       paintDrawer();
@@ -374,6 +540,13 @@ export function createDashboard({ client, h, btn, linkFor, notify }) {
           h('span', { text: current.error }),
           !layout || current.conflict ? btn('Reload saved view', { disabled: current.saving, onclick: () => reloadManage(current) }) : null) : null,
         !layout && !current.error ? h('p', { role: 'status' }, 'Loading your view…') : null,
+        current.personal ? h('label', { class: 'adm-field dash-collection-field', for: 'dash-collection-name' },
+          h('span', { text: 'Collection name' }),
+          h('input', { id: 'dash-collection-name', type: 'text', value: current.name, maxlength: 48, 'data-focus': 'collection-name',
+            oninput: (event) => { current.name = event.target.value; },
+            onkeydown: (event) => { if (event.key === 'Enter') changeCustom(current); },
+          }),
+          h('small', { text: 'Your collection is saved in this browser.' })) : null,
         layout ? h('fieldset', { class: 'dash-layout-picker', disabled: current.saving },
           h('legend', {}, 'Layout'),
           [1, 2].map((count) => h('label', { class: 'dash-layout-option' },
@@ -384,12 +557,19 @@ export function createDashboard({ client, h, btn, linkFor, notify }) {
               Array.from({ length: count * 2 }, () => h('i')))))) : null,
         layout ? Array.from({ length: layout.columns }, (_, i) => placementColumn(current, i + 1, set)) : null),
       h('footer', { class: 'dash-drawer-foot' },
-        btn('Reset to default', { disabled: !layout || current.saving || current.conflict,
-          onclick: () => updateManage(current, () => client.resetDashboardView(current.version), 'reset') }),
+        current.personal ? current.id ? btn('Delete collection', { kind: 'ghost-danger', onclick: () => {
+          current.confirmDelete = true;
+          current.error = '';
+          paintDrawer();
+          panel.querySelector('.dash-drawer-foot button').focus();
+        } }) : null
+          : btn('Reset to default', { disabled: !layout || current.saving || current.conflict,
+            onclick: () => updateManage(current, () => client.resetDashboardView(current.version), 'reset') }),
         h('span', { class: 'dash-spacer' }),
         btn('Cancel', { disabled: current.saving, onclick: () => panel.close() }),
-        btn('Save view', { kind: 'primary', disabled: !layout || current.saving || current.conflict,
-          onclick: () => updateManage(current, () => client.saveDashboardView(current.version, current.layout), 'save') })),
+        current.personal ? btn('Save collection', { kind: 'primary', onclick: () => changeCustom(current) })
+          : btn('Save view', { kind: 'primary', disabled: !layout || current.saving || current.conflict,
+            onclick: () => updateManage(current, () => client.saveDashboardView(current.version, current.layout), 'save') })),
     ];
   }
 
@@ -428,5 +608,5 @@ export function createDashboard({ client, h, btn, linkFor, notify }) {
       })) : h('p', { text: 'No cards in this column.' }));
   }
 
-  return { element: root, activate, leave: () => { if (panel.open) panel.close(); } };
+  return { element: root, activate, selectCollection, leave: () => { if (panel.open) panel.close(); } };
 }
