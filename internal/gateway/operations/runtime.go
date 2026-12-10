@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	dashapi "github.com/weaveplatform/spaceweave/internal/dashboard/api"
 	evapi "github.com/weaveplatform/spaceweave/internal/events/api"
 	"github.com/weaveplatform/spaceweave/internal/floorplans/api"
 	idapi "github.com/weaveplatform/spaceweave/internal/identity/api"
@@ -48,6 +49,8 @@ type Server struct {
 	// Events is the audit log and event subscriptions; their routes
 	// answer 404 without it.
 	Events evapi.Service
+	// Dashboard provides contextual reads and the caller's personal view.
+	Dashboard dashapi.Dashboard
 	// RateLimit limits each operation, once routed, by its cost class;
 	// nil is no limit.
 	RateLimit func(http.Handler) http.Handler

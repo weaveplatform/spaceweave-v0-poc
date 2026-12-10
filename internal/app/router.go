@@ -6,7 +6,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"path"
 	"regexp"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -58,10 +60,22 @@ func Router(
 		r.Handle("/auth/*", guard(surfaces.SSO))
 	}
 	if surfaces.Operator != nil {
-		r.Handle("/operator/v1", instrument(guard(surfaces.Operator)))
-		r.Handle("/operator/v1/*", instrument(guard(surfaces.Operator)))
+		operator := instrument(dashboardCache(guard(surfaces.Operator)))
+		r.Handle("/operator/v1", operator)
+		r.Handle("/operator/v1/*", operator)
 	}
 	return portal.Handler(site, generated, hosts, r, portal.Options{FileMiddleware: guard})
+}
+
+func dashboardCache(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		const dashboard = "/operator/v1/dashboard"
+		clean := path.Clean("/" + r.URL.Path)
+		if clean == dashboard || strings.HasPrefix(clean, dashboard+"/") {
+			w.Header().Set("Cache-Control", "private, no-store")
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // RequestIDHeader carries a request's id, given or made, back to the

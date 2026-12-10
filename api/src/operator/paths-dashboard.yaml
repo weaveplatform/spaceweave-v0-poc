@@ -1,0 +1,541 @@
+paths:
+  /dashboard:
+    get:
+      operationId: getAdminDashboard
+      description: "Read eligible dashboard cards and site choices. Eligible empty buckets have zero counts. An unavailable card has no bucket results. People and audit cards remain organisation-wide when a site is selected. Requires a person using a session or personal bearer token. Application tokens are forbidden."
+      x-spaceweave-cost: expensive
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DashboardSiteId'
+      responses:
+        "200":
+          description: Success
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/DashboardCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminDashboardSnapshot'
+        "400":
+          $ref: '#/components/responses/DashboardProblem400'
+        "401":
+          $ref: '#/components/responses/DashboardProblem401'
+        "403":
+          $ref: '#/components/responses/DashboardProblem403'
+        "404":
+          $ref: '#/components/responses/DashboardProblem404'
+        "422":
+          $ref: '#/components/responses/DashboardProblem422'
+        "429":
+          $ref: '#/components/responses/DashboardRateLimited'
+        "500":
+          $ref: '#/components/responses/DashboardProblem500'
+        "503":
+          $ref: '#/components/responses/DashboardProblem503'
+  /dashboard/cards/{cardId}/items:
+    get:
+      operationId: listAdminDashboardCardItems
+      description: "List the current authorised rows for one bucket. A cursor is opaque and must be used with the same person, site, card and bucket. Resource rows are ordered by name and ID. Audit rows are ordered by time descending and ID descending. Requires a person using a session or personal bearer token. Application tokens are forbidden."
+      x-spaceweave-cost: expensive
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DashboardCardPath'
+        - $ref: '#/components/parameters/DashboardSiteId'
+        - $ref: '#/components/parameters/DashboardBucketQuery'
+        - $ref: '#/components/parameters/DashboardLimit'
+        - $ref: '#/components/parameters/DashboardCursor'
+      responses:
+        "200":
+          description: Success
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/DashboardCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminDashboardItemsPage'
+        "400":
+          $ref: '#/components/responses/DashboardProblem400'
+        "401":
+          $ref: '#/components/responses/DashboardProblem401'
+        "403":
+          $ref: '#/components/responses/DashboardProblem403'
+        "404":
+          $ref: '#/components/responses/DashboardProblem404'
+        "422":
+          $ref: '#/components/responses/DashboardProblem422'
+        "429":
+          $ref: '#/components/responses/DashboardRateLimited'
+        "500":
+          $ref: '#/components/responses/DashboardProblem500'
+        "503":
+          $ref: '#/components/responses/DashboardProblem503'
+  /dashboard/view:
+    get:
+      operationId: getMyAdminDashboardView
+      description: "Read this person's layout and version for this installation. First use returns the current default with version zero. Requires a person using a session or personal bearer token. Application tokens are forbidden."
+      x-spaceweave-cost: expensive
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Success
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/DashboardCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminDashboardView'
+        "400":
+          $ref: '#/components/responses/DashboardProblem400'
+        "401":
+          $ref: '#/components/responses/DashboardProblem401'
+        "403":
+          $ref: '#/components/responses/DashboardProblem403'
+        "404":
+          $ref: '#/components/responses/DashboardProblem404'
+        "422":
+          $ref: '#/components/responses/DashboardProblem422'
+        "429":
+          $ref: '#/components/responses/DashboardRateLimited'
+        "500":
+          $ref: '#/components/responses/DashboardProblem500'
+        "503":
+          $ref: '#/components/responses/DashboardProblem503'
+    put:
+      operationId: updateMyAdminDashboardView
+      description: "Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden."
+      x-spaceweave-cost: expensive
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DashboardBasedOn'
+        - $ref: '#/components/parameters/DashboardSessionMutation'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminDashboardLayout'
+      responses:
+        "200":
+          description: Success
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/DashboardCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminDashboardView'
+        "400":
+          $ref: '#/components/responses/DashboardProblem400'
+        "401":
+          $ref: '#/components/responses/DashboardProblem401'
+        "403":
+          $ref: '#/components/responses/DashboardProblem403'
+        "404":
+          $ref: '#/components/responses/DashboardProblem404'
+        "409":
+          $ref: '#/components/responses/DashboardProblem409'
+        "413":
+          $ref: '#/components/responses/DashboardProblem413'
+        "422":
+          $ref: '#/components/responses/DashboardProblem422'
+        "429":
+          $ref: '#/components/responses/DashboardRateLimited'
+        "500":
+          $ref: '#/components/responses/DashboardProblem500'
+        "503":
+          $ref: '#/components/responses/DashboardProblem503'
+    delete:
+      operationId: resetMyAdminDashboardView
+      description: "Restore current defaults and advance the version against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden."
+      x-spaceweave-cost: expensive
+      security:
+        - sessionCookie: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DashboardBasedOn'
+        - $ref: '#/components/parameters/DashboardSessionMutation'
+      responses:
+        "200":
+          description: Success
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/DashboardCacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminDashboardView'
+        "400":
+          $ref: '#/components/responses/DashboardProblem400'
+        "401":
+          $ref: '#/components/responses/DashboardProblem401'
+        "403":
+          $ref: '#/components/responses/DashboardProblem403'
+        "404":
+          $ref: '#/components/responses/DashboardProblem404'
+        "409":
+          $ref: '#/components/responses/DashboardProblem409'
+        "422":
+          $ref: '#/components/responses/DashboardProblem422'
+        "429":
+          $ref: '#/components/responses/DashboardRateLimited'
+        "500":
+          $ref: '#/components/responses/DashboardProblem500'
+        "503":
+          $ref: '#/components/responses/DashboardProblem503'
+components:
+  responses:
+    DashboardProblem400:
+      description: Malformed request or cursor
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/DashboardCacheControl'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    DashboardProblem401:
+      description: Personal authentication required
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/DashboardCacheControl'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    DashboardProblem403:
+      description: Application principal or browser mutation forbidden
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/DashboardCacheControl'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    DashboardProblem404:
+      description: Site, card or resource inaccessible or unknown
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/DashboardCacheControl'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    DashboardProblem409:
+      description: Layout version changed
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/DashboardCacheControl'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    DashboardProblem413:
+      description: Request body too large
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/DashboardCacheControl'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    DashboardProblem422:
+      description: Invalid layout or bucket
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/DashboardCacheControl'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    DashboardRateLimited:
+      description: Caller rate limited
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/DashboardCacheControl'
+        Retry-After:
+          description: Seconds until the allowance refills.
+          schema:
+            type: integer
+            minimum: 0
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    DashboardProblem500:
+      description: Internal error
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/DashboardCacheControl'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    DashboardProblem503:
+      description: Dashboard source temporarily unavailable
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/DashboardCacheControl'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  headers:
+    DashboardCacheControl:
+      description: The response contains per-person data or its request outcome.
+      schema:
+        type: string
+        enum: ["private, no-store"]
+  parameters:
+    DashboardSiteId:
+      name: siteId
+      in: query
+      description: Filter site-based cards to this site. Omit for all permitted sites.
+      schema:
+        type: string
+        minLength: 1
+    DashboardCardPath:
+      name: cardId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/DashboardCardId'
+    DashboardBucketQuery:
+      name: bucket
+      in: query
+      required: true
+      description: A bucket ID shown for this card. IDs are specific to each card.
+      schema:
+        $ref: '#/components/schemas/DashboardBucketId'
+    DashboardLimit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        default: 25
+        minimum: 1
+        maximum: 100
+    DashboardCursor:
+      name: cursor
+      in: query
+      description: Use nextCursor from the preceding page. Omit for the first page.
+      schema:
+        type: string
+        minLength: 1
+    DashboardBasedOn:
+      name: basedOn
+      in: query
+      required: true
+      description: The layout version the caller read. Zero is valid before the first write.
+      schema:
+        type: integer
+        minimum: 0
+    DashboardSessionMutation:
+      name: X-Spaceweave
+      in: header
+      description: Required for a session cookie. Personal bearer credentials do not need this header.
+      schema:
+        type: string
+        enum: ["1"]
+  schemas:
+    DashboardCardId:
+      type: string
+      enum: [workplaceCoverage, floorPlanStatus, needsAttention, peopleAccess, auditActivity]
+    DashboardBucketId:
+      type: string
+      enum: [sites, buildings, floors, approved, review, working, failed, other, reviewPlans, failedPlans, floorsWithoutCurrentPlan, unassignedPlans, active, invited, disabled, groups, policies, recent]
+    DashboardAppliedScope:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [allPermittedSites, site]
+        siteId:
+          type: string
+    DashboardSite:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    DashboardResource:
+      type: object
+      required: [kind, name]
+      properties:
+        kind:
+          type: string
+          enum: [site, building, floor, plan, user, group, policy]
+        name:
+          type: string
+        siteId:
+          type: string
+        buildingId:
+          type: string
+        floorId:
+          type: string
+    DashboardAuditEvent:
+      type: object
+      required: [at, area, summary]
+      properties:
+        at:
+          type: string
+          format: date-time
+        area:
+          type: string
+        summary:
+          type: string
+    DashboardItem:
+      type: object
+      description: A row has either a named resource or a redacted audit event.
+      required: [id]
+      properties:
+        id:
+          type: string
+        resource:
+          $ref: '#/components/schemas/DashboardResource'
+        auditEvent:
+          $ref: '#/components/schemas/DashboardAuditEvent'
+    DashboardBucket:
+      type: object
+      required: [id, count]
+      properties:
+        id:
+          $ref: '#/components/schemas/DashboardBucketId'
+        count:
+          type: integer
+          minimum: 0
+        preview:
+          description: The latest five items for recent audit activity.
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardItem'
+    DashboardCard:
+      type: object
+      required: [id, scope, status, buckets]
+      properties:
+        id:
+          $ref: '#/components/schemas/DashboardCardId'
+        scope:
+          type: string
+          enum: [siteBased, organisationWide]
+        status:
+          type: string
+          enum: [ready, unavailable]
+        buckets:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardBucket'
+    AdminDashboardSnapshot:
+      type: object
+      required: [asOf, scope, siteChoices, cards]
+      properties:
+        asOf:
+          description: When the dashboard read began. Later drill-down requests use current data.
+          type: string
+          format: date-time
+        scope:
+          $ref: '#/components/schemas/DashboardAppliedScope'
+        siteChoices:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardSite'
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardCard'
+      example:
+        asOf: "2026-12-10T09:00:00Z"
+        scope: {kind: site, siteId: north}
+        siteChoices: [{id: north, name: North Office}]
+        cards:
+          - id: needsAttention
+            scope: siteBased
+            status: ready
+            buckets: [{id: reviewPlans, count: 0}]
+          - id: auditActivity
+            scope: organisationWide
+            status: unavailable
+            buckets: []
+    AdminDashboardItemsPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DashboardItem'
+        nextCursor:
+          type: string
+          description: Present only when there are more authorised rows.
+      example:
+        items:
+          - id: plan_123
+            resource: {kind: plan, name: Level One, siteId: north}
+        nextCursor: eyJveGFtcGxlIjoxfQ
+    DashboardPlacement:
+      type: object
+      additionalProperties: false
+      required: [cardId, column, visible]
+      properties:
+        cardId:
+          $ref: '#/components/schemas/DashboardCardId'
+        column:
+          type: integer
+          minimum: 1
+          maximum: 2
+        visible:
+          type: boolean
+    AdminDashboardLayout:
+      type: object
+      additionalProperties: false
+      required: [columns, cards]
+      properties:
+        columns:
+          type: integer
+          enum: [1, 2]
+        cards:
+          description: The array preserves order within a column. To hide an eligible card, set visible to false.
+          type: array
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/DashboardPlacement'
+      example:
+        columns: 2
+        cards:
+          - {cardId: needsAttention, column: 1, visible: true}
+          - {cardId: auditActivity, column: 2, visible: false}
+    AdminDashboardView:
+      type: object
+      required: [version, columns, cards]
+      properties:
+        version:
+          description: Increments on every successful save or reset.
+          type: integer
+          minimum: 0
+        columns:
+          type: integer
+          enum: [1, 2]
+        cards:
+          type: array
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/DashboardPlacement'
+      example:
+        version: 1
+        columns: 2
+        cards:
+          - {cardId: needsAttention, column: 1, visible: true}
+          - {cardId: auditActivity, column: 2, visible: false}

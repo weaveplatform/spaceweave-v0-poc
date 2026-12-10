@@ -34,6 +34,8 @@ const (
 	// policy somewhere, the handler then deciding item by item. With
 	// Service instead of an action, any of the service's actions will do.
 	Acts
+	// Person needs a signed-in person, using a session or a personal token.
+	Person
 )
 
 // Rule is a route's need. Page marks a page a browser navigates to, which
@@ -199,6 +201,8 @@ func allowed(ctx context.Context, p api.Principal, rule Rule) (bool, refusal, er
 		return true, no, nil
 	case SignedIn:
 		return p.Kind != api.KindAnonymous, no, nil
+	case Person:
+		return p.Kind == api.KindUser, no, nil
 	}
 	if rule.Service != "" {
 		no.action = kernel.Action(rule.Service + ":*")

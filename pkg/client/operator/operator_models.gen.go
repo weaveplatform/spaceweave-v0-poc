@@ -7,6 +7,42 @@ import (
 	"time"
 )
 
+// Defines values for AdminDashboardLayoutColumns.
+const (
+	AdminDashboardLayoutColumnsN1 AdminDashboardLayoutColumns = 1
+	AdminDashboardLayoutColumnsN2 AdminDashboardLayoutColumns = 2
+)
+
+// Valid indicates whether the value is a known member of the AdminDashboardLayoutColumns enum.
+func (e AdminDashboardLayoutColumns) Valid() bool {
+	switch e {
+	case AdminDashboardLayoutColumnsN1:
+		return true
+	case AdminDashboardLayoutColumnsN2:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminDashboardViewColumns.
+const (
+	AdminDashboardViewColumnsN1 AdminDashboardViewColumns = 1
+	AdminDashboardViewColumnsN2 AdminDashboardViewColumns = 2
+)
+
+// Valid indicates whether the value is a known member of the AdminDashboardViewColumns enum.
+func (e AdminDashboardViewColumns) Valid() bool {
+	switch e {
+	case AdminDashboardViewColumnsN1:
+		return true
+	case AdminDashboardViewColumnsN2:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AttachedPolicyType.
 const (
 	AttachedPolicyTypeCustomerManaged   AttachedPolicyType = "customer-managed"
@@ -64,24 +100,204 @@ func (e BrandingSource) Valid() bool {
 	}
 }
 
+// Defines values for DashboardAppliedScopeKind.
+const (
+	DashboardAppliedScopeKindAllPermittedSites DashboardAppliedScopeKind = "allPermittedSites"
+	DashboardAppliedScopeKindSite              DashboardAppliedScopeKind = "site"
+)
+
+// Valid indicates whether the value is a known member of the DashboardAppliedScopeKind enum.
+func (e DashboardAppliedScopeKind) Valid() bool {
+	switch e {
+	case DashboardAppliedScopeKindAllPermittedSites:
+		return true
+	case DashboardAppliedScopeKindSite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DashboardBucketId.
+const (
+	DashboardBucketIdActive                   DashboardBucketId = "active"
+	DashboardBucketIdApproved                 DashboardBucketId = "approved"
+	DashboardBucketIdBuildings                DashboardBucketId = "buildings"
+	DashboardBucketIdDisabled                 DashboardBucketId = "disabled"
+	DashboardBucketIdFailed                   DashboardBucketId = "failed"
+	DashboardBucketIdFailedPlans              DashboardBucketId = "failedPlans"
+	DashboardBucketIdFloors                   DashboardBucketId = "floors"
+	DashboardBucketIdFloorsWithoutCurrentPlan DashboardBucketId = "floorsWithoutCurrentPlan"
+	DashboardBucketIdGroups                   DashboardBucketId = "groups"
+	DashboardBucketIdInvited                  DashboardBucketId = "invited"
+	DashboardBucketIdOther                    DashboardBucketId = "other"
+	DashboardBucketIdPolicies                 DashboardBucketId = "policies"
+	DashboardBucketIdRecent                   DashboardBucketId = "recent"
+	DashboardBucketIdReview                   DashboardBucketId = "review"
+	DashboardBucketIdReviewPlans              DashboardBucketId = "reviewPlans"
+	DashboardBucketIdSites                    DashboardBucketId = "sites"
+	DashboardBucketIdUnassignedPlans          DashboardBucketId = "unassignedPlans"
+	DashboardBucketIdWorking                  DashboardBucketId = "working"
+)
+
+// Valid indicates whether the value is a known member of the DashboardBucketId enum.
+func (e DashboardBucketId) Valid() bool {
+	switch e {
+	case DashboardBucketIdActive:
+		return true
+	case DashboardBucketIdApproved:
+		return true
+	case DashboardBucketIdBuildings:
+		return true
+	case DashboardBucketIdDisabled:
+		return true
+	case DashboardBucketIdFailed:
+		return true
+	case DashboardBucketIdFailedPlans:
+		return true
+	case DashboardBucketIdFloors:
+		return true
+	case DashboardBucketIdFloorsWithoutCurrentPlan:
+		return true
+	case DashboardBucketIdGroups:
+		return true
+	case DashboardBucketIdInvited:
+		return true
+	case DashboardBucketIdOther:
+		return true
+	case DashboardBucketIdPolicies:
+		return true
+	case DashboardBucketIdRecent:
+		return true
+	case DashboardBucketIdReview:
+		return true
+	case DashboardBucketIdReviewPlans:
+		return true
+	case DashboardBucketIdSites:
+		return true
+	case DashboardBucketIdUnassignedPlans:
+		return true
+	case DashboardBucketIdWorking:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DashboardCardScope.
+const (
+	OrganisationWide DashboardCardScope = "organisationWide"
+	SiteBased        DashboardCardScope = "siteBased"
+)
+
+// Valid indicates whether the value is a known member of the DashboardCardScope enum.
+func (e DashboardCardScope) Valid() bool {
+	switch e {
+	case OrganisationWide:
+		return true
+	case SiteBased:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DashboardCardStatus.
+const (
+	Ready       DashboardCardStatus = "ready"
+	Unavailable DashboardCardStatus = "unavailable"
+)
+
+// Valid indicates whether the value is a known member of the DashboardCardStatus enum.
+func (e DashboardCardStatus) Valid() bool {
+	switch e {
+	case Ready:
+		return true
+	case Unavailable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DashboardCardId.
+const (
+	AuditActivity     DashboardCardId = "auditActivity"
+	FloorPlanStatus   DashboardCardId = "floorPlanStatus"
+	NeedsAttention    DashboardCardId = "needsAttention"
+	PeopleAccess      DashboardCardId = "peopleAccess"
+	WorkplaceCoverage DashboardCardId = "workplaceCoverage"
+)
+
+// Valid indicates whether the value is a known member of the DashboardCardId enum.
+func (e DashboardCardId) Valid() bool {
+	switch e {
+	case AuditActivity:
+		return true
+	case FloorPlanStatus:
+		return true
+	case NeedsAttention:
+		return true
+	case PeopleAccess:
+		return true
+	case WorkplaceCoverage:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DashboardResourceKind.
+const (
+	DashboardResourceKindBuilding DashboardResourceKind = "building"
+	DashboardResourceKindFloor    DashboardResourceKind = "floor"
+	DashboardResourceKindGroup    DashboardResourceKind = "group"
+	DashboardResourceKindPlan     DashboardResourceKind = "plan"
+	DashboardResourceKindPolicy   DashboardResourceKind = "policy"
+	DashboardResourceKindSite     DashboardResourceKind = "site"
+	DashboardResourceKindUser     DashboardResourceKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the DashboardResourceKind enum.
+func (e DashboardResourceKind) Valid() bool {
+	switch e {
+	case DashboardResourceKindBuilding:
+		return true
+	case DashboardResourceKindFloor:
+		return true
+	case DashboardResourceKindGroup:
+		return true
+	case DashboardResourceKindPlan:
+		return true
+	case DashboardResourceKindPolicy:
+		return true
+	case DashboardResourceKindSite:
+		return true
+	case DashboardResourceKindUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EventDeliveryStatus.
 const (
-	Failed    EventDeliveryStatus = "failed"
-	Pending   EventDeliveryStatus = "pending"
-	Retrying  EventDeliveryStatus = "retrying"
-	Succeeded EventDeliveryStatus = "succeeded"
+	EventDeliveryStatusFailed    EventDeliveryStatus = "failed"
+	EventDeliveryStatusPending   EventDeliveryStatus = "pending"
+	EventDeliveryStatusRetrying  EventDeliveryStatus = "retrying"
+	EventDeliveryStatusSucceeded EventDeliveryStatus = "succeeded"
 )
 
 // Valid indicates whether the value is a known member of the EventDeliveryStatus enum.
 func (e EventDeliveryStatus) Valid() bool {
 	switch e {
-	case Failed:
+	case EventDeliveryStatusFailed:
 		return true
-	case Pending:
+	case EventDeliveryStatusPending:
 		return true
-	case Retrying:
+	case EventDeliveryStatusRetrying:
 		return true
-	case Succeeded:
+	case EventDeliveryStatusSucceeded:
 		return true
 	default:
 		return false
@@ -442,6 +658,21 @@ func (e ValidationInputKind) Valid() bool {
 	}
 }
 
+// Defines values for DashboardSessionMutation.
+const (
+	DashboardSessionMutationN1 DashboardSessionMutation = "1"
+)
+
+// Valid indicates whether the value is a known member of the DashboardSessionMutation enum.
+func (e DashboardSessionMutation) Valid() bool {
+	switch e {
+	case DashboardSessionMutationN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RemoveBrandingLogoParamsKind.
 const (
 	RemoveBrandingLogoParamsKindFavicon RemoveBrandingLogoParamsKind = "favicon"
@@ -478,6 +709,36 @@ func (e PutBrandingLogoParamsKind) Valid() bool {
 	case PutBrandingLogoParamsKindFull:
 		return true
 	case PutBrandingLogoParamsKindIcon:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ResetMyAdminDashboardViewParamsXSpaceweave.
+const (
+	ResetMyAdminDashboardViewParamsXSpaceweaveN1 ResetMyAdminDashboardViewParamsXSpaceweave = "1"
+)
+
+// Valid indicates whether the value is a known member of the ResetMyAdminDashboardViewParamsXSpaceweave enum.
+func (e ResetMyAdminDashboardViewParamsXSpaceweave) Valid() bool {
+	switch e {
+	case ResetMyAdminDashboardViewParamsXSpaceweaveN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateMyAdminDashboardViewParamsXSpaceweave.
+const (
+	UpdateMyAdminDashboardViewParamsXSpaceweaveN1 UpdateMyAdminDashboardViewParamsXSpaceweave = "1"
+)
+
+// Valid indicates whether the value is a known member of the UpdateMyAdminDashboardViewParamsXSpaceweave enum.
+func (e UpdateMyAdminDashboardViewParamsXSpaceweave) Valid() bool {
+	switch e {
+	case UpdateMyAdminDashboardViewParamsXSpaceweaveN1:
 		return true
 	default:
 		return false
@@ -733,6 +994,45 @@ type AccessSettingsInput struct {
 	SessionMaxHours    int   `json:"sessionMaxHours"`
 }
 
+// AdminDashboardItemsPage Example: {"items":[{"id":"plan_123","resource":{"kind":"plan","name":"Level One","siteId":"north"}}],"nextCursor":"eyJveGFtcGxlIjoxfQ"}
+type AdminDashboardItemsPage struct {
+	Items []DashboardItem `json:"items"`
+
+	// NextCursor Present only when there are more authorised rows.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// AdminDashboardLayout Example: {"cards":[{"cardId":"needsAttention","column":1,"visible":true},{"cardId":"auditActivity","column":2,"visible":false}],"columns":2}
+type AdminDashboardLayout struct {
+	// Cards The array preserves order within a column. To hide an eligible card, set visible to false.
+	Cards   []DashboardPlacement        `json:"cards"`
+	Columns AdminDashboardLayoutColumns `json:"columns"`
+}
+
+// AdminDashboardLayoutColumns defines model for AdminDashboardLayout.Columns.
+type AdminDashboardLayoutColumns int
+
+// AdminDashboardSnapshot Example: {"asOf":"2026-12-10T09:00:00Z","cards":[{"buckets":[{"count":0,"id":"reviewPlans"}],"id":"needsAttention","scope":"siteBased","status":"ready"},{"buckets":[],"id":"auditActivity","scope":"organisationWide","status":"unavailable"}],"scope":{"kind":"site","siteId":"north"},"siteChoices":[{"id":"north","name":"North Office"}]}
+type AdminDashboardSnapshot struct {
+	// AsOf When the dashboard read began. Later drill-down requests use current data.
+	AsOf        time.Time             `json:"asOf"`
+	Cards       []DashboardCard       `json:"cards"`
+	Scope       DashboardAppliedScope `json:"scope"`
+	SiteChoices []DashboardSite       `json:"siteChoices"`
+}
+
+// AdminDashboardView Example: {"cards":[{"cardId":"needsAttention","column":1,"visible":true},{"cardId":"auditActivity","column":2,"visible":false}],"columns":2,"version":1}
+type AdminDashboardView struct {
+	Cards   []DashboardPlacement      `json:"cards"`
+	Columns AdminDashboardViewColumns `json:"columns"`
+
+	// Version Increments on every successful save or reset.
+	Version int `json:"version"`
+}
+
+// AdminDashboardViewColumns defines model for AdminDashboardView.Columns.
+type AdminDashboardViewColumns int
+
 // ApplicationTokenRequest defines model for ApplicationTokenRequest.
 type ApplicationTokenRequest struct {
 	// ExpiresInDays Days until it stops working; 0 or absent never.
@@ -884,6 +1184,83 @@ type CreatedEventSubscription struct {
 	// Secret The signing secret, shown only now: whsec_ and the key in base64.
 	Secret       string            `json:"secret"`
 	Subscription EventSubscription `json:"subscription"`
+}
+
+// DashboardAppliedScope defines model for DashboardAppliedScope.
+type DashboardAppliedScope struct {
+	Kind   DashboardAppliedScopeKind `json:"kind"`
+	SiteId *string                   `json:"siteId,omitempty"`
+}
+
+// DashboardAppliedScopeKind defines model for DashboardAppliedScope.Kind.
+type DashboardAppliedScopeKind string
+
+// DashboardAuditEvent defines model for DashboardAuditEvent.
+type DashboardAuditEvent struct {
+	Area    string    `json:"area"`
+	At      time.Time `json:"at"`
+	Summary string    `json:"summary"`
+}
+
+// DashboardBucket defines model for DashboardBucket.
+type DashboardBucket struct {
+	Count int               `json:"count"`
+	Id    DashboardBucketId `json:"id"`
+
+	// Preview The latest five items for recent audit activity.
+	Preview *[]DashboardItem `json:"preview,omitempty"`
+}
+
+// DashboardBucketId defines model for DashboardBucketId.
+type DashboardBucketId string
+
+// DashboardCard defines model for DashboardCard.
+type DashboardCard struct {
+	Buckets []DashboardBucket   `json:"buckets"`
+	Id      DashboardCardId     `json:"id"`
+	Scope   DashboardCardScope  `json:"scope"`
+	Status  DashboardCardStatus `json:"status"`
+}
+
+// DashboardCardScope defines model for DashboardCard.Scope.
+type DashboardCardScope string
+
+// DashboardCardStatus defines model for DashboardCard.Status.
+type DashboardCardStatus string
+
+// DashboardCardId defines model for DashboardCardId.
+type DashboardCardId string
+
+// DashboardItem A row has either a named resource or a redacted audit event.
+type DashboardItem struct {
+	AuditEvent *DashboardAuditEvent `json:"auditEvent,omitempty"`
+	Id         string               `json:"id"`
+	Resource   *DashboardResource   `json:"resource,omitempty"`
+}
+
+// DashboardPlacement defines model for DashboardPlacement.
+type DashboardPlacement struct {
+	CardId  DashboardCardId `json:"cardId"`
+	Column  int             `json:"column"`
+	Visible bool            `json:"visible"`
+}
+
+// DashboardResource defines model for DashboardResource.
+type DashboardResource struct {
+	BuildingId *string               `json:"buildingId,omitempty"`
+	FloorId    *string               `json:"floorId,omitempty"`
+	Kind       DashboardResourceKind `json:"kind"`
+	Name       string                `json:"name"`
+	SiteId     *string               `json:"siteId,omitempty"`
+}
+
+// DashboardResourceKind defines model for DashboardResource.Kind.
+type DashboardResourceKind string
+
+// DashboardSite defines model for DashboardSite.
+type DashboardSite struct {
+	Id   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // DefaultVersionInput The version to put in force.
@@ -1689,6 +2066,57 @@ type ValidationResult struct {
 	Findings []ValidationFinding `json:"findings"`
 }
 
+// DashboardBasedOn defines model for DashboardBasedOn.
+type DashboardBasedOn = int
+
+// DashboardBucketQuery defines model for DashboardBucketQuery.
+type DashboardBucketQuery = DashboardBucketId
+
+// DashboardCardPath defines model for DashboardCardPath.
+type DashboardCardPath = DashboardCardId
+
+// DashboardCursor defines model for DashboardCursor.
+type DashboardCursor = string
+
+// DashboardLimit defines model for DashboardLimit.
+type DashboardLimit = int
+
+// DashboardSessionMutation defines model for DashboardSessionMutation.
+type DashboardSessionMutation string
+
+// DashboardSiteId defines model for DashboardSiteId.
+type DashboardSiteId = string
+
+// DashboardProblem400 defines model for DashboardProblem400.
+type DashboardProblem400 = Problem
+
+// DashboardProblem401 defines model for DashboardProblem401.
+type DashboardProblem401 = Problem
+
+// DashboardProblem403 defines model for DashboardProblem403.
+type DashboardProblem403 = Problem
+
+// DashboardProblem404 defines model for DashboardProblem404.
+type DashboardProblem404 = Problem
+
+// DashboardProblem409 defines model for DashboardProblem409.
+type DashboardProblem409 = Problem
+
+// DashboardProblem413 defines model for DashboardProblem413.
+type DashboardProblem413 = Problem
+
+// DashboardProblem422 defines model for DashboardProblem422.
+type DashboardProblem422 = Problem
+
+// DashboardProblem500 defines model for DashboardProblem500.
+type DashboardProblem500 = Problem
+
+// DashboardProblem503 defines model for DashboardProblem503.
+type DashboardProblem503 = Problem
+
+// DashboardRateLimited defines model for DashboardRateLimited.
+type DashboardRateLimited = Problem
+
 // RateLimited defines model for RateLimited.
 type RateLimited = Problem
 
@@ -1727,6 +2155,49 @@ type UpdateBuildingParams struct {
 	// BasedOn The version the change was made against; 409 if the record has changed since.
 	BasedOn int `form:"basedOn" json:"basedOn"`
 }
+
+// GetAdminDashboardParams defines parameters for GetAdminDashboard.
+type GetAdminDashboardParams struct {
+	// SiteId Filter site-based cards to this site. Omit for all permitted sites.
+	SiteId *DashboardSiteId `form:"siteId,omitempty" json:"siteId,omitempty"`
+}
+
+// ListAdminDashboardCardItemsParams defines parameters for ListAdminDashboardCardItems.
+type ListAdminDashboardCardItemsParams struct {
+	// SiteId Filter site-based cards to this site. Omit for all permitted sites.
+	SiteId *DashboardSiteId `form:"siteId,omitempty" json:"siteId,omitempty"`
+
+	// Bucket A bucket ID shown for this card. IDs are specific to each card.
+	Bucket DashboardBucketQuery `form:"bucket" json:"bucket"`
+	Limit  *DashboardLimit      `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Use nextCursor from the preceding page. Omit for the first page.
+	Cursor *DashboardCursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ResetMyAdminDashboardViewParams defines parameters for ResetMyAdminDashboardView.
+type ResetMyAdminDashboardViewParams struct {
+	// BasedOn The layout version the caller read. Zero is valid before the first write.
+	BasedOn DashboardBasedOn `form:"basedOn" json:"basedOn"`
+
+	// XSpaceweave Required for a session cookie. Personal bearer credentials do not need this header.
+	XSpaceweave *ResetMyAdminDashboardViewParamsXSpaceweave `json:"X-Spaceweave,omitempty"`
+}
+
+// ResetMyAdminDashboardViewParamsXSpaceweave defines parameters for ResetMyAdminDashboardView.
+type ResetMyAdminDashboardViewParamsXSpaceweave string
+
+// UpdateMyAdminDashboardViewParams defines parameters for UpdateMyAdminDashboardView.
+type UpdateMyAdminDashboardViewParams struct {
+	// BasedOn The layout version the caller read. Zero is valid before the first write.
+	BasedOn DashboardBasedOn `form:"basedOn" json:"basedOn"`
+
+	// XSpaceweave Required for a session cookie. Personal bearer credentials do not need this header.
+	XSpaceweave *UpdateMyAdminDashboardViewParamsXSpaceweave `json:"X-Spaceweave,omitempty"`
+}
+
+// UpdateMyAdminDashboardViewParamsXSpaceweave defines parameters for UpdateMyAdminDashboardView.
+type UpdateMyAdminDashboardViewParamsXSpaceweave string
 
 // UpdateEventSubscriptionParams defines parameters for UpdateEventSubscription.
 type UpdateEventSubscriptionParams struct {
@@ -1898,6 +2369,9 @@ type UpdateBuildingJSONRequestBody = BuildingInput
 
 // CreateFloorJSONRequestBody defines body for CreateFloor for application/json ContentType.
 type CreateFloorJSONRequestBody = FloorInput
+
+// UpdateMyAdminDashboardViewJSONRequestBody defines body for UpdateMyAdminDashboardView for application/json ContentType.
+type UpdateMyAdminDashboardViewJSONRequestBody = AdminDashboardLayout
 
 // CreateEventSubscriptionJSONRequestBody defines body for CreateEventSubscription for application/json ContentType.
 type CreateEventSubscriptionJSONRequestBody = EventSubscriptionInput

@@ -62,6 +62,7 @@ func TestUnitCommittedContracts(t *testing.T) {
 				}
 			}
 			operatorOps := []string{
+				"getAdminDashboard", "listAdminDashboardCardItems", "getMyAdminDashboardView", "updateMyAdminDashboardView", "resetMyAdminDashboardView",
 				"getRuntime", "streamRuntimeResources", "getOperatorBranding", "saveBranding", "resetBranding", "putBrandingLogo", "removeBrandingLogo",
 				"getOperatorPlaces", "updateOrganisation", "createSite", "updateSite", "deleteSite",
 				"createBuilding", "updateBuilding", "deleteBuilding", "createFloor", "updateFloor", "deleteFloor",
@@ -95,6 +96,7 @@ func TestUnitCommittedContracts(t *testing.T) {
 
 // operatorWrites are the path prefixes operator writes may use.
 var operatorWrites = []string{
+	"/dashboard/view",
 	"/branding", "/organisation", "/sites", "/buildings", "/floors",
 	"/users", "/groups", "/access-settings", "/application-tokens", "/identity-providers",
 	"/policies", "/policy-validation", "/principals", "/guardrails", "/event-subscriptions",

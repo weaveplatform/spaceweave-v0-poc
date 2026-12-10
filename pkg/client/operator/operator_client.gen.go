@@ -191,6 +191,38 @@ type ClientInterface interface {
 	// Adds a floor to a building. Changes are refused with 409 when basedOn is stale or the record is in use, and with 422 listing every problem when a value is invalid.
 	CreateFloor(ctx context.Context, buildingId string, body CreateFloorJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetAdminDashboard performs a GET /dashboard (the `GetAdminDashboard` operationId) request.
+	//
+	// Read eligible dashboard cards and site choices. Eligible empty buckets have zero counts. An unavailable card has no bucket results. People and audit cards remain organisation-wide when a site is selected. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	GetAdminDashboard(ctx context.Context, params *GetAdminDashboardParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListAdminDashboardCardItems performs a GET /dashboard/cards/{cardId}/items (the `ListAdminDashboardCardItems` operationId) request.
+	//
+	// List the current authorised rows for one bucket. A cursor is opaque and must be used with the same person, site, card and bucket. Resource rows are ordered by name and ID. Audit rows are ordered by time descending and ID descending. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	ListAdminDashboardCardItems(ctx context.Context, cardId DashboardCardPath, params *ListAdminDashboardCardItemsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ResetMyAdminDashboardView performs a DELETE /dashboard/view (the `ResetMyAdminDashboardView` operationId) request.
+	//
+	// Restore current defaults and advance the version against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	ResetMyAdminDashboardView(ctx context.Context, params *ResetMyAdminDashboardViewParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetMyAdminDashboardView performs a GET /dashboard/view (the `GetMyAdminDashboardView` operationId) request.
+	//
+	// Read this person's layout and version for this installation. First use returns the current default with version zero. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	GetMyAdminDashboardView(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateMyAdminDashboardViewWithBody performs a PUT /dashboard/view (the `UpdateMyAdminDashboardView` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	UpdateMyAdminDashboardViewWithBody(ctx context.Context, params *UpdateMyAdminDashboardViewParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateMyAdminDashboardView performs a PUT /dashboard/view (the `UpdateMyAdminDashboardView` operationId) request.
+	// Takes a body of the `application/json` content type.
+	//
+	// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	UpdateMyAdminDashboardView(ctx context.Context, params *UpdateMyAdminDashboardViewParams, body UpdateMyAdminDashboardViewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListEventSubscriptions performs a GET /event-subscriptions (the `ListEventSubscriptions` operationId) request.
 	//
 	// Every event subscription: where events are sent, and which. Needs events:ListSubscriptions.
@@ -925,6 +957,98 @@ func (c *Client) CreateFloorWithBody(ctx context.Context, buildingId string, con
 // Adds a floor to a building. Changes are refused with 409 when basedOn is stale or the record is in use, and with 422 listing every problem when a value is invalid.
 func (c *Client) CreateFloor(ctx context.Context, buildingId string, body CreateFloorJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateFloorRequest(c.Server, buildingId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAdminDashboard performs a GET /dashboard (the `GetAdminDashboard` operationId) request.
+//
+// Read eligible dashboard cards and site choices. Eligible empty buckets have zero counts. An unavailable card has no bucket results. People and audit cards remain organisation-wide when a site is selected. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+func (c *Client) GetAdminDashboard(ctx context.Context, params *GetAdminDashboardParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAdminDashboardRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListAdminDashboardCardItems performs a GET /dashboard/cards/{cardId}/items (the `ListAdminDashboardCardItems` operationId) request.
+//
+// List the current authorised rows for one bucket. A cursor is opaque and must be used with the same person, site, card and bucket. Resource rows are ordered by name and ID. Audit rows are ordered by time descending and ID descending. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+func (c *Client) ListAdminDashboardCardItems(ctx context.Context, cardId DashboardCardPath, params *ListAdminDashboardCardItemsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAdminDashboardCardItemsRequest(c.Server, cardId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ResetMyAdminDashboardView performs a DELETE /dashboard/view (the `ResetMyAdminDashboardView` operationId) request.
+//
+// Restore current defaults and advance the version against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+func (c *Client) ResetMyAdminDashboardView(ctx context.Context, params *ResetMyAdminDashboardViewParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewResetMyAdminDashboardViewRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetMyAdminDashboardView performs a GET /dashboard/view (the `GetMyAdminDashboardView` operationId) request.
+//
+// Read this person's layout and version for this installation. First use returns the current default with version zero. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+func (c *Client) GetMyAdminDashboardView(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMyAdminDashboardViewRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateMyAdminDashboardViewWithBody performs a PUT /dashboard/view (the `UpdateMyAdminDashboardView` operationId) request,
+// with any type of body and a specified content type.
+//
+// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+func (c *Client) UpdateMyAdminDashboardViewWithBody(ctx context.Context, params *UpdateMyAdminDashboardViewParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateMyAdminDashboardViewRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateMyAdminDashboardView performs a PUT /dashboard/view (the `UpdateMyAdminDashboardView` operationId) request.
+// Takes a body of the `application/json` content type.
+//
+// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+func (c *Client) UpdateMyAdminDashboardView(ctx context.Context, params *UpdateMyAdminDashboardViewParams, body UpdateMyAdminDashboardViewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateMyAdminDashboardViewRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2808,6 +2932,323 @@ func NewCreateFloorRequestWithBody(server string, buildingId string, contentType
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetAdminDashboardRequest constructs an http.Request for the GetAdminDashboard method
+func NewGetAdminDashboardRequest(server string, params *GetAdminDashboardParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/dashboard")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.SiteId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "siteId", *params.SiteId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListAdminDashboardCardItemsRequest constructs an http.Request for the ListAdminDashboardCardItems method
+func NewListAdminDashboardCardItemsRequest(server string, cardId DashboardCardPath, params *ListAdminDashboardCardItemsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "cardId", cardId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/dashboard/cards/%s/items", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.SiteId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "siteId", *params.SiteId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "bucket", params.Bucket, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewResetMyAdminDashboardViewRequest constructs an http.Request for the ResetMyAdminDashboardView method
+func NewResetMyAdminDashboardViewRequest(server string, params *ResetMyAdminDashboardViewParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/dashboard/view")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "basedOn", params.BasedOn, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.XSpaceweave != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Spaceweave", *params.XSpaceweave, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Spaceweave", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetMyAdminDashboardViewRequest constructs an http.Request for the GetMyAdminDashboardView method
+func NewGetMyAdminDashboardViewRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/dashboard/view")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateMyAdminDashboardViewRequest calls the generic UpdateMyAdminDashboardView builder with application/json body
+func NewUpdateMyAdminDashboardViewRequest(server string, params *UpdateMyAdminDashboardViewParams, body UpdateMyAdminDashboardViewJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateMyAdminDashboardViewRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewUpdateMyAdminDashboardViewRequestWithBody constructs an http.Request for the UpdateMyAdminDashboardView method, with any body, and a specified content type
+func NewUpdateMyAdminDashboardViewRequestWithBody(server string, params *UpdateMyAdminDashboardViewParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/dashboard/view")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "basedOn", params.BasedOn, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XSpaceweave != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Spaceweave", *params.XSpaceweave, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Spaceweave", headerParam0)
+		}
+
+	}
 
 	return req, nil
 }
@@ -5919,6 +6360,48 @@ type ClientWithResponsesInterface interface {
 	// Adds a floor to a building. Changes are refused with 409 when basedOn is stale or the record is in use, and with 422 listing every problem when a value is invalid.
 	CreateFloorWithResponse(ctx context.Context, buildingId string, body CreateFloorJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateFloorResponse, error)
 
+	// GetAdminDashboardWithResponse performs a GET /dashboard (the `GetAdminDashboard` operationId) request.
+	//
+	// Read eligible dashboard cards and site choices. Eligible empty buckets have zero counts. An unavailable card has no bucket results. People and audit cards remain organisation-wide when a site is selected. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetAdminDashboardWithResponse(ctx context.Context, params *GetAdminDashboardParams, reqEditors ...RequestEditorFn) (*GetAdminDashboardResponse, error)
+
+	// ListAdminDashboardCardItemsWithResponse performs a GET /dashboard/cards/{cardId}/items (the `ListAdminDashboardCardItems` operationId) request.
+	//
+	// List the current authorised rows for one bucket. A cursor is opaque and must be used with the same person, site, card and bucket. Resource rows are ordered by name and ID. Audit rows are ordered by time descending and ID descending. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ListAdminDashboardCardItemsWithResponse(ctx context.Context, cardId DashboardCardPath, params *ListAdminDashboardCardItemsParams, reqEditors ...RequestEditorFn) (*ListAdminDashboardCardItemsResponse, error)
+
+	// ResetMyAdminDashboardViewWithResponse performs a DELETE /dashboard/view (the `ResetMyAdminDashboardView` operationId) request.
+	//
+	// Restore current defaults and advance the version against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ResetMyAdminDashboardViewWithResponse(ctx context.Context, params *ResetMyAdminDashboardViewParams, reqEditors ...RequestEditorFn) (*ResetMyAdminDashboardViewResponse, error)
+
+	// GetMyAdminDashboardViewWithResponse performs a GET /dashboard/view (the `GetMyAdminDashboardView` operationId) request.
+	//
+	// Read this person's layout and version for this installation. First use returns the current default with version zero. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetMyAdminDashboardViewWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMyAdminDashboardViewResponse, error)
+
+	// UpdateMyAdminDashboardViewWithBodyWithResponse performs a PUT /dashboard/view (the `UpdateMyAdminDashboardView` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	UpdateMyAdminDashboardViewWithBodyWithResponse(ctx context.Context, params *UpdateMyAdminDashboardViewParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateMyAdminDashboardViewResponse, error)
+
+	// UpdateMyAdminDashboardViewWithResponse performs a PUT /dashboard/view (the `UpdateMyAdminDashboardView` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+	UpdateMyAdminDashboardViewWithResponse(ctx context.Context, params *UpdateMyAdminDashboardViewParams, body UpdateMyAdminDashboardViewJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMyAdminDashboardViewResponse, error)
+
 	// ListEventSubscriptionsWithResponse performs a GET /event-subscriptions (the `ListEventSubscriptions` operationId) request.
 	//
 	// Every event subscription: where events are sent, and which. Needs events:ListSubscriptions.
@@ -8139,6 +8622,853 @@ func (r CreateFloorResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateFloorResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetAdminDashboardResponse200Headers the declared response headers of an HTTP 200 response for GetAdminDashboard
+type GetAdminDashboardResponse200Headers struct {
+	CacheControl *string
+}
+
+// GetAdminDashboardResponse400Headers the declared response headers of an HTTP 400 response for GetAdminDashboard
+type GetAdminDashboardResponse400Headers struct {
+	CacheControl *string
+}
+
+// GetAdminDashboardResponse401Headers the declared response headers of an HTTP 401 response for GetAdminDashboard
+type GetAdminDashboardResponse401Headers struct {
+	CacheControl *string
+}
+
+// GetAdminDashboardResponse403Headers the declared response headers of an HTTP 403 response for GetAdminDashboard
+type GetAdminDashboardResponse403Headers struct {
+	CacheControl *string
+}
+
+// GetAdminDashboardResponse404Headers the declared response headers of an HTTP 404 response for GetAdminDashboard
+type GetAdminDashboardResponse404Headers struct {
+	CacheControl *string
+}
+
+// GetAdminDashboardResponse422Headers the declared response headers of an HTTP 422 response for GetAdminDashboard
+type GetAdminDashboardResponse422Headers struct {
+	CacheControl *string
+}
+
+// GetAdminDashboardResponse429Headers the declared response headers of an HTTP 429 response for GetAdminDashboard
+type GetAdminDashboardResponse429Headers struct {
+	CacheControl *string
+	RetryAfter   *int
+}
+
+// GetAdminDashboardResponse500Headers the declared response headers of an HTTP 500 response for GetAdminDashboard
+type GetAdminDashboardResponse500Headers struct {
+	CacheControl *string
+}
+
+// GetAdminDashboardResponse503Headers the declared response headers of an HTTP 503 response for GetAdminDashboard
+type GetAdminDashboardResponse503Headers struct {
+	CacheControl *string
+}
+
+type GetAdminDashboardResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminDashboardSnapshot
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *DashboardProblem400
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *DashboardProblem401
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *DashboardProblem403
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *DashboardProblem404
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *DashboardProblem422
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *DashboardRateLimited
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *DashboardProblem500
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *DashboardProblem503
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetAdminDashboardResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *GetAdminDashboardResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *GetAdminDashboardResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *GetAdminDashboardResponse403Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *GetAdminDashboardResponse404Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *GetAdminDashboardResponse422Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *GetAdminDashboardResponse429Headers
+	// Headers500 the parsed response headers for an HTTP 500 response
+	Headers500 *GetAdminDashboardResponse500Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *GetAdminDashboardResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAdminDashboardResponse) GetJSON200() *AdminDashboardSnapshot {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetAdminDashboardResponse) GetApplicationproblemJSON400() *DashboardProblem400 {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetAdminDashboardResponse) GetApplicationproblemJSON401() *DashboardProblem401 {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetAdminDashboardResponse) GetApplicationproblemJSON403() *DashboardProblem403 {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetAdminDashboardResponse) GetApplicationproblemJSON404() *DashboardProblem404 {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GetAdminDashboardResponse) GetApplicationproblemJSON422() *DashboardProblem422 {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetAdminDashboardResponse) GetApplicationproblemJSON429() *DashboardRateLimited {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetAdminDashboardResponse) GetApplicationproblemJSON500() *DashboardProblem500 {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetAdminDashboardResponse) GetApplicationproblemJSON503() *DashboardProblem503 {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAdminDashboardResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAdminDashboardResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAdminDashboardResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAdminDashboardResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListAdminDashboardCardItemsResponse200Headers the declared response headers of an HTTP 200 response for ListAdminDashboardCardItems
+type ListAdminDashboardCardItemsResponse200Headers struct {
+	CacheControl *string
+}
+
+// ListAdminDashboardCardItemsResponse400Headers the declared response headers of an HTTP 400 response for ListAdminDashboardCardItems
+type ListAdminDashboardCardItemsResponse400Headers struct {
+	CacheControl *string
+}
+
+// ListAdminDashboardCardItemsResponse401Headers the declared response headers of an HTTP 401 response for ListAdminDashboardCardItems
+type ListAdminDashboardCardItemsResponse401Headers struct {
+	CacheControl *string
+}
+
+// ListAdminDashboardCardItemsResponse403Headers the declared response headers of an HTTP 403 response for ListAdminDashboardCardItems
+type ListAdminDashboardCardItemsResponse403Headers struct {
+	CacheControl *string
+}
+
+// ListAdminDashboardCardItemsResponse404Headers the declared response headers of an HTTP 404 response for ListAdminDashboardCardItems
+type ListAdminDashboardCardItemsResponse404Headers struct {
+	CacheControl *string
+}
+
+// ListAdminDashboardCardItemsResponse422Headers the declared response headers of an HTTP 422 response for ListAdminDashboardCardItems
+type ListAdminDashboardCardItemsResponse422Headers struct {
+	CacheControl *string
+}
+
+// ListAdminDashboardCardItemsResponse429Headers the declared response headers of an HTTP 429 response for ListAdminDashboardCardItems
+type ListAdminDashboardCardItemsResponse429Headers struct {
+	CacheControl *string
+	RetryAfter   *int
+}
+
+// ListAdminDashboardCardItemsResponse500Headers the declared response headers of an HTTP 500 response for ListAdminDashboardCardItems
+type ListAdminDashboardCardItemsResponse500Headers struct {
+	CacheControl *string
+}
+
+// ListAdminDashboardCardItemsResponse503Headers the declared response headers of an HTTP 503 response for ListAdminDashboardCardItems
+type ListAdminDashboardCardItemsResponse503Headers struct {
+	CacheControl *string
+}
+
+type ListAdminDashboardCardItemsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminDashboardItemsPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *DashboardProblem400
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *DashboardProblem401
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *DashboardProblem403
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *DashboardProblem404
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *DashboardProblem422
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *DashboardRateLimited
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *DashboardProblem500
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *DashboardProblem503
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListAdminDashboardCardItemsResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ListAdminDashboardCardItemsResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *ListAdminDashboardCardItemsResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *ListAdminDashboardCardItemsResponse403Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ListAdminDashboardCardItemsResponse404Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *ListAdminDashboardCardItemsResponse422Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ListAdminDashboardCardItemsResponse429Headers
+	// Headers500 the parsed response headers for an HTTP 500 response
+	Headers500 *ListAdminDashboardCardItemsResponse500Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ListAdminDashboardCardItemsResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAdminDashboardCardItemsResponse) GetJSON200() *AdminDashboardItemsPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListAdminDashboardCardItemsResponse) GetApplicationproblemJSON400() *DashboardProblem400 {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListAdminDashboardCardItemsResponse) GetApplicationproblemJSON401() *DashboardProblem401 {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListAdminDashboardCardItemsResponse) GetApplicationproblemJSON403() *DashboardProblem403 {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListAdminDashboardCardItemsResponse) GetApplicationproblemJSON404() *DashboardProblem404 {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ListAdminDashboardCardItemsResponse) GetApplicationproblemJSON422() *DashboardProblem422 {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ListAdminDashboardCardItemsResponse) GetApplicationproblemJSON429() *DashboardRateLimited {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ListAdminDashboardCardItemsResponse) GetApplicationproblemJSON500() *DashboardProblem500 {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ListAdminDashboardCardItemsResponse) GetApplicationproblemJSON503() *DashboardProblem503 {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAdminDashboardCardItemsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAdminDashboardCardItemsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAdminDashboardCardItemsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAdminDashboardCardItemsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ResetMyAdminDashboardViewResponse200Headers the declared response headers of an HTTP 200 response for ResetMyAdminDashboardView
+type ResetMyAdminDashboardViewResponse200Headers struct {
+	CacheControl *string
+}
+
+// ResetMyAdminDashboardViewResponse400Headers the declared response headers of an HTTP 400 response for ResetMyAdminDashboardView
+type ResetMyAdminDashboardViewResponse400Headers struct {
+	CacheControl *string
+}
+
+// ResetMyAdminDashboardViewResponse401Headers the declared response headers of an HTTP 401 response for ResetMyAdminDashboardView
+type ResetMyAdminDashboardViewResponse401Headers struct {
+	CacheControl *string
+}
+
+// ResetMyAdminDashboardViewResponse403Headers the declared response headers of an HTTP 403 response for ResetMyAdminDashboardView
+type ResetMyAdminDashboardViewResponse403Headers struct {
+	CacheControl *string
+}
+
+// ResetMyAdminDashboardViewResponse404Headers the declared response headers of an HTTP 404 response for ResetMyAdminDashboardView
+type ResetMyAdminDashboardViewResponse404Headers struct {
+	CacheControl *string
+}
+
+// ResetMyAdminDashboardViewResponse409Headers the declared response headers of an HTTP 409 response for ResetMyAdminDashboardView
+type ResetMyAdminDashboardViewResponse409Headers struct {
+	CacheControl *string
+}
+
+// ResetMyAdminDashboardViewResponse422Headers the declared response headers of an HTTP 422 response for ResetMyAdminDashboardView
+type ResetMyAdminDashboardViewResponse422Headers struct {
+	CacheControl *string
+}
+
+// ResetMyAdminDashboardViewResponse429Headers the declared response headers of an HTTP 429 response for ResetMyAdminDashboardView
+type ResetMyAdminDashboardViewResponse429Headers struct {
+	CacheControl *string
+	RetryAfter   *int
+}
+
+// ResetMyAdminDashboardViewResponse500Headers the declared response headers of an HTTP 500 response for ResetMyAdminDashboardView
+type ResetMyAdminDashboardViewResponse500Headers struct {
+	CacheControl *string
+}
+
+// ResetMyAdminDashboardViewResponse503Headers the declared response headers of an HTTP 503 response for ResetMyAdminDashboardView
+type ResetMyAdminDashboardViewResponse503Headers struct {
+	CacheControl *string
+}
+
+type ResetMyAdminDashboardViewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminDashboardView
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *DashboardProblem400
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *DashboardProblem401
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *DashboardProblem403
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *DashboardProblem404
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *DashboardProblem409
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *DashboardProblem422
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *DashboardRateLimited
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *DashboardProblem500
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *DashboardProblem503
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ResetMyAdminDashboardViewResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ResetMyAdminDashboardViewResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *ResetMyAdminDashboardViewResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *ResetMyAdminDashboardViewResponse403Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ResetMyAdminDashboardViewResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *ResetMyAdminDashboardViewResponse409Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *ResetMyAdminDashboardViewResponse422Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *ResetMyAdminDashboardViewResponse429Headers
+	// Headers500 the parsed response headers for an HTTP 500 response
+	Headers500 *ResetMyAdminDashboardViewResponse500Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ResetMyAdminDashboardViewResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ResetMyAdminDashboardViewResponse) GetJSON200() *AdminDashboardView {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ResetMyAdminDashboardViewResponse) GetApplicationproblemJSON400() *DashboardProblem400 {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ResetMyAdminDashboardViewResponse) GetApplicationproblemJSON401() *DashboardProblem401 {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ResetMyAdminDashboardViewResponse) GetApplicationproblemJSON403() *DashboardProblem403 {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ResetMyAdminDashboardViewResponse) GetApplicationproblemJSON404() *DashboardProblem404 {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ResetMyAdminDashboardViewResponse) GetApplicationproblemJSON409() *DashboardProblem409 {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ResetMyAdminDashboardViewResponse) GetApplicationproblemJSON422() *DashboardProblem422 {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r ResetMyAdminDashboardViewResponse) GetApplicationproblemJSON429() *DashboardRateLimited {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ResetMyAdminDashboardViewResponse) GetApplicationproblemJSON500() *DashboardProblem500 {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ResetMyAdminDashboardViewResponse) GetApplicationproblemJSON503() *DashboardProblem503 {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ResetMyAdminDashboardViewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ResetMyAdminDashboardViewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ResetMyAdminDashboardViewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ResetMyAdminDashboardViewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetMyAdminDashboardViewResponse200Headers the declared response headers of an HTTP 200 response for GetMyAdminDashboardView
+type GetMyAdminDashboardViewResponse200Headers struct {
+	CacheControl *string
+}
+
+// GetMyAdminDashboardViewResponse400Headers the declared response headers of an HTTP 400 response for GetMyAdminDashboardView
+type GetMyAdminDashboardViewResponse400Headers struct {
+	CacheControl *string
+}
+
+// GetMyAdminDashboardViewResponse401Headers the declared response headers of an HTTP 401 response for GetMyAdminDashboardView
+type GetMyAdminDashboardViewResponse401Headers struct {
+	CacheControl *string
+}
+
+// GetMyAdminDashboardViewResponse403Headers the declared response headers of an HTTP 403 response for GetMyAdminDashboardView
+type GetMyAdminDashboardViewResponse403Headers struct {
+	CacheControl *string
+}
+
+// GetMyAdminDashboardViewResponse404Headers the declared response headers of an HTTP 404 response for GetMyAdminDashboardView
+type GetMyAdminDashboardViewResponse404Headers struct {
+	CacheControl *string
+}
+
+// GetMyAdminDashboardViewResponse422Headers the declared response headers of an HTTP 422 response for GetMyAdminDashboardView
+type GetMyAdminDashboardViewResponse422Headers struct {
+	CacheControl *string
+}
+
+// GetMyAdminDashboardViewResponse429Headers the declared response headers of an HTTP 429 response for GetMyAdminDashboardView
+type GetMyAdminDashboardViewResponse429Headers struct {
+	CacheControl *string
+	RetryAfter   *int
+}
+
+// GetMyAdminDashboardViewResponse500Headers the declared response headers of an HTTP 500 response for GetMyAdminDashboardView
+type GetMyAdminDashboardViewResponse500Headers struct {
+	CacheControl *string
+}
+
+// GetMyAdminDashboardViewResponse503Headers the declared response headers of an HTTP 503 response for GetMyAdminDashboardView
+type GetMyAdminDashboardViewResponse503Headers struct {
+	CacheControl *string
+}
+
+type GetMyAdminDashboardViewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminDashboardView
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *DashboardProblem400
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *DashboardProblem401
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *DashboardProblem403
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *DashboardProblem404
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *DashboardProblem422
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *DashboardRateLimited
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *DashboardProblem500
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *DashboardProblem503
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetMyAdminDashboardViewResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *GetMyAdminDashboardViewResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *GetMyAdminDashboardViewResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *GetMyAdminDashboardViewResponse403Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *GetMyAdminDashboardViewResponse404Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *GetMyAdminDashboardViewResponse422Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *GetMyAdminDashboardViewResponse429Headers
+	// Headers500 the parsed response headers for an HTTP 500 response
+	Headers500 *GetMyAdminDashboardViewResponse500Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *GetMyAdminDashboardViewResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetMyAdminDashboardViewResponse) GetJSON200() *AdminDashboardView {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetMyAdminDashboardViewResponse) GetApplicationproblemJSON400() *DashboardProblem400 {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetMyAdminDashboardViewResponse) GetApplicationproblemJSON401() *DashboardProblem401 {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetMyAdminDashboardViewResponse) GetApplicationproblemJSON403() *DashboardProblem403 {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetMyAdminDashboardViewResponse) GetApplicationproblemJSON404() *DashboardProblem404 {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GetMyAdminDashboardViewResponse) GetApplicationproblemJSON422() *DashboardProblem422 {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetMyAdminDashboardViewResponse) GetApplicationproblemJSON429() *DashboardRateLimited {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetMyAdminDashboardViewResponse) GetApplicationproblemJSON500() *DashboardProblem500 {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetMyAdminDashboardViewResponse) GetApplicationproblemJSON503() *DashboardProblem503 {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetMyAdminDashboardViewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMyAdminDashboardViewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMyAdminDashboardViewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMyAdminDashboardViewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// UpdateMyAdminDashboardViewResponse200Headers the declared response headers of an HTTP 200 response for UpdateMyAdminDashboardView
+type UpdateMyAdminDashboardViewResponse200Headers struct {
+	CacheControl *string
+}
+
+// UpdateMyAdminDashboardViewResponse400Headers the declared response headers of an HTTP 400 response for UpdateMyAdminDashboardView
+type UpdateMyAdminDashboardViewResponse400Headers struct {
+	CacheControl *string
+}
+
+// UpdateMyAdminDashboardViewResponse401Headers the declared response headers of an HTTP 401 response for UpdateMyAdminDashboardView
+type UpdateMyAdminDashboardViewResponse401Headers struct {
+	CacheControl *string
+}
+
+// UpdateMyAdminDashboardViewResponse403Headers the declared response headers of an HTTP 403 response for UpdateMyAdminDashboardView
+type UpdateMyAdminDashboardViewResponse403Headers struct {
+	CacheControl *string
+}
+
+// UpdateMyAdminDashboardViewResponse404Headers the declared response headers of an HTTP 404 response for UpdateMyAdminDashboardView
+type UpdateMyAdminDashboardViewResponse404Headers struct {
+	CacheControl *string
+}
+
+// UpdateMyAdminDashboardViewResponse409Headers the declared response headers of an HTTP 409 response for UpdateMyAdminDashboardView
+type UpdateMyAdminDashboardViewResponse409Headers struct {
+	CacheControl *string
+}
+
+// UpdateMyAdminDashboardViewResponse413Headers the declared response headers of an HTTP 413 response for UpdateMyAdminDashboardView
+type UpdateMyAdminDashboardViewResponse413Headers struct {
+	CacheControl *string
+}
+
+// UpdateMyAdminDashboardViewResponse422Headers the declared response headers of an HTTP 422 response for UpdateMyAdminDashboardView
+type UpdateMyAdminDashboardViewResponse422Headers struct {
+	CacheControl *string
+}
+
+// UpdateMyAdminDashboardViewResponse429Headers the declared response headers of an HTTP 429 response for UpdateMyAdminDashboardView
+type UpdateMyAdminDashboardViewResponse429Headers struct {
+	CacheControl *string
+	RetryAfter   *int
+}
+
+// UpdateMyAdminDashboardViewResponse500Headers the declared response headers of an HTTP 500 response for UpdateMyAdminDashboardView
+type UpdateMyAdminDashboardViewResponse500Headers struct {
+	CacheControl *string
+}
+
+// UpdateMyAdminDashboardViewResponse503Headers the declared response headers of an HTTP 503 response for UpdateMyAdminDashboardView
+type UpdateMyAdminDashboardViewResponse503Headers struct {
+	CacheControl *string
+}
+
+type UpdateMyAdminDashboardViewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AdminDashboardView
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *DashboardProblem400
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *DashboardProblem401
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *DashboardProblem403
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *DashboardProblem404
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *DashboardProblem409
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *DashboardProblem413
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *DashboardProblem422
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *DashboardRateLimited
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *DashboardProblem500
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *DashboardProblem503
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *UpdateMyAdminDashboardViewResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *UpdateMyAdminDashboardViewResponse400Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *UpdateMyAdminDashboardViewResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *UpdateMyAdminDashboardViewResponse403Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *UpdateMyAdminDashboardViewResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *UpdateMyAdminDashboardViewResponse409Headers
+	// Headers413 the parsed response headers for an HTTP 413 response
+	Headers413 *UpdateMyAdminDashboardViewResponse413Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *UpdateMyAdminDashboardViewResponse422Headers
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *UpdateMyAdminDashboardViewResponse429Headers
+	// Headers500 the parsed response headers for an HTTP 500 response
+	Headers500 *UpdateMyAdminDashboardViewResponse500Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *UpdateMyAdminDashboardViewResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateMyAdminDashboardViewResponse) GetJSON200() *AdminDashboardView {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r UpdateMyAdminDashboardViewResponse) GetApplicationproblemJSON400() *DashboardProblem400 {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r UpdateMyAdminDashboardViewResponse) GetApplicationproblemJSON401() *DashboardProblem401 {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r UpdateMyAdminDashboardViewResponse) GetApplicationproblemJSON403() *DashboardProblem403 {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r UpdateMyAdminDashboardViewResponse) GetApplicationproblemJSON404() *DashboardProblem404 {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateMyAdminDashboardViewResponse) GetApplicationproblemJSON409() *DashboardProblem409 {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r UpdateMyAdminDashboardViewResponse) GetApplicationproblemJSON413() *DashboardProblem413 {
+	return r.ApplicationproblemJSON413
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r UpdateMyAdminDashboardViewResponse) GetApplicationproblemJSON422() *DashboardProblem422 {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r UpdateMyAdminDashboardViewResponse) GetApplicationproblemJSON429() *DashboardRateLimited {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r UpdateMyAdminDashboardViewResponse) GetApplicationproblemJSON500() *DashboardProblem500 {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r UpdateMyAdminDashboardViewResponse) GetApplicationproblemJSON503() *DashboardProblem503 {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateMyAdminDashboardViewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateMyAdminDashboardViewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateMyAdminDashboardViewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateMyAdminDashboardViewResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -16276,6 +17606,84 @@ func (c *ClientWithResponses) CreateFloorWithResponse(ctx context.Context, build
 	return ParseCreateFloorResponse(rsp)
 }
 
+// GetAdminDashboardWithResponse performs a GET /dashboard (the `GetAdminDashboard` operationId) request.
+//
+// Read eligible dashboard cards and site choices. Eligible empty buckets have zero counts. An unavailable card has no bucket results. People and audit cards remain organisation-wide when a site is selected. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetAdminDashboardWithResponse(ctx context.Context, params *GetAdminDashboardParams, reqEditors ...RequestEditorFn) (*GetAdminDashboardResponse, error) {
+	rsp, err := c.GetAdminDashboard(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAdminDashboardResponse(rsp)
+}
+
+// ListAdminDashboardCardItemsWithResponse performs a GET /dashboard/cards/{cardId}/items (the `ListAdminDashboardCardItems` operationId) request.
+//
+// List the current authorised rows for one bucket. A cursor is opaque and must be used with the same person, site, card and bucket. Resource rows are ordered by name and ID. Audit rows are ordered by time descending and ID descending. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ListAdminDashboardCardItemsWithResponse(ctx context.Context, cardId DashboardCardPath, params *ListAdminDashboardCardItemsParams, reqEditors ...RequestEditorFn) (*ListAdminDashboardCardItemsResponse, error) {
+	rsp, err := c.ListAdminDashboardCardItems(ctx, cardId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAdminDashboardCardItemsResponse(rsp)
+}
+
+// ResetMyAdminDashboardViewWithResponse performs a DELETE /dashboard/view (the `ResetMyAdminDashboardView` operationId) request.
+//
+// Restore current defaults and advance the version against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ResetMyAdminDashboardViewWithResponse(ctx context.Context, params *ResetMyAdminDashboardViewParams, reqEditors ...RequestEditorFn) (*ResetMyAdminDashboardViewResponse, error) {
+	rsp, err := c.ResetMyAdminDashboardView(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseResetMyAdminDashboardViewResponse(rsp)
+}
+
+// GetMyAdminDashboardViewWithResponse performs a GET /dashboard/view (the `GetMyAdminDashboardView` operationId) request.
+//
+// Read this person's layout and version for this installation. First use returns the current default with version zero. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetMyAdminDashboardViewWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMyAdminDashboardViewResponse, error) {
+	rsp, err := c.GetMyAdminDashboardView(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMyAdminDashboardViewResponse(rsp)
+}
+
+// UpdateMyAdminDashboardViewWithBodyWithResponse performs a PUT /dashboard/view (the `UpdateMyAdminDashboardView` operationId) request,
+// with any type of body and a specified content type.
+//
+// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) UpdateMyAdminDashboardViewWithBodyWithResponse(ctx context.Context, params *UpdateMyAdminDashboardViewParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateMyAdminDashboardViewResponse, error) {
+	rsp, err := c.UpdateMyAdminDashboardViewWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateMyAdminDashboardViewResponse(rsp)
+}
+
+// UpdateMyAdminDashboardViewWithResponse performs a PUT /dashboard/view (the `UpdateMyAdminDashboardView` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Save the caller's card choices against basedOn. Explicit zero is the initial version. Signed-in browsers must send X-Spaceweave: 1. Requires a person using a session or personal bearer token. Application tokens are forbidden.
+func (c *ClientWithResponses) UpdateMyAdminDashboardViewWithResponse(ctx context.Context, params *UpdateMyAdminDashboardViewParams, body UpdateMyAdminDashboardViewJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMyAdminDashboardViewResponse, error) {
+	rsp, err := c.UpdateMyAdminDashboardView(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateMyAdminDashboardViewResponse(rsp)
+}
+
 // ListEventSubscriptionsWithResponse performs a GET /event-subscriptions (the `ListEventSubscriptions` operationId) request.
 //
 // Every event subscription: where events are sent, and which. Needs events:ListSubscriptions.
@@ -19045,6 +20453,967 @@ func ParseCreateFloorResponse(rsp *http.Response) (*CreateFloorResponse, error) 
 			headers.RetryAfter = &value
 		}
 		response.Headers429 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetAdminDashboardResponse parses an HTTP response from a GetAdminDashboardWithResponse call
+func ParseGetAdminDashboardResponse(rsp *http.Response) (*GetAdminDashboardResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAdminDashboardResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminDashboardSnapshot
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest DashboardProblem400
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest DashboardProblem401
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest DashboardProblem403
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest DashboardProblem404
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest DashboardProblem422
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest DashboardRateLimited
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest DashboardProblem500
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest DashboardProblem503
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetAdminDashboardResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers GetAdminDashboardResponse400Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 401:
+		var headers GetAdminDashboardResponse401Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers401 = &headers
+	case rsp.StatusCode == 403:
+		var headers GetAdminDashboardResponse403Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers403 = &headers
+	case rsp.StatusCode == 404:
+		var headers GetAdminDashboardResponse404Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 422:
+		var headers GetAdminDashboardResponse422Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 429:
+		var headers GetAdminDashboardResponse429Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 500:
+		var headers GetAdminDashboardResponse500Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers500 = &headers
+	case rsp.StatusCode == 503:
+		var headers GetAdminDashboardResponse503Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListAdminDashboardCardItemsResponse parses an HTTP response from a ListAdminDashboardCardItemsWithResponse call
+func ParseListAdminDashboardCardItemsResponse(rsp *http.Response) (*ListAdminDashboardCardItemsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAdminDashboardCardItemsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminDashboardItemsPage
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest DashboardProblem400
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest DashboardProblem401
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest DashboardProblem403
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest DashboardProblem404
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest DashboardProblem422
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest DashboardRateLimited
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest DashboardProblem500
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest DashboardProblem503
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ListAdminDashboardCardItemsResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers ListAdminDashboardCardItemsResponse400Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 401:
+		var headers ListAdminDashboardCardItemsResponse401Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers401 = &headers
+	case rsp.StatusCode == 403:
+		var headers ListAdminDashboardCardItemsResponse403Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers403 = &headers
+	case rsp.StatusCode == 404:
+		var headers ListAdminDashboardCardItemsResponse404Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 422:
+		var headers ListAdminDashboardCardItemsResponse422Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 429:
+		var headers ListAdminDashboardCardItemsResponse429Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 500:
+		var headers ListAdminDashboardCardItemsResponse500Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers500 = &headers
+	case rsp.StatusCode == 503:
+		var headers ListAdminDashboardCardItemsResponse503Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseResetMyAdminDashboardViewResponse parses an HTTP response from a ResetMyAdminDashboardViewWithResponse call
+func ParseResetMyAdminDashboardViewResponse(rsp *http.Response) (*ResetMyAdminDashboardViewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ResetMyAdminDashboardViewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminDashboardView
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest DashboardProblem400
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest DashboardProblem401
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest DashboardProblem403
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest DashboardProblem404
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest DashboardProblem409
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest DashboardProblem422
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest DashboardRateLimited
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest DashboardProblem500
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest DashboardProblem503
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ResetMyAdminDashboardViewResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers ResetMyAdminDashboardViewResponse400Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 401:
+		var headers ResetMyAdminDashboardViewResponse401Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers401 = &headers
+	case rsp.StatusCode == 403:
+		var headers ResetMyAdminDashboardViewResponse403Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers403 = &headers
+	case rsp.StatusCode == 404:
+		var headers ResetMyAdminDashboardViewResponse404Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers ResetMyAdminDashboardViewResponse409Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 422:
+		var headers ResetMyAdminDashboardViewResponse422Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 429:
+		var headers ResetMyAdminDashboardViewResponse429Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 500:
+		var headers ResetMyAdminDashboardViewResponse500Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers500 = &headers
+	case rsp.StatusCode == 503:
+		var headers ResetMyAdminDashboardViewResponse503Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetMyAdminDashboardViewResponse parses an HTTP response from a GetMyAdminDashboardViewWithResponse call
+func ParseGetMyAdminDashboardViewResponse(rsp *http.Response) (*GetMyAdminDashboardViewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMyAdminDashboardViewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminDashboardView
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest DashboardProblem400
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest DashboardProblem401
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest DashboardProblem403
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest DashboardProblem404
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest DashboardProblem422
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest DashboardRateLimited
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest DashboardProblem500
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest DashboardProblem503
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetMyAdminDashboardViewResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers GetMyAdminDashboardViewResponse400Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 401:
+		var headers GetMyAdminDashboardViewResponse401Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers401 = &headers
+	case rsp.StatusCode == 403:
+		var headers GetMyAdminDashboardViewResponse403Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers403 = &headers
+	case rsp.StatusCode == 404:
+		var headers GetMyAdminDashboardViewResponse404Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 422:
+		var headers GetMyAdminDashboardViewResponse422Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 429:
+		var headers GetMyAdminDashboardViewResponse429Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 500:
+		var headers GetMyAdminDashboardViewResponse500Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers500 = &headers
+	case rsp.StatusCode == 503:
+		var headers GetMyAdminDashboardViewResponse503Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseUpdateMyAdminDashboardViewResponse parses an HTTP response from a UpdateMyAdminDashboardViewWithResponse call
+func ParseUpdateMyAdminDashboardViewResponse(rsp *http.Response) (*UpdateMyAdminDashboardViewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateMyAdminDashboardViewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AdminDashboardView
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest DashboardProblem400
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest DashboardProblem401
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest DashboardProblem403
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest DashboardProblem404
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest DashboardProblem409
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest DashboardProblem413
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest DashboardProblem422
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest DashboardRateLimited
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest DashboardProblem500
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest DashboardProblem503
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers UpdateMyAdminDashboardViewResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers UpdateMyAdminDashboardViewResponse400Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 401:
+		var headers UpdateMyAdminDashboardViewResponse401Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers401 = &headers
+	case rsp.StatusCode == 403:
+		var headers UpdateMyAdminDashboardViewResponse403Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers403 = &headers
+	case rsp.StatusCode == 404:
+		var headers UpdateMyAdminDashboardViewResponse404Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers UpdateMyAdminDashboardViewResponse409Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 413:
+		var headers UpdateMyAdminDashboardViewResponse413Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers413 = &headers
+	case rsp.StatusCode == 422:
+		var headers UpdateMyAdminDashboardViewResponse422Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 429:
+		var headers UpdateMyAdminDashboardViewResponse429Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers429 = &headers
+	case rsp.StatusCode == 500:
+		var headers UpdateMyAdminDashboardViewResponse500Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers500 = &headers
+	case rsp.StatusCode == 503:
+		var headers UpdateMyAdminDashboardViewResponse503Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers503 = &headers
 	}
 
 	return response, nil
