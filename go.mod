@@ -20,7 +20,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.11
 	github.com/aws/aws-sdk-go-v2/feature/cloudfront/sign v1.12.16
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.118.1
-	github.com/aws/smithy-go v1.29.0
+	github.com/aws/smithy-go v1.30.0
 	github.com/cedar-policy/cedar-go v1.9.4
 	github.com/containerd/errdefs v1.0.0
 	github.com/coreos/go-oidc/v3 v3.22.0
@@ -54,7 +54,7 @@ require (
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.45.0
-	google.golang.org/api v0.317.0
+	google.golang.org/api v0.318.0
 	google.golang.org/protobuf v1.36.12
 	modernc.org/sqlite v1.64.0
 )
